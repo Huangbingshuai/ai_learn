@@ -4,8 +4,8 @@
   "description": "轻知闯关微信小程序",
   "appid": "wx08c0af69b28840d3",
   "setting": {
-    "urlCheck": true,
-    "es6": false,
+    "urlCheck": false,
+    "es6": true,
     "enhance": false,
     "compileHotReLoad": false,
     "postcss": false,

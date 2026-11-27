@@ -56,6 +56,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/shop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Shop */
+        get: operations["get_shop_v1_shop_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/shop/redemptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Redeem */
+        post: operations["redeem_v1_shop_redemptions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/equipped-outfit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Equip */
+        put: operations["equip_v1_me_equipped_outfit_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/mistakes": {
         parameters: {
             query?: never;
@@ -571,6 +622,16 @@ export interface components {
             /** Selectedoptionids */
             selectedOptionIds: string[];
         };
+        /** EquipRequest */
+        EquipRequest: {
+            /** Itemid */
+            itemId: string | null;
+        };
+        /** EquipView */
+        EquipView: {
+            /** Equippeditemid */
+            equippedItemId: string | null;
+        };
         /** ErrorView */
         ErrorView: {
             /** Code */
@@ -820,6 +881,8 @@ export interface components {
             totalQuestions: number;
             /** Correctcount */
             correctCount: number;
+            /** Attemptid */
+            attemptId: string;
             /** Takeaways */
             takeaways: components["schemas"]["Takeaway"][];
             /** Takeawayevidence */
@@ -831,6 +894,44 @@ export interface components {
             coinDelta?: number | null;
             /** Coinbalance */
             coinBalance?: number | null;
+        };
+        /** RedeemRequest */
+        RedeemRequest: {
+            /** Itemid */
+            itemId: string;
+            /** Expectedprice */
+            expectedPrice: number;
+        };
+        /** RedemptionView */
+        RedemptionView: {
+            /** Itemid */
+            itemId: string;
+            /** Price */
+            price: number;
+            /** Coinbalance */
+            coinBalance: number;
+        };
+        /** ShopItem */
+        ShopItem: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Price */
+            price: number;
+            /** Owned */
+            owned: boolean;
+            /** Equipped */
+            equipped: boolean;
+        };
+        /** ShopView */
+        ShopView: {
+            /** Coinbalance */
+            coinBalance: number;
+            /** Equippeditemid */
+            equippedItemId: string | null;
+            /** Items */
+            items: components["schemas"]["ShopItem"][];
         };
         /** StartAttempt */
         StartAttempt: {
@@ -1118,6 +1219,94 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorView"];
+                };
+            };
+        };
+    };
+    get_shop_v1_shop_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShopView"];
+                };
+            };
+        };
+    };
+    redeem_v1_shop_redemptions_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RedeemRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RedemptionView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    equip_v1_me_equipped_outfit_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EquipRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EquipView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -2108,6 +2297,7 @@ export interface operations {
         parameters: {
             query?: {
                 cursor?: string | null;
+                since?: string | null;
                 limit?: number;
             };
             header?: never;

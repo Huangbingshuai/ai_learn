@@ -87,6 +87,11 @@
 
 .comic-cover { position: relative; margin-top: 14px; color: var(--ink); background: var(--warm); }
 .cover-art { display: block; width: 100%; }
+.cover-patch { position: absolute; inset: 0; width: 100%; height: 100%; clip-path: inset(65% 75% 2% 1%); }
+.home-cover-person { position: absolute; left: 3%; bottom: 3%; width: 22%; z-index: 1; }
+.home-cover-person.outfit-portrait { height: 34%; }
+.outfit-portrait { overflow: hidden; aspect-ratio: 1; clip-path: inset(0 5% 0 5%); }
+.outfit-sheet { position: absolute; width: 700%; height: 233.33%; top: -66.66%; max-width: none; }
 .cover-title {
   position: absolute;
   top: 10.9%;
@@ -172,6 +177,9 @@
 .topic-delete { position: absolute; top: 4px; right: 4px; display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; border: 1px solid var(--ink); border-radius: 50%; background: var(--pink); color: var(--ink); font-size: 17px; font-weight: 800; line-height: 1; }
 .topic-delete-actions { display: flex; gap: 10px; }
 .topic-delete-actions .action { flex: 1; }
+.topic-delete-actions .action:not(.secondary) { border-color: #a23d50; background: #fbe4e8; color: #8f3043; }
+.topic-delete-actions .action:not(.secondary) .action-pattern { background: repeating-linear-gradient(43deg, #a23d5030 0 1px, transparent 1px 5px), #f4c4ce; }
+.topic-delete-actions .action:not(.secondary) .action-arrow { border-color: #8f3043; }
 .topic.user-topic { background: var(--sky); }
 .topic-title { min-width: 0; overflow-wrap: anywhere; }
 .topic-symbol {
@@ -580,6 +588,31 @@
 .profile-wallet-title { display: block; font-size: 15px; font-weight: 850; }
 .profile-wallet-note { color: var(--muted); font-size: 10px; }
 .profile-wallet-value { display: inline-flex; min-width: 76px; align-items: center; justify-content: center; gap: 5px; padding: 7px 12px; border-radius: 24px; background: #f19a4e; box-shadow: inset 0 -2px #d87d39; color: var(--white); font-size: 17px; font-weight: 850; }
+.shop-header { display: flex; justify-content: space-between; align-items: start; gap: 10px; margin-bottom: 14px; }
+.backpack-heading { display: flex; justify-content: space-between; align-items: start; gap: 10px; margin-bottom: 14px; }
+.backpack-summary { display: flex; justify-content: space-between; padding: 8px 10px; margin-bottom: 11px; border: 1px solid var(--ink); background: #fff0b9; font-size: 12px; font-weight: 850; }
+.shop-title { display: block; font-size: 24px; font-weight: 900; line-height: 1.2; }
+.shop-caption { display: block; color: var(--muted); font-size: 11px; line-height: 1.5; }
+.shop-balance { padding: 7px 10px; border: 1px solid var(--ink); background: #fff0b9; box-shadow: 2px 2px var(--ink); font-size: 16px; font-weight: 900; white-space: nowrap; }
+.shop-current { position: relative; min-height: 136px; padding: 14px 130px 12px 14px; overflow: hidden; border: 1px solid var(--ink); background: #e1e6ff; box-shadow: 3px 3px var(--ink); }
+.shop-current-name { display: block; margin: 8px 0 3px; font-size: 19px; font-weight: 900; }
+.shop-current-art { position: absolute; width: 110px; height: 110px; right: 12px; bottom: 0; }
+.shop-filter-link { display: block; margin: 9px 0 0; padding: 5px 8px; border: 1px solid var(--ink); background: var(--white); font-size: 11px; font-weight: 800; }
+.shop-heading { display: flex; justify-content: space-between; align-items: end; margin: 23px 0 10px; }
+.shop-heading .h2 { margin: 0; }
+.shop-filters { display: flex; gap: 7px; margin-bottom: 12px; }
+.shop-filter { padding: 5px 11px; border: 1px solid var(--ink); background: transparent; font-size: 12px; font-weight: 800; }
+.shop-filter.active { background: var(--ink); color: white; }
+.shop-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px; }
+.shop-card { min-width: 0; border: 1px solid var(--ink); background: var(--white); box-shadow: 2px 2px var(--ink); }
+.shop-art { position: relative; height: 130px; overflow: hidden; border-bottom: 1px solid var(--ink); background: #e1e6ff; }
+.shop-art-default { background: #ffe9a4; }.shop-art-lin { background: #ccefe5; }.shop-art-chen { background: #ffe0d7; }.shop-art-yue { background: #e5dcff; }
+.shop-art .tape { position: absolute; top: 7px; left: 7px; z-index: 1; font-size: 10px; }
+.shop-card-portrait { position: absolute; width: 120px; height: 120px; left: 50%; bottom: 0; transform: translateX(-50%); }
+.shop-card-body { padding: 10px; }.shop-card-name { display: block; font-weight: 900; font-size: 14px; }.shop-card-bottom { display: flex; align-items: center; justify-content: space-between; gap: 4px; margin-top: 8px; }
+.shop-price { font-weight: 900; font-size: 13px; }.shop-card-button { padding: 5px 9px; border: 1px solid var(--ink); background: var(--warm); box-shadow: 1px 1px var(--ink); font-size: 11px; font-weight: 900; white-space: nowrap; }
+.shop-card-button[disabled] { background: #eee9e5; color: var(--muted); box-shadow: none; }
+.shop-footer { display: block; margin-top: 20px; color: var(--muted); font-size: 11px; }.shop-confirm { display: flex; flex-direction: column; gap: 10px; }.shop-confirm-art { position: relative; align-self: center; width: 120px; height: 120px; }
 .profile-coin-icon { color: #ffe6a1; font-size: 16px; line-height: 1; }
 .profile-editor { display: flex; flex-direction: column; gap: 9px; }
 .profile-editor-avatar { align-self: center; width: 74px; height: 74px; margin: 2px 0 6px; }
@@ -668,6 +701,8 @@
 .favorite-topic-card { border-left: 4px solid #e7b94a; }
 .favorite-topic-badge { flex: none; padding: 6px 10px; border-radius: 20px; background: var(--yellow); font-size: 12px; font-weight: 800; line-height: 1.3; }
 .result-stats-card { display: flex; margin: 14px 0; padding: 12px 2px; border: 1px solid var(--ink); border-radius: 4px 12px; background: var(--white); box-shadow: 2px 3px var(--ink); }
+.result-return-row { display: flex; justify-content: flex-start; margin: 0 0 10px; }
+.result-return-tag { margin: 0; padding: 4px 10px; border: 1px solid var(--blue); border-radius: 4px 10px 4px 10px; background: var(--sky); color: var(--blue); font-size: 12px; line-height: 1.5; }
 .result-stat { display: flex; min-width: 0; flex: 1; flex-direction: column; align-items: center; gap: 5px; }
 .result-stat + .result-stat { border-left: 1px dashed #cfc6d5; }
 .result-stat-label { color: var(--muted); font-size: 10px; }

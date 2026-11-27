@@ -1,4 +1,4 @@
-import { Button, Image, Text, View } from '@tarojs/components'
+import { Button, Text, View } from '@tarojs/components'
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api/client'
 import { messageForError, RequestError } from '../api/request'
@@ -12,13 +12,13 @@ import { Action, ComicRow, ErrorNote, StatusPanel } from '../components/comic'
 import { FIRST_POLL_DELAY, formatCompletionDate, makeKey, nextPollDelay, questionTypeLabels } from './flow'
 import { ProgressMeter, ReceiptView } from './quiz'
 import { resultTier, resultTitles } from './result-style'
+import { OutfitImage, type OutfitPose } from './outfits'
 
 const resultPortraits = { explore: thoughtful, discover, progress: happy, excellent: confident, perfect: celebrate }
+const resultPoses: Record<keyof typeof resultPortraits, OutfitPose> = { explore: 'thoughtful', discover: 'discover', progress: 'happy', excellent: 'confident', perfect: 'celebrate' }
 
 function ResultBanner({ record, historical }: { record: LearningRecord; historical: boolean }) {
   const tier = resultTier(record.correctCount, record.totalQuestions)
-  const [imageFailed, setImageFailed] = useState(false)
-  useEffect(() => { setImageFailed(false) }, [record.recordId])
   return <View className={`result-banner result-${tier}${historical ? ' is-historical' : ''}`}>
     <View className='result-art' aria-hidden />
     <Text className='result-heading'>{resultTitles[tier]}</Text>
@@ -28,7 +28,7 @@ function ResultBanner({ record, historical }: { record: LearningRecord; historic
       {record.correctCount} / {record.totalQuestions}
     </Text>
     <Text className='result-line'>本次答对</Text>
-    {!imageFailed && <Image className='result-student' src={resultPortraits[tier]} mode='widthFix' aria-hidden onError={() => setImageFailed(true)} />}
+    <OutfitImage className='result-student' pose={resultPoses[tier]} fallback={resultPortraits[tier]} />
   </View>
 }
 
@@ -157,6 +157,7 @@ type RecordScreenProps = {
   cache: Map<string, LearningRecord>
   onMistakes: () => void
   onReview: (id: string) => void
+  onReturnToQuestions: (record: LearningRecord) => void
   onEvidence: (evidence: Evidence[]) => void
   onHome: () => void
   onHistory: () => void
@@ -167,7 +168,7 @@ function pendingSummary(summary: AiSummary) {
   return summary.status === 'QUEUED' || summary.status === 'RUNNING'
 }
 
-export function RecordScreen({ recordId, mode, questionId, visible, cache,
+export function RecordScreen({ recordId, mode, questionId, visible, cache, onReturnToQuestions,
   onMistakes, onReview, onEvidence, onHome, onHistory, onBack }: RecordScreenProps) {
   const [record, setRecord] = useState(() => cache.get(recordId))
   const [loadError, setLoadError] = useState('')
@@ -277,6 +278,9 @@ export function RecordScreen({ recordId, mode, questionId, visible, cache,
 
   const wrongCount = record.totalQuestions - record.correctCount
   return <>
+    {mode === 'result' && record.answers.length > 0 && <View className='result-return-row'>
+      <Button className='result-return-tag ui-button' hoverClass='row-press' onClick={() => onReturnToQuestions(record)}>‹ 返回题目</Button>
+    </View>}
     <ResultBanner record={record} historical={mode === 'record'} />
     <View className='result-stats-card'>
       <View className='result-stat'><Text className='result-stat-label'>正确率</Text><Text className='result-stat-value'>{record.totalQuestions ? Math.round(record.correctCount / record.totalQuestions * 100) : 0}%</Text></View>

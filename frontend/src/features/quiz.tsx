@@ -1,4 +1,4 @@
-import { Button, Image, Text, View } from '@tarojs/components'
+import { Button, Text, View } from '@tarojs/components'
 import { useEffect, useRef, useState } from 'react'
 import Taro from '@tarojs/taro'
 import { api } from '../api/client'
@@ -6,6 +6,7 @@ import { attemptNeedsRegeneration, messageForError, RequestError } from '../api/
 import type { AnswerReceipt, Attempt, Evidence, Question } from '../api/types'
 import happy from '../assets/student-happy.webp'
 import surprised from '../assets/student-wow.webp'
+import { OutfitImage } from './outfits'
 import { Action, ComicRow, ErrorNote, StatusPanel, Tape } from '../components/comic'
 import { optionAppearance, questionTypeLabels, selectOption } from './flow'
 import { practiceFinished } from './mistakes'
@@ -38,9 +39,11 @@ function FavoriteStar({ attemptId, questionId, onChange }: { attemptId: string; 
     hoverClass='favorite-star-press' onClick={() => { void toggle() }}><Text className='favorite-star-glyph' aria-hidden>{favorite?.favorited ? '★' : '☆'}</Text></Button>
 }
 
-export function AnswerWorkspace({ attemptId, onOpen, onQuestionBank, onHome }: {
+export function AnswerWorkspace({ attemptId, onOpen, onResult, onMissingAttempt, onQuestionBank, onHome }: {
   attemptId?: string
   onOpen: (attempt: Attempt) => void
+  onResult: (recordId: string) => void
+  onMissingAttempt: () => void
   onQuestionBank: () => void
   onHome: () => void
 }) {
@@ -49,20 +52,33 @@ export function AnswerWorkspace({ attemptId, onOpen, onQuestionBank, onHome }: {
   const [error, setError] = useState('')
   const onOpenRef = useRef(onOpen)
   onOpenRef.current = onOpen
+  const onResultRef = useRef(onResult)
+  onResultRef.current = onResult
+  const onMissingAttemptRef = useRef(onMissingAttempt)
+  onMissingAttemptRef.current = onMissingAttempt
 
   useEffect(() => {
     let active = true
     async function restore() {
       try {
         if (attemptId) {
-          const current = await api.attempt(attemptId).catch(() => undefined)
-          if (current?.purpose === 'LEARNING' && current.status === 'ACTIVE' && current.question) {
-            if (active) {
-              setHasAttempt(true)
-              onOpenRef.current(current)
+          let current: Attempt | undefined
+          try {
+            current = await api.attempt(attemptId)
+          } catch (problem) {
+            if (problem instanceof RequestError && (problem.status === 404 || problem.status === 410)) {
+              onMissingAttemptRef.current()
+            } else {
+              throw problem
             }
+          }
+          if (current?.purpose === 'LEARNING'
+            && ((current.status === 'ACTIVE' && current.question)
+              || (current.status === 'PASSED' && current.recordId))) {
+            if (active) onOpenRef.current(current)
             return
           }
+          if (current) onMissingAttemptRef.current()
         }
         const page = await api.activeAttempts()
         if (!active) return
@@ -70,6 +86,13 @@ export function AnswerWorkspace({ attemptId, onOpen, onQuestionBank, onHome }: {
         if (current) {
           setHasAttempt(true)
           onOpenRef.current(current)
+          return
+        }
+        const records = await api.records()
+        const latestRecord = records.items[0]
+        if (!active) return
+        if (latestRecord) {
+          onResultRef.current(latestRecord.recordId)
         } else {
           setHasAttempt(false)
         }
@@ -109,6 +132,11 @@ export function ProgressMeter({ title, index, total, completed, action }: {
   </View>
 }
 
+function optionLabel(question: Question, index: number) {
+  const ids = question.options.map((option) => option.optionId)
+  return ids.every((id) => /^[A-F]$/.test(id)) ? ids[index] : String.fromCharCode(65 + index)
+}
+
 function AnswerOptions({ question, selected, correct, onSelect }: {
   question: Question
   selected: string[]
@@ -120,7 +148,7 @@ function AnswerOptions({ question, selected, correct, onSelect }: {
       const appearance = optionAppearance(optionId, selected, correct)
       const chosen = selected.includes(optionId)
       const className = `answer ${question.type === 'multi' ? '' : 'single'} ${appearance}`
-      const label = String.fromCharCode(65 + index)
+      const label = optionLabel(question, index)
       const mark = appearance === 'correct' || appearance === 'selected' ? '✓' : appearance === 'incorrect' ? '×' : ''
       const contents = <>
         <Text className='answer-letter' aria-hidden>{label}</Text>
@@ -233,7 +261,7 @@ export function QuizScreen({ attempt, onAnswer, onRegenerate, practicePosition, 
 
 function answerLabels(question: Question, ids: string[]) {
   return question.options.flatMap((option, index) => ids.includes(option.optionId)
-    ? [question.type === 'judge' ? option.text : String.fromCharCode(65 + index)]
+    ? [question.type === 'judge' ? option.text : optionLabel(question, index)]
     : []).join('、')
 }
 
@@ -245,7 +273,7 @@ export function ReceiptView({ receipt, onEvidence }: { receipt: AnswerReceipt; o
   return <>
     <View className={`feedback${isCorrect ? ' is-correct' : ''}`}>
       <Text className='feedback-heading'>{isCorrect ? '答对啦！' : incomplete ? '还差选项' : '这题答错了'}</Text>
-      <Image className='feedback-art' src={isCorrect ? happy : surprised} mode='widthFix' aria-hidden />
+      <OutfitImage className='feedback-art' pose={isCorrect ? 'happy' : 'surprised'} fallback={isCorrect ? happy : surprised} />
       <View className='feedback-answers'>
         <Text>你的作答 {answerLabels(question, selectedOptionIds)}</Text>
         <Text className='correct-label'>正确答案 {answerLabels(question, correctOptionIds)}</Text>
@@ -309,6 +337,10 @@ export function FeedbackScreen({ attempt, receipt, onEvidence, onOpen, onResult,
     setPending(true)
     setError('')
     try {
+      if (attempt.status === 'PASSED' && receipt.question.index + 1 < receipt.totalQuestions) {
+        onPrevious(receipt.question.index + 1)
+        return
+      }
       const next = await api.attempt(attempt.attemptId)
       if (mounted.current) onOpen(next)
     } catch (problem) {

@@ -316,6 +316,33 @@ def test_concurrent_choices_share_the_first_receipt(client, play):
     assert results[0] == results[1]
 
 
+def test_concurrent_answer_and_shop_redemption_share_balance_lock(client, play, fixed_data, database):
+    from app.db import User
+
+    headers, _, attempt = play
+    user_id = client.get('/v1/me', headers=headers).json()['userId']
+    with database.begin() as db:
+        db.get(User, user_id).coin_balance = 75
+    question = fixed_data['questions'][0]
+
+    def answer():
+        return choose(client, headers, attempt['attemptId'], question['questionId'], question['correctOptionIds'])
+
+    def redeem():
+        return client.post('/v1/shop/redemptions', headers={**headers, 'Idempotency-Key': 'race'},
+                           json={'itemId': 'lin', 'expectedPrice': 80})
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        answer_future = pool.submit(answer)
+        redemption_future = pool.submit(redeem)
+        answer_result, redemption = answer_future.result(), redemption_future.result()
+    assert answer_result.status_code == 200
+    assert answer_result.json()['coinDelta'] == 10
+    assert redemption.status_code in (200, 409)
+    expected = 5 if redemption.status_code == 200 else 85
+    assert client.get('/v1/me', headers=headers).json()['coinBalance'] == expected
+
+
 def test_completion_is_atomic_and_scores_only_real_answers(client, play, fixed_data, database):
     from app.db import Record, RecordSummary
 

@@ -203,7 +203,7 @@ export function QuestionBankScreen({ onTopic, onRedo, onHome }: {
       <Text className='body-copy'>选中的主题将从题库移除，已有学习记录会保留。</Text>
       <View className='topic-delete-actions'>
         <Action secondary disabled={deleting} onClick={() => setConfirmDeleteOpen(false)}>先保留</Action>
-        <Action disabled={deleting} onClick={() => { void deleteSelectedTopics() }}>{deleting ? '正在删除…' : `确认删除 ${selectedTopics.length} 个`}</Action>
+        <Action disabled={deleting} onClick={() => { void deleteSelectedTopics() }}>{deleting ? '正在删除…' : '确认删除'}</Action>
       </View>
     </Sheet>}
   </>

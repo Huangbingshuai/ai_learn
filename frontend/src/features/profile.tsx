@@ -10,10 +10,12 @@ import { formatCompletionDate } from './flow'
 const profileStorageKey = (userId: string | undefined, field: 'signature' | 'avatar') =>
   `qingzhi.profile.${userId ?? 'unresolved'}.${field}`
 
-export function ProfileScreen({ profile, onProfile, onHistory, onRecord }: {
+export function ProfileScreen({ profile, onProfile, onHistory, onRecord, onShop, onBackpack }: {
   profile?: UserProfile
   onProfile: (nickname: string | null) => Promise<UserProfile>
   onHistory: () => void
+  onShop: () => void
+  onBackpack: () => void
   onRecord: (recordId: string) => void
 }) {
   const [stats, setStats] = useState<ProfileStats>()
@@ -96,6 +98,8 @@ export function ProfileScreen({ profile, onProfile, onHistory, onRecord }: {
       <View><Text className='profile-wallet-title'>金币</Text><Text className='profile-wallet-note'>答题积攒的学习奖励</Text></View>
       <View className='profile-wallet-value'><Text className='profile-coin-icon' aria-hidden>★</Text><Text>{profile?.coinBalance ?? 0}</Text></View>
     </View>
+    <ComicRow mint secondary='用金币兑换学习伙伴' onClick={onShop}>金币小铺</ComicRow>
+    <ComicRow secondary='查看已兑换的人物并切换使用' onClick={onBackpack}>我的背包</ComicRow>
     {saved && <Text className='profile-success'>资料已保存</Text>}
     <View className='profile-records-head'>
       <Text className='h2'>最近学习</Text>

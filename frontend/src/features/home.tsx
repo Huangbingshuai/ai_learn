@@ -1,8 +1,12 @@
 import { Button, Image, Input, Text, View } from '@tarojs/components'
-import { useEffect, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { api } from '../api/client'
 import cover from '../assets/cover.webp'
+import coverBackground from '../assets/coin-shop/cover-background.webp'
+import coverStudent from '../assets/coin-shop/default-student.webp'
+import { OutfitContext, OutfitImage } from './outfits'
+import { characterDialogue } from './shop-state'
 import { Action, ErrorNote } from '../components/comic'
 import { topicInputError } from './flow'
 import { topicIdeas } from './topic-ideas'
@@ -21,6 +25,11 @@ export function HomeScreen({
   onNavigate: (destination: 'questionBank' | 'mistakeBook' | 'favorites' | 'answer') => void
 }) {
   const [ideaPage, setIdeaPage] = useState(0)
+  const outfit = useContext(OutfitContext)
+  const [coverReady, setCoverReady] = useState(false)
+  const [portraitFallback, setPortraitFallback] = useState(false)
+  useEffect(() => { setPortraitFallback(false) }, [outfit])
+  const words = characterDialogue(portraitFallback ? null : outfit)
   const [topicCount, setTopicCount] = useState<string>()
   const [pendingMistakes, setPendingMistakes] = useState<number>()
   const [favoriteCount, setFavoriteCount] = useState<number>()
@@ -39,9 +48,24 @@ export function HomeScreen({
     }).catch(() => {})
     async function loadAnswerProgress() {
       const current = currentAttemptId ? await api.attempt(currentAttemptId).catch(() => undefined) : undefined
-      const attempt = current?.purpose === 'LEARNING' && current.status === 'ACTIVE' ? current
-        : (await api.activeAttempts()).items.find((item) => item.purpose === 'LEARNING')
-      if (active) setAnswerInfo(attempt ? { title: attempt.topicTitle, progress: `${attempt.answeredCount}/${attempt.totalQuestions}` } : undefined)
+      if (current?.purpose === 'LEARNING'
+        && (current.status === 'ACTIVE' || current.status === 'PASSED')) {
+        if (active) setAnswerInfo({
+          title: current.topicTitle,
+          progress: `${current.answeredCount}/${current.totalQuestions}`,
+        })
+        return
+      }
+      const attempt = (await api.activeAttempts()).items.find((item) => item.purpose === 'LEARNING')
+      if (attempt) {
+        if (active) setAnswerInfo({ title: attempt.topicTitle, progress: `${attempt.answeredCount}/${attempt.totalQuestions}` })
+        return
+      }
+      const latestRecord = (await api.records()).items[0]
+      if (active) setAnswerInfo(latestRecord ? {
+        title: latestRecord.topicTitle,
+        progress: `${latestRecord.totalQuestions}/${latestRecord.totalQuestions}`,
+      } : undefined)
     }
     void loadAnswerProgress().catch(() => {})
     return () => { active = false }
@@ -57,13 +81,17 @@ export function HomeScreen({
   return <>
     <View className='comic-cover'>
       <Image className='cover-art' src={cover} mode='widthFix' aria-label='翻开的书里跳出一颗地球，戴眼镜的学生在旁边发问' />
+      <Image className='cover-patch' src={coverBackground} mode='scaleToFill' aria-hidden style={{ opacity: coverReady ? 1 : 0 }}
+        onLoad={() => setCoverReady(true)} onError={() => setCoverReady(false)} />
+      {coverReady && <OutfitImage pose='welcome' fallback={coverStudent} className='home-cover-person'
+        onFallback={() => setPortraitFallback(true)} onFallbackError={() => setCoverReady(false)} />}
       <View className='cover-title'>
         <Text>今天想弄懂</Text>
         <Text className='cover-emphasis'>什么？</Text>
       </View>
       <View className='cover-dialogue'>
-        <Text>地球忘带</Text>
-        <Text>校服啦？</Text>
+        <Text>{coverReady ? words[0] : '地球忘带'}</Text>
+        <Text>{coverReady ? words[1] : '校服啦？'}</Text>
       </View>
     </View>
     <View className='topic-form'>

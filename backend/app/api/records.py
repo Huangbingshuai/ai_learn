@@ -38,6 +38,7 @@ class RecordItem(BaseModel):
 
 
 class RecordView(RecordItem):
+    attemptId: str
     takeaways: list[Takeaway]
     takeawayEvidence: list[EvidenceView]
     answers: list[AnswerReceipt]
@@ -110,6 +111,7 @@ def read_record(record_id: UUID, db: DB, user_id: CurrentUser, request: Request)
     coin_delta, coin_balance = _coin_snapshot(record.answers, record.total_questions)
     return RecordView(
         **_record_item(record).model_dump(),
+        attemptId=record.attempt_id,
         takeaways=record.takeaways,
         takeawayEvidence=record.takeaway_evidence,
         answers=record.answers,
