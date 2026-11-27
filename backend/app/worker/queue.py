@@ -2,6 +2,7 @@
 
 import logging
 from collections.abc import Callable
+from copy import deepcopy
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from time import monotonic
@@ -27,7 +28,7 @@ from app.db import (
     new_id,
     utcnow,
 )
-from app.domain.quizzes import GRAPH_RULES_VERSION, TOTAL_QUESTIONS, validate_quiz
+from app.domain.quizzes import GRAPH_RULES_VERSION, validate_quiz
 from app.domain.summaries import validate_summary
 from app.domain.topics import normalize
 from app.quota import QuotaReached, reserve_summary_quota
@@ -93,8 +94,41 @@ def _clear_lease(row: Task) -> None:
     if isinstance(row, GenerationJob):
         row.phase = None
         if row.status in {"SUCCEEDED", "FAILED"}:
+            checkpoint = row.checkpoint or {}
+            batches = list(checkpoint.get("searchBatches", {}).values())
+            if batches:
+                row.search_summary = {
+                    "batchCount": len(batches),
+                    "attemptCount": sum(int(item.get("attempts", 0)) for item in batches),
+                    "successfulQueryCount": sum(len(item.get("results", {})) for item in batches),
+                    "failedQueryCount": sum(len(item.get("errors", {})) for item in batches),
+                    "extractSuccessCount": sum(
+                        sum(item.get("success_counts", {}).values()) for item in batches
+                    ),
+                    "reservedCredits": sum(
+                        int(reservation.get("credits", 0))
+                        for item in batches
+                        for reservation in item.get("reservations", [])
+                    ),
+                }
             row.checkpoint = None
             row.topic_input = None
+
+
+def _set_review_dispositions(row: GenerationJob, accepted_questions: list[dict]) -> None:
+    accepted = {item["questionId"]: item for item in accepted_questions}
+    rounds = deepcopy(row.review_diagnostics or [])
+    for review_round in rounds:
+        for finding in review_round.get("findings", []):
+            question_id = finding.get("questionId")
+            published = accepted.get(question_id)
+            if published is None:
+                finding["disposition"] = "rejected"
+            elif published.get("stem") != finding.get("stem"):
+                finding["disposition"] = "replaced"
+            else:
+                finding["disposition"] = "repaired"
+    row.review_diagnostics = rounds
 
 
 def _succeed(row: Task) -> None:
@@ -218,6 +252,7 @@ class Worker:
         slots_needed: int = 1,
         repair: bool = False,
         phase: str = "GENERATING",
+        operation_kwargs: dict | None = None,
     ) -> dict:
         stage = self._stage_for(operation)
         selected = self.ai
@@ -233,9 +268,13 @@ class Worker:
                 error_message = row.error_message or "总结任务的处理次数已用完。"
                 raise AIError(error_code, error_message, True)
             if isinstance(row, GenerationJob):
-                if repair and row.repaired:
+                if repair and row.repaired and not (row.checkpoint or {}).get("corrected"):
                     raise _quality_error()
-                row.repaired = row.repaired or repair
+                if repair:
+                    row.repaired = True
+                    # Mark this specific dispatch as in flight. If it times out,
+                    # the durable queue must not replay a potentially paid call.
+                    row.checkpoint = {**(row.checkpoint or {}), "corrected": False}
                 row.phase = phase
                 policy = row.model_policy
                 configured_key = (
@@ -279,7 +318,7 @@ class Worker:
         take_model_usage()
         succeeded = False
         try:
-            result = selected_operation(*args)
+            result = selected_operation(*args, **(operation_kwargs or {}))
             succeeded = True
             return result
         finally:
@@ -428,6 +467,7 @@ class Worker:
             )
             row.topic_key = topic["topicKey"]
             row.topic_version = topic["version"]
+            _set_review_dispositions(row, quiz["questions"])
             if "scope" in topic:
                 self._save_topic(session, row.user_id, topic, now)
             _succeed(row)
@@ -482,8 +522,14 @@ class Worker:
                 phase="RESOLVING_TOPIC",
             )
             intent["queries"] = search_terms(intent["queries"])
-            if CURRENT_HINT.search(model_input) and intent["freshness"] == "stable":
+            asks_for_current = bool(CURRENT_HINT.search(model_input))
+            if asks_for_current and intent["freshness"] == "stable":
                 intent["freshness"] = "current"
+            elif not asks_for_current and intent["freshness"] == "current":
+                # The planner sometimes labels a stable definition question as
+                # time-sensitive. Only the user's request should narrow sources
+                # to the last seven days.
+                intent["freshness"] = "stable"
             if (
                 intent["needsClarification"] or not normalize(intent["title"])
                 or not intent["queries"]
@@ -505,14 +551,40 @@ class Worker:
             assert isinstance(row, GenerationJob)
             row.checkpoint = {**(row.checkpoint or {}), **values}
 
+    def _append_review_diagnostics(self, claim: _Claim, findings: list[dict]) -> None:
+        """Persist bounded private findings outside the resumable checkpoint."""
+        bounded_findings = []
+        for finding in findings[:24]:
+            bounded_findings.append({
+                "questionId": finding.get("questionId"),
+                "stem": str(finding.get("stem") or "")[:500] or None,
+                "optionId": finding.get("optionId"),
+                "optionText": str(finding.get("optionText") or "")[:200] or None,
+                "issueCode": str(finding.get("issueCode") or "other")[:48],
+                "reason": str(finding.get("reason") or "")[:500],
+                "evidenceIds": [str(item)[:64] for item in finding.get("evidenceIds", [])[:8]],
+                "disposition": "pending",
+            })
+        with self.sessions.begin() as session:
+            row = self._owned(session, claim, lock=True)
+            assert isinstance(row, GenerationJob)
+            rounds = list(row.review_diagnostics or [])
+            if len(rounds) >= 16:
+                rounds = rounds[-15:]
+            next_round = max((item.get("round", 0) for item in rounds), default=0) + 1
+            rounds.append({"round": next_round, "findings": bounded_findings})
+            row.review_diagnostics = rounds
+
     def _save_candidate(self, claim: _Claim, candidate: dict, *, corrected: bool) -> None:
         self._update_checkpoint(claim, candidate=candidate, corrected=corrected, reviewResult=None, approvedQuiz=None)
 
-    def _validate_structure(self, topic: dict, raw: dict) -> tuple[dict | None, list[str]]:
+    def _validate_structure(
+        self, topic: dict, raw: dict, *, allow_partial: bool = False
+    ) -> tuple[dict | None, list[str]]:
         try:
-            validated = validate_quiz(raw, topic, strict_options=True)
-            if len(validated.questions) != TOTAL_QUESTIONS:
-                raise ValueError(f"A new quiz must contain {TOTAL_QUESTIONS} questions")
+            validated = validate_quiz(
+                raw, topic, strict_options=True, allow_partial=allow_partial
+            )
             quiz = validated.model_dump(mode="json", by_alias=True)
         except ValueError as error:
             return None, _validation_issues(error, raw)
@@ -582,6 +654,8 @@ class Worker:
                     row.status = "FAILED"
                     if isinstance(row, GenerationJob) and error.code == "PROVIDER_INVALID_OUTPUT":
                         error = _quality_error()
+                    if isinstance(row, GenerationJob):
+                        _set_review_dispositions(row, [])
                 row.error_code = error.code
                 row.error_message = error.message
                 row.error_retryable = error.retryable and (

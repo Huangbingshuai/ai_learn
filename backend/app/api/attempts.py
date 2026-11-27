@@ -6,7 +6,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Path, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import exists, select
+from sqlalchemy import exists, select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from app.api.dependencies import DB, CurrentUser, IdempotencyKey, digest
@@ -388,6 +388,21 @@ def read_attempt(attempt_id: UUID, db: DB, user_id: CurrentUser) -> AttemptView:
     quiz = _owned_quiz(db, attempt.quiz_id, user_id)
     if attempt.purpose == "LEARNING" and db.get(GenerationJob, quiz.job_id).source == "PRACTICE":
         raise not_found()
+    if attempt.status == "ACTIVE" and attempt.purpose == "LEARNING":
+        saved_topic_exists = db.scalar(
+            select(SavedTopic.topic_key).where(
+                SavedTopic.user_id == user_id,
+                SavedTopic.topic_key == quiz.topic_key,
+            )
+        )
+        if saved_topic_exists is None:
+            db.execute(
+                update(Attempt)
+                .where(Attempt.id == attempt.id, Attempt.status == "ACTIVE")
+                .values(status="ABANDONED", draft_option_ids=[])
+            )
+            db.commit()
+            db.refresh(attempt)
     return _attempt_view(db, attempt, quiz)
 
 

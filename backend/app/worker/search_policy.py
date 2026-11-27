@@ -211,7 +211,7 @@ def execute_search_batch(
             logger.info(
                 "Search task=%s batch=%s phase=%s request=%s depth=%s attempt=%d "
                 "outcome=success duration_ms=%d credits=%s reserved_credits=%d "
-                "success_extract_urls=%d",
+                "result_urls=%d passages=%d success_extract_urls=%d",
                 task_id,
                 batch_name,
                 phase,
@@ -221,6 +221,8 @@ def execute_search_batch(
                 int((monotonic() - started) * 1000),
                 result.credits,
                 reservation_credits,
+                len(result.urls),
+                len(result.passages),
                 batch["success_counts"].get(key, 0),
             )
         except SearchError as error:

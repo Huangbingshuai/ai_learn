@@ -80,8 +80,14 @@ export const api = {
   redeemOutfit: (itemId: string, expectedPrice: number, idempotencyKey: string) => request<RedemptionView>({
     path: '/v1/shop/redemptions', method: 'POST', data: { itemId, expectedPrice }, idempotencyKey,
   }),
+  redeemBackground: (itemId: string, expectedPrice: number, idempotencyKey: string) => request<RedemptionView>({
+    path: '/v1/shop/background-redemptions', method: 'POST', data: { itemId, expectedPrice }, idempotencyKey,
+  }),
   equipOutfit: (itemId: string | null) => request<{ equippedItemId: string | null }>({
     path: '/v1/me/equipped-outfit', method: 'PUT', data: { itemId },
+  }),
+  equipBackground: (itemId: string | null) => request<{ equippedBackgroundId: string | null }>({
+    path: '/v1/me/equipped-background', method: 'PUT', data: { itemId },
   }),
   favorites: () => request<{ items: { fingerprint: string; topicKey: string; topicTitle: string }[] }>({ path: '/v1/favorites' }),
   favoriteStatus: (attemptId: string, questionId: string) => request<{ fingerprint: string; favorited: boolean }>({ path: `/v1/attempts/${encodeURIComponent(attemptId)}/favorites/${encodeURIComponent(questionId)}` }),
@@ -163,6 +169,7 @@ export const api = {
 export type TopicInput = { topic: string } | { topicKey: string }
 export type ShopView = import('./schema').components['schemas']['ShopView']
 export type ShopItem = import('./schema').components['schemas']['ShopItem']
+export type ShopBackgroundItem = import('./schema').components['schemas']['ShopBackgroundItem']
 export type RedemptionView = import('./schema').components['schemas']['RedemptionView']
 export type PendingGeneration = {
   kind: 'generate'

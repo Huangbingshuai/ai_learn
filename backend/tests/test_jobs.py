@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 
 from app.db import GenerationJob, RateLimit, utcnow
 from app.main import create_app
+from app.worker.queue import Worker
 
 
 def submit(client, headers, topic, key):
@@ -75,14 +76,18 @@ def test_new_topic_enqueues_without_catalog_match(client, login, database):
         assert row.topic_key is None and row.topic_version is None
 
 
-def test_graph_job_freezes_effective_model_policy_for_its_lifetime(client, login, database, settings):
-    first_settings = type(settings).model_validate({
-        **settings.model_dump(),
-        "dashscope_api_key": "test-key",
-        "quiz_stage_models": {
-            "generation": {"provider": "qwen", "model": "qwen-test-a", "timeout": 45}
-        },
-    })
+def test_graph_job_freezes_effective_model_policy_for_its_lifetime(
+    client, login, database, settings
+):
+    first_settings = type(settings).model_validate(
+        {
+            **settings.model_dump(),
+            "dashscope_api_key": "test-key",
+            "quiz_stage_models": {
+                "generation": {"provider": "qwen", "model": "qwen-test-a", "timeout": 45}
+            },
+        }
+    )
     client.app.state.settings = first_settings
     headers = login()
     first_response = submit(client, headers, "四季变化", "policy-frozen")
@@ -95,19 +100,26 @@ def test_graph_job_freezes_effective_model_policy_for_its_lifetime(client, login
         assert snapshot["stages"]["generation"]["model"] == "qwen-test-a"
         assert snapshot["stages"]["review"]["model"] == settings.qwen_model
 
-    second_settings = type(settings).model_validate({
-        **first_settings.model_dump(),
-        "quiz_stage_models": {
-            "generation": {"provider": "qwen", "model": "qwen-test-b", "timeout": 45}
-        },
-    })
+    second_settings = type(settings).model_validate(
+        {
+            **first_settings.model_dump(),
+            "quiz_stage_models": {
+                "generation": {"provider": "qwen", "model": "qwen-test-b", "timeout": 45}
+            },
+        }
+    )
     client.app.state.settings = second_settings
     with database.begin() as session:
         session.get(GenerationJob, first["jobId"]).status = "FAILED"
     second = submit(client, login("device-next-123"), "月相变化", "policy-next").json()
     with database() as session:
         assert session.get(GenerationJob, first["jobId"]).model_policy == snapshot
-        assert session.get(GenerationJob, second["jobId"]).model_policy["stages"]["generation"]["model"] == "qwen-test-b"
+        assert (
+            session.get(GenerationJob, second["jobId"]).model_policy["stages"]["generation"][
+                "model"
+            ]
+            == "qwen-test-b"
+        )
 
 
 def test_builtin_like_topic_is_treated_as_user_input_and_only_one_job_runs(client, login, database):
@@ -195,6 +207,53 @@ def test_job_poll_returns_only_public_provider_failure(client, database, login):
     assert result["quizId"] is None
     assert set(result["error"]) == {"code", "message", "requestId", "retryable"}
     assert not result["error"]["retryable"]
+
+
+def test_private_review_diagnostics_survive_checkpoint_cleanup_and_expire(
+    client, database, login, settings
+):
+    headers = login()
+    job = submit(client, headers, "四季变化", "private-review-diagnostics").json()
+    diagnostic = [
+        {
+            "round": 1,
+            "findings": [
+                {
+                    "questionId": "q03",
+                    "stem": "哪种情况成立？",
+                    "optionId": "B",
+                    "optionText": "选项内容",
+                    "issueCode": "answer_mismatch",
+                    "reason": "补充证据支持该选项，原答案与核验不一致。",
+                    "evidenceIds": ["source-1"],
+                    "disposition": "pending",
+                }
+            ],
+        }
+    ]
+    with database.begin() as db:
+        row = db.get(GenerationJob, job["jobId"])
+        row.status = "FAILED"
+        row.checkpoint = {"reviewResult": {"issues": ["private detail"]}}
+        row.review_diagnostics = diagnostic
+        from app.worker.queue import _clear_lease
+
+        _clear_lease(row)
+
+    with database() as db:
+        row = db.get(GenerationJob, job["jobId"])
+        assert row.checkpoint is None
+        assert row.review_diagnostics == diagnostic
+    public_job = client.get(f"/v1/generation-jobs/{job['jobId']}", headers=headers).json()
+    assert "review_diagnostics" not in public_job
+    assert "reviewDiagnostics" not in public_job
+    assert "q03" not in str(public_job)
+
+    with database.begin() as db:
+        db.get(GenerationJob, job["jobId"]).created_at = utcnow() - timedelta(hours=49)
+    Worker(settings, database, None).cleanup()
+    with database() as db:
+        assert db.get(GenerationJob, job["jobId"]) is None
 
 
 def test_zero_daily_limits_allow_unlimited_generation(database, settings):

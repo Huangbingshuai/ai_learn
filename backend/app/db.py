@@ -41,6 +41,7 @@ class User(Base):
     nickname: Mapped[str | None] = mapped_column(String(30))
     coin_balance: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     equipped_outfit: Mapped[str | None] = mapped_column(String(64))
+    equipped_background: Mapped[str | None] = mapped_column(String(64))
 
 
 class OwnedOutfit(Base):
@@ -53,6 +54,26 @@ class OwnedOutfit(Base):
 class OutfitRedemption(Base):
     __tablename__ = "outfit_redemptions"
     __table_args__ = (UniqueConstraint("user_id", "idempotency_key", name="uq_outfit_redemption_key"),)
+    id: Mapped[str] = mapped_column(Uuid(as_uuid=False), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    item_id: Mapped[str] = mapped_column(String(64))
+    item_name: Mapped[str] = mapped_column(String(80))
+    price: Mapped[int] = mapped_column(Integer)
+    balance_after: Mapped[int] = mapped_column(Integer)
+    idempotency_key: Mapped[str] = mapped_column(String(128))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class OwnedBackground(Base):
+    __tablename__ = "owned_backgrounds"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    item_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class BackgroundRedemption(Base):
+    __tablename__ = "background_redemptions"
+    __table_args__ = (UniqueConstraint("user_id", "idempotency_key", name="uq_background_redemption_key"),)
     id: Mapped[str] = mapped_column(Uuid(as_uuid=False), primary_key=True, default=new_id)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     item_id: Mapped[str] = mapped_column(String(64))
@@ -208,6 +229,8 @@ class GenerationJob(Base):
     lease_count: Mapped[int] = mapped_column(Integer, default=0)
     repaired: Mapped[bool] = mapped_column(Boolean, default=False)
     checkpoint: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
+    review_diagnostics: Mapped[list | None] = mapped_column(JSONB(none_as_null=True))
+    search_summary: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     model_policy: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     error_code: Mapped[str | None] = mapped_column(String(48))
     error_message: Mapped[str | None] = mapped_column(String(512))

@@ -107,6 +107,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/shop/background-redemptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Redeem Background */
+        post: operations["redeem_background_v1_shop_background_redemptions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/equipped-background": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Equip Background */
+        put: operations["equip_background_v1_me_equipped_background_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/mistakes": {
         parameters: {
             query?: never;
@@ -622,6 +656,11 @@ export interface components {
             /** Selectedoptionids */
             selectedOptionIds: string[];
         };
+        /** EquipBackgroundView */
+        EquipBackgroundView: {
+            /** Equippedbackgroundid */
+            equippedBackgroundId: string | null;
+        };
         /** EquipRequest */
         EquipRequest: {
             /** Itemid */
@@ -911,6 +950,19 @@ export interface components {
             /** Coinbalance */
             coinBalance: number;
         };
+        /** ShopBackgroundItem */
+        ShopBackgroundItem: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Price */
+            price: number;
+            /** Owned */
+            owned: boolean;
+            /** Equipped */
+            equipped: boolean;
+        };
         /** ShopItem */
         ShopItem: {
             /** Id */
@@ -930,8 +982,12 @@ export interface components {
             coinBalance: number;
             /** Equippeditemid */
             equippedItemId: string | null;
+            /** Equippedbackgroundid */
+            equippedBackgroundId: string | null;
             /** Items */
             items: components["schemas"]["ShopItem"][];
+            /** Backgrounds */
+            backgrounds: components["schemas"]["ShopBackgroundItem"][];
         };
         /** StartAttempt */
         StartAttempt: {
@@ -1298,6 +1354,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EquipView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    redeem_background_v1_shop_background_redemptions_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RedeemRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RedemptionView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    equip_background_v1_me_equipped_background_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EquipRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EquipBackgroundView"];
                 };
             };
             /** @description Validation Error */

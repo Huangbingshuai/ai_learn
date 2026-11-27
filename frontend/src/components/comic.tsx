@@ -74,7 +74,11 @@ export function EvidenceSheet({ evidence, onClose }: { evidence: Evidence[]; onC
   </Sheet>
 }
 
-export function Sheet({ title, onClose, children }: PropsWithChildren<{ title: string; onClose: () => void }>) {
+export function Sheet({ title, onClose, children, scrollable = true }: PropsWithChildren<{
+  title: string
+  onClose: () => void
+  scrollable?: boolean
+}>) {
   return <View className='sheet-overlay'>
     <View className='sheet-mask' onClick={onClose} />
     <View className='sheet' aria-role='dialog' aria-label={title}>
@@ -82,7 +86,9 @@ export function Sheet({ title, onClose, children }: PropsWithChildren<{ title: s
         <Text className='h2'>{title}</Text>
         <Button className='sheet-close ui-button' hoverClass='row-press' aria-label='关闭' onClick={onClose}>×</Button>
       </View>
-      <ScrollView className='sheet-content' scrollY>{children}</ScrollView>
+      {scrollable
+        ? <ScrollView className='sheet-content' scrollY>{children}</ScrollView>
+        : <View className='sheet-content sheet-content-static'>{children}</View>}
     </View>
   </View>
 }

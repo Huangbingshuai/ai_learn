@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     tavily_api_key: SecretStr = SecretStr("")
     search_timeout: float = Field(default=15, gt=0, le=40)
     model_timeout: float = Field(default=100, gt=0)
+    repair_model_timeout: float = Field(default=180, gt=0)
     quiz_stage_models: dict[
         Literal["planning", "sources", "generation", "review", "repair"], StageModelConfig
     ] = Field(default_factory=dict)
@@ -42,7 +43,7 @@ class Settings(BaseSettings):
     quiz_hours: int = Field(default=24, gt=0)
     job_minutes: int = Field(default=25, gt=0)
     worker_poll_seconds: float = Field(default=1, gt=0)
-    max_generation_calls: int = Field(default=7, ge=4)
+    max_generation_calls: int = Field(default=8, ge=4)
     max_summary_calls: int = Field(default=4, ge=2)
     max_search_requests_per_job: int = Field(default=4, ge=1, le=4)
     max_search_credits_per_job: int = Field(default=8, ge=1, le=8)
@@ -72,9 +73,15 @@ class Settings(BaseSettings):
         default = StageModelConfig(
             provider=provider, model=global_model, timeout=self.model_timeout
         )
+        stage_defaults = {stage: default for stage in ("planning", "sources", "generation", "review", "repair")}
+        if provider == "qwen":
+            # Keep normal generation fast; escalate only when quality repair is needed.
+            stage_defaults["repair"] = StageModelConfig(
+                provider=provider, model="qwen-plus", timeout=self.repair_model_timeout
+            )
         stages = {}
         for stage in ("planning", "sources", "generation", "review", "repair"):
-            selected = self.quiz_stage_models.get(stage, default)
+            selected = self.quiz_stage_models.get(stage, stage_defaults[stage])
             if stage in self.quiz_stage_models:
                 key = self.dashscope_api_key if selected.provider == "qwen" else self.deepseek_api_key
                 if not key.get_secret_value():

@@ -84,6 +84,9 @@ class ReviewResult:
     quiz: dict | None
     issues: list[str]
     queries: list[str]
+    passed_questions: list[dict]
+    findings: list[dict]
+    passed_takeaways: list[dict]
 
 
 def evidence_excerpts(text: str) -> dict[str, str]:
@@ -167,22 +170,39 @@ def _question_review(
     verdict: QuestionReview,
     sources: dict[str, tuple[str, dict[str, str]]],
     question_ids: list[str],
-) -> tuple[dict | None, list[str], list[str]]:
+) -> tuple[dict | None, list[str], list[str], list[dict]]:
     question_id = question["questionId"]
+    findings = []
+
+    def question_finding(code: str, reason: str) -> dict:
+        return {
+            "questionId": question_id,
+            "stem": question["stem"],
+            "optionId": None,
+            "optionText": None,
+            "issueCode": code,
+            "reason": reason,
+            "evidenceIds": [],
+        }
+
     if not verdict.learningValue:
-        return None, [f"{question_id} 请换成与学习目标相关且值得掌握的考点。"], []
+        issue = f"{question_id} 请换成与学习目标相关且值得掌握的考点。"
+        return None, [issue], [], [question_finding("low_learning_value", issue)]
     if not verdict.unambiguous:
-        return None, [f"{question_id} 存在会改变答案的歧义，请重写题干或选项。"], []
+        issue = f"{question_id} 存在会改变答案的歧义，请重写题干或选项。"
+        return None, [issue], [], [question_finding("ambiguous_question", issue)]
     if verdict.duplicateOf is not None:
         message = "重复考点，请更换。" if verdict.duplicateOf in question_ids else "重复题号无效。"
-        return None, [f"{question_id} {message}"], []
+        issue = f"{question_id} {message}"
+        return None, [issue], [], [question_finding("duplicate_question", issue)]
 
     options = {item.optionId: item for item in verdict.options}
     if not _exact_items(
         [item.optionId for item in verdict.options],
         [item["optionId"] for item in question["options"]],
     ):
-        return None, [f"{question_id} 核验未逐一覆盖全部选项。"], []
+        issue = f"{question_id} 核验未逐一覆盖全部选项。"
+        return None, [issue], [], [question_finding("incomplete_option_review", issue)]
 
     issues, queries, ids, lines = [], [], [], []
     supported, excluded = set(), set()
@@ -202,18 +222,54 @@ def _question_review(
         try:
             validate_chinese_prose(decision.reason)
         except ValueError:
-            issues.append(f"{question_id} {option_id} 的判定理由必须使用简体中文。")
+            issue = f"{question_id} {option_id} 的判定理由必须使用简体中文。"
+            issues.append(issue)
+            findings.append(
+                {
+                    "questionId": question_id,
+                    "stem": question["stem"],
+                    "optionId": option_id,
+                    "optionText": option["text"],
+                    "issueCode": "non_chinese_reason",
+                    "reason": decision.reason,
+                    "evidenceIds": _citation_ids(decision.citations, sources),
+                }
+            )
             continue
         label = option["text"] if question["type"] == "judge" else chr(65 + index)
         if decision.status == "excluded" and ABSENCE_BASED_EXCLUSION.search(decision.reason):
-            issues.append(
+            issue = (
                 f"{question_id} {label} 不能仅因资料未提及而判错；需要正面反证，否则应补查或换题。"
+            )
+            issues.append(issue)
+            findings.append(
+                {
+                    "questionId": question_id,
+                    "stem": question["stem"],
+                    "optionId": option_id,
+                    "optionText": option["text"],
+                    "issueCode": "absence_based_exclusion",
+                    "reason": decision.reason,
+                    "evidenceIds": _citation_ids(decision.citations, sources),
+                }
             )
             if decision.searchQuery:
                 queries.append(decision.searchQuery)
             continue
         if decision.status == "unknown":
-            issues.append(f"{question_id} {label} 依据不足或不能可靠判定。")
+            issue = f"{question_id} {label} 依据不足或不能可靠判定。"
+            issues.append(issue)
+            findings.append(
+                {
+                    "questionId": question_id,
+                    "stem": question["stem"],
+                    "optionId": option_id,
+                    "optionText": option["text"],
+                    "issueCode": "unknown_option",
+                    "reason": decision.reason,
+                    "evidenceIds": _citation_ids(decision.citations, sources),
+                }
+            )
             if decision.searchQuery:
                 queries.append(decision.searchQuery)
             continue
@@ -221,10 +277,34 @@ def _question_review(
         if not decision.citations and binary_evidence:
             citations = binary_evidence
         if not citations:
-            issues.append(f"{question_id} {label} 缺少有效的原文引用。")
+            issue = f"{question_id} {label} 缺少有效的原文引用。"
+            issues.append(issue)
+            findings.append(
+                {
+                    "questionId": question_id,
+                    "stem": question["stem"],
+                    "optionId": option_id,
+                    "optionText": option["text"],
+                    "issueCode": "citation_missing",
+                    "reason": decision.reason,
+                    "evidenceIds": _citation_ids(decision.citations, sources),
+                }
+            )
             continue
         if re.search(r"\bweb-\d+\b|(?:选项\s*[A-F]|\b[A-F]\s*项)", decision.reason):
-            issues.append(f"{question_id} {label} 的解释包含不确定的编号引用。")
+            issue = f"{question_id} {label} 的解释包含不确定的编号引用。"
+            issues.append(issue)
+            findings.append(
+                {
+                    "questionId": question_id,
+                    "stem": question["stem"],
+                    "optionId": option_id,
+                    "optionText": option["text"],
+                    "issueCode": "invalid_reference",
+                    "reason": decision.reason,
+                    "evidenceIds": citations,
+                }
+            )
             continue
         ids.extend(citations)
         if decision.status == "supported":
@@ -236,26 +316,51 @@ def _question_review(
 
     answer = set(question["correctOptionIds"])
     if supported - answer or excluded & answer:
-        issues.append(f"{question_id} 独立核验结果与拟定答案不一致，请修正题目。")
+        issue = f"{question_id} 独立核验结果与拟定答案不一致，请修正题目。"
+        issues.append(issue)
+        for option_id in sorted((supported - answer) | (excluded & answer)):
+            option = next(item for item in question["options"] if item["optionId"] == option_id)
+            decision = options[option_id]
+            findings.append(
+                {
+                    "questionId": question_id,
+                    "stem": question["stem"],
+                    "optionId": option_id,
+                    "optionText": option["text"],
+                    "issueCode": "answer_mismatch",
+                    "reason": decision.reason,
+                    "evidenceIds": _citation_ids(decision.citations, sources),
+                }
+            )
     if question["type"] == "multi" and supported == set(options):
-        issues.append(f"{question_id} 全部选项都符合题意，请替换干扰项。")
+        issue = f"{question_id} 全部选项都符合题意，请替换干扰项。"
+        issues.append(issue)
+        findings.append(question_finding("no_distractor", issue))
     if issues:
-        return None, issues, queries
+        return None, issues, queries, findings
 
     ids = list(dict.fromkeys(ids))
     explanation = " ".join(lines)
     if len(ids) > 8 or len(explanation) > 500:
-        return None, [f"{question_id} 核验所需讲解或出处超出长度要求。"], []
-    return {**question, "explanation": explanation, "evidenceIds": ids}, [], []
+        issue = f"{question_id} 核验所需讲解或出处超出长度要求。"
+        return None, [issue], [], [question_finding("review_output_too_long", issue)]
+    return {**question, "explanation": explanation, "evidenceIds": ids}, [], [], []
 
 
-def evaluate_review(topic: dict, quiz: dict, verdict: GroundedReview) -> ReviewResult:
+def evaluate_review(
+    topic: dict,
+    quiz: dict,
+    verdict: GroundedReview,
+    *,
+    known_question_ids: list[str] | None = None,
+) -> ReviewResult:
     question_ids = [question["questionId"] for question in quiz["questions"]]
+    known_question_ids = known_question_ids or question_ids
     if not _exact_items([row.questionId for row in verdict.questions], question_ids):
-        return ReviewResult(None, ["核验未逐一覆盖全部题目。"], [])
+        return ReviewResult(None, ["核验未逐一覆盖全部题目。"], [], [], [], [])
     indexes = list(range(len(quiz["takeaways"])))
     if not _exact_items([row.index for row in verdict.takeaways], indexes):
-        return ReviewResult(None, ["知识要点核验未完整覆盖。"], [])
+        return ReviewResult(None, ["知识要点核验未完整覆盖。"], [], [], [], [])
     rows = {item.questionId: item for item in verdict.questions}
     sources = {
         item["evidenceId"]: (" ".join(item["text"].split()), evidence_excerpts(item["text"]))
@@ -264,12 +369,14 @@ def evaluate_review(topic: dict, quiz: dict, verdict: GroundedReview) -> ReviewR
     issues = ["题组考点覆盖存在缺陷。"] if verdict.coverageIssue else []
     queries = []
     questions = []
+    findings = []
     for question in quiz["questions"]:
-        reviewed, defects, missing = _question_review(
-            question, rows[question["questionId"]], sources, question_ids
+        reviewed, defects, missing, question_findings = _question_review(
+            question, rows[question["questionId"]], sources, known_question_ids
         )
         issues.extend(defects)
         queries.extend(missing)
+        findings.extend(question_findings)
         if reviewed is not None:
             questions.append(reviewed)
 
@@ -282,6 +389,33 @@ def evaluate_review(topic: dict, quiz: dict, verdict: GroundedReview) -> ReviewR
         else:
             issues.append("知识要点缺少有效的原文引用。")
 
+    if verdict.coverageIssue:
+        findings.append(
+            {
+                "questionId": None,
+                "stem": None,
+                "optionId": None,
+                "optionText": None,
+                "issueCode": "coverage_issue",
+                "reason": str(verdict.coverageIssue),
+                "evidenceIds": [],
+            }
+        )
+    if len(takeaways) != len(quiz["takeaways"]):
+        findings.append(
+            {
+                "questionId": None,
+                "stem": None,
+                "optionId": None,
+                "optionText": None,
+                "issueCode": "takeaway_citation_missing",
+                "reason": "知识要点缺少有效的原文引用。",
+                "evidenceIds": [],
+            }
+        )
     if issues:
-        return ReviewResult(None, issues, list(dict.fromkeys(queries))[:2])
-    return ReviewResult({**quiz, "questions": questions, "takeaways": takeaways}, [], [])
+        return ReviewResult(
+            None, issues, list(dict.fromkeys(queries))[:2], questions, findings, takeaways
+        )
+    final_quiz = {**quiz, "questions": questions, "takeaways": takeaways}
+    return ReviewResult(final_quiz, [], [], questions, [], takeaways)

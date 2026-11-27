@@ -88,6 +88,23 @@ def delete_saved_topic(topic_key: str, db: DB, user_id: CurrentUser) -> Response
         )
         if topic is None:
             raise not_found()
+        # Do not let an in-progress answer screen restore a question after its topic
+        # has been removed from the user's question bank. Keep completed records intact.
+        db.execute(
+            update(Attempt)
+            .where(
+                Attempt.user_id == user_id,
+                Attempt.status == "ACTIVE",
+                Attempt.purpose == "LEARNING",
+                Attempt.quiz_id.in_(
+                    select(Quiz.id).where(
+                        Quiz.user_id == user_id,
+                        Quiz.topic_key == topic_key,
+                    )
+                ),
+            )
+            .values(status="ABANDONED", draft_option_ids=[])
+        )
         db.execute(delete(FavoriteItem).where(FavoriteItem.user_id == user_id, FavoriteItem.topic_key == topic_key))
         db.delete(topic)
     return Response(status_code=204)

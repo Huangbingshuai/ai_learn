@@ -1,10 +1,26 @@
 """Exercise the real AI pipeline through a local API and its worker."""
 
 import argparse
+import json
+import os
+import sys
+from pathlib import Path
 from time import monotonic, sleep
 from uuid import uuid4
 
 import httpx
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import sessionmaker
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from app.config import Settings
+from app.db import GenerationJob, GenerationModelCall, Quiz, make_session_factory
+
+ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_DIAGNOSTICS = (
+    ROOT / "openspec" / "changes" / "retain-passing-quiz-questions" / "real-test.json"
+)
 
 
 def request(client, method, path, *, idempotent=False, **kwargs):
@@ -38,10 +54,76 @@ def wait_for(client, path, timeout, field=None):
     raise TimeoutError(f"AI task did not finish before local timeout: {path}")
 
 
-def run_topic(client, topic, timeout, *, expect_saved=False):
+def diagnostic_snapshot(job_id, topic):
+    schema = os.getenv("QINGZHI_DIAGNOSTICS_SCHEMA")
+    database_url = os.getenv("QINGZHI_TEST_DATABASE_URL") or Settings().database_url
+    if schema:
+        engine = create_engine(
+            database_url,
+            connect_args={"options": f"-csearch_path={schema}"},
+            hide_parameters=True,
+        )
+        sessions = sessionmaker(engine, expire_on_commit=False)
+    else:
+        sessions = make_session_factory(database_url)
+        engine = sessions.kw["bind"]
+    try:
+        with sessions() as session:
+            job = session.get(GenerationJob, job_id)
+            if job is None:
+                raise RuntimeError("Generation job disappeared before diagnostics export")
+            quiz = session.scalar(select(Quiz).where(Quiz.job_id == job_id))
+            calls = session.scalars(
+                select(GenerationModelCall)
+                .where(GenerationModelCall.job_id == job_id)
+                .order_by(GenerationModelCall.call_number)
+            ).all()
+            return {
+                "jobId": job.id,
+                "topic": topic,
+                "status": job.status,
+                "questionCount": len(quiz.content["questions"]) if quiz else 0,
+                "errorCode": job.error_code,
+                "reviewRounds": job.review_diagnostics or [],
+                "modelCalls": [
+                    {
+                        "callNumber": call.call_number,
+                        "stage": call.stage,
+                        "provider": call.provider,
+                        "model": call.model,
+                        "status": call.status,
+                        "durationMs": call.duration_ms,
+                        "inputTokens": call.input_tokens,
+                        "cachedInputTokens": call.cached_input_tokens,
+                        "outputTokens": call.output_tokens,
+                    }
+                    for call in calls
+                ],
+                "searchSummary": job.search_summary or {"batchCount": job.search_count},
+                "containsRawSourceText": False,
+            }
+    finally:
+        engine.dispose()
+
+
+def append_diagnostic(path, item):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    existing = json.loads(path.read_text()) if path.exists() else []
+    if not isinstance(existing, list):
+        raise TypeError("Diagnostics export must contain a JSON array")
+    existing.append(item)
+    path.write_text(json.dumps(existing, ensure_ascii=False, indent=2) + "\n")
+
+
+def run_topic(client, topic, timeout, *, expect_saved=False, diagnostics_path=DEFAULT_DIAGNOSTICS):
     job = request(client, "POST", "/v1/generation-jobs", json={"topic": topic}, idempotent=True)
     print(f"{topic} 生成任务已提交 {job['jobId']}", flush=True)
-    generated = wait_for(client, f"/v1/generation-jobs/{job['jobId']}", timeout)
+    try:
+        generated = wait_for(client, f"/v1/generation-jobs/{job['jobId']}", timeout)
+    except Exception:
+        append_diagnostic(diagnostics_path, diagnostic_snapshot(job["jobId"], topic))
+        raise
+    append_diagnostic(diagnostics_path, diagnostic_snapshot(job["jobId"], topic))
     if expect_saved:
         saved = request(client, "GET", "/v1/topics")["items"]
         assert (
@@ -58,7 +140,7 @@ def run_topic(client, topic, timeout, *, expect_saved=False):
     receipts = []
     types = set()
     total_questions = attempt["totalQuestions"]
-    assert total_questions == 12
+    assert 6 <= total_questions <= 12
     for index in range(total_questions):
         question = attempt["question"]
         assert question["index"] == index and question["aiGenerated"]
@@ -73,15 +155,21 @@ def run_topic(client, topic, timeout, *, expect_saved=False):
         )
         if index == 0:
             changed = [question["options"][1]["optionId"]]
-            assert (
-                request(client, "PUT", receipt_path, json={"selectedOptionIds": changed}) == receipt
-            )
+            replay = request(client, "PUT", receipt_path, json={"selectedOptionIds": changed})
+            # The answer itself is idempotent, while this transient flag is true only
+            # on the request that first settles the coin reward.
+            assert replay["answeredCount"] == receipt["answeredCount"]
+            assert replay["isCorrect"] == receipt["isCorrect"]
+            assert replay["explanation"] == receipt["explanation"]
+            assert replay["recordId"] == receipt["recordId"]
+            assert replay["coinSettlementNew"] is False
         receipts.append(receipt)
         if index < total_questions - 1:
             assert receipt["recordId"] is None
             attempt = request(client, "GET", path)
 
-    assert types == {"single", "multi", "judge"}
+    if total_questions == 12:
+        assert types == {"single", "multi", "judge"}
     sources = {evidence["sourceUrl"] for receipt in receipts for evidence in receipt["evidence"]}
     print(f"{topic} 引用来源：{'，'.join(sorted(sources))}", flush=True)
     record_id = receipts[-1]["recordId"]
@@ -111,12 +199,19 @@ def main():
     parser.add_argument("--topic", action="append", required=True)
     parser.add_argument("--timeout", type=float, default=720)
     parser.add_argument("--expect-saved-topic", action="store_true")
+    parser.add_argument("--diagnostics-out", type=Path, default=DEFAULT_DIAGNOSTICS)
     args = parser.parse_args()
     with httpx.Client(base_url=args.api, timeout=15, trust_env=False) as client:
         session = request(client, "POST", "/v1/dev/auth", json={"deviceId": f"smoke-{uuid4().hex}"})
         client.headers["Authorization"] = f"Bearer {session['accessToken']}"
         for topic in args.topic:
-            run_topic(client, topic, args.timeout, expect_saved=args.expect_saved_topic)
+            run_topic(
+                client,
+                topic,
+                args.timeout,
+                expect_saved=args.expect_saved_topic,
+                diagnostics_path=args.diagnostics_out,
+            )
 
 
 if __name__ == "__main__":

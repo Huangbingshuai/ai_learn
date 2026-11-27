@@ -12,7 +12,13 @@ from app.domain.topics import live_topic_key
 from app.worker.ai import AIError
 from app.worker.job_search import retrieve_batch
 from app.worker.quality import evaluate_review
-from app.worker.retrieval import TopicPlan, applicable_passages, evidence_coverage, search_terms
+from app.worker.retrieval import (
+    TopicPlan,
+    applicable_passages,
+    evidence_coverage,
+    fallback_search_terms,
+    search_terms,
+)
 from app.worker.search import MAX_PASSAGES, MIN_PASSAGES, SearchError, SearchURL
 from app.worker.search_policy import merge_passages
 
@@ -51,6 +57,12 @@ class GenerationState(GenerationInput):
     queries: NotRequired[list[str]]
     supplement_mode: NotRequired[Literal["coverage", "review"] | None]
     supplement_done: NotRequired[bool]
+    repair_passes: NotRequired[int]
+    review_targets: NotRequired[list[str] | None]
+    passed_questions: NotRequired[list[dict]]
+    passed_takeaways: NotRequired[list[dict]]
+    review_findings: NotRequired[list[dict]]
+    partial_finalized: NotRequired[bool]
 
 
 @dataclass(frozen=True)
@@ -73,6 +85,9 @@ def prepare_input(state: GenerationState) -> dict:
     state_updates = {
         "supplement_mode": checkpoint.get("supplementPurpose"),
         "supplement_done": checkpoint.get("supplementDone", False),
+        "repair_passes": int(checkpoint.get("repairPasses", 0)),
+        "review_targets": checkpoint.get("reviewTargets"),
+        "partial_finalized": bool(checkpoint.get("partialFinalized", False)),
     }
     if "candidate" in checkpoint and not needs_replan:
         state_updates["candidate"] = checkpoint["candidate"]
@@ -153,6 +168,17 @@ def _remaining_budget(context: GenerationContext) -> int:
         return worker._call_limit(row) - row.call_count
 
 
+def _quality_failure_message(issues: list[str]) -> str:
+    details = " ".join(issues)
+    if "独立核验结果与拟定答案不一致" in details:
+        return "题目答案与原文依据仍不一致，这组题已阻止发布。请重试或更换更明确的主题。"
+    if "缺少有效的原文引用" in details:
+        return "部分题目缺少可查的原文依据，这组题已阻止发布。请重试或更换主题。"
+    if "依据不足或不能可靠判定" in details or "不能仅因资料未提及" in details:
+        return "部分选项无法从资料中明确判断，这组题已阻止发布。请重试或缩小主题范围。"
+    return "题组未通过质量校验，这组题已阻止发布。请重试或更换主题。"
+
+
 def _new_supplement(
     runtime: Runtime[GenerationContext], mode: Literal["coverage", "review"], queries: list[str]
 ) -> dict:
@@ -169,6 +195,14 @@ def assess_grounded_evidence(
     worker, claim = runtime.context.worker, runtime.context.claim
     plan = TopicPlan.model_validate(state["intent"])
     passages = applicable_passages(plan, state["passages"], utcnow().date())
+    logger.info(
+        "Evidence candidates task=%s freshness=%s raw=%d applicable=%d minimum=%d",
+        claim.row_id,
+        plan.freshness,
+        len(state["passages"]),
+        len(passages),
+        MIN_PASSAGES,
+    )
     error = state.get("search_error")
     stage = "assessmentAfterSupplement" if state["supplement_done"] else "assessmentInitial"
     assessment = state["checkpoint"].get(stage)
@@ -190,6 +224,23 @@ def assess_grounded_evidence(
             coverage = evidence_coverage(plan, passages, response)
         except ValueError:
             raise AIError("PROVIDER_INVALID_OUTPUT", "资料核对未完成，请稍后重试。", True) from None
+        source_count = len(
+            {
+                passage.get("sourceOrganization") or passage["sourceUrl"]
+                for passage in coverage.passages
+            }
+        )
+        logger.info(
+            "Evidence assessment task=%s adequate=%s conflict=%s selected=%d "
+            "covered_focus=%d/%d sources=%d",
+            claim.row_id,
+            response["adequate"],
+            response["conflict"],
+            len(coverage.passages),
+            len(response["coveredFocus"]),
+            len(plan.focusAreas),
+            source_count,
+        )
         if coverage.adequate:
             topic = {
                 "topicKey": state["topic_key"] or live_topic_key(plan.title),
@@ -203,13 +254,13 @@ def assess_grounded_evidence(
             }
             worker._update_checkpoint(claim, topic=topic)
             return {"topic": topic}
-        queries = coverage.queries or plan.queries
+        queries = fallback_search_terms(plan, coverage.queries)
         if assessment is None:
             worker._update_checkpoint(
                 claim, **{stage: {"passages": passages, "response": response}}
             )
     else:
-        queries = plan.queries
+        queries = fallback_search_terms(plan)
 
     if error is not None and error.retryable:
         raise error
@@ -237,12 +288,10 @@ def retrieve_more_evidence(state: GenerationState, runtime: Runtime[GenerationCo
     plan = TopicPlan.model_validate(topic["retrievalPlan"] if topic else state["intent"])
     queries = state.get("queries") or state["checkpoint"]["supplementQueries"]
     current_passages = topic["evidence"] if topic else state["passages"]
-    covered_urls = {passage["sourceUrl"] for passage in current_passages}
-    candidates = (
-        [url for url in state.get("urls", []) if url.url not in covered_urls]
-        if mode == "coverage" and len(current_passages) < MIN_PASSAGES
-        else []
-    )
+    # When the first search has too few usable passages, spend the remaining
+    # retrieval budget on new fallback queries. Extracting the same result URLs
+    # often returns the same sparse snippets and prevents a useful second search.
+    candidates = []
     result = retrieve_batch(
         worker,
         claim,
@@ -301,11 +350,15 @@ def generate_candidate(state: GenerationState, runtime: Runtime[GenerationContex
 
 
 def validate_structure(state: GenerationState, runtime: Runtime[GenerationContext]) -> dict:
-    quiz, issues = runtime.context.worker._validate_structure(state["topic"], state["candidate"])
+    quiz, issues = runtime.context.worker._validate_structure(
+        state["topic"], state["candidate"], allow_partial=state.get("partial_finalized", False)
+    )
     return {"quiz": quiz, "issues": issues}
 
 
 def after_structure(state: GenerationState) -> str:
+    if state.get("partial_finalized") and not state["issues"]:
+        return "finalize_quiz"
     return "repair_candidate" if state["issues"] else "review_candidate"
 
 
@@ -313,12 +366,112 @@ def review_candidate(state: GenerationState, runtime: Runtime[GenerationContext]
     worker, claim = runtime.context.worker, runtime.context.claim
     assert state["quiz"] is not None
     previous = state["checkpoint"].get("reviewResult")
+    review_checkpoint = state["checkpoint"]
     if previous is None:
-        raw = worker._model_call(
-            claim, worker.ai.review_grounded, state["topic"], state["quiz"], phase="VERIFYING"
+        full_quiz = state["quiz"]
+        question_by_id = {
+            question["questionId"]: question for question in full_quiz["questions"]
+        }
+        frozen = state["checkpoint"].get("frozenReview") or {}
+        if not isinstance(frozen, dict):
+            frozen = {}
+        frozen_questions = {
+            question["questionId"]: question
+            for question in frozen.get("passedQuestions", [])
+            if isinstance(question, dict) and isinstance(question.get("questionId"), str)
+        }
+        frozen_snapshots = frozen.get("questionSnapshots", {})
+        if not isinstance(frozen_snapshots, dict):
+            frozen_snapshots = {}
+        frozen_takeaways = frozen.get("passedTakeaways", [])
+        review_targets = state.get("review_targets")
+        review_quiz = full_quiz
+        locked_questions: dict[str, dict] = {}
+        targeted_review = False
+        if isinstance(review_targets, list) and review_targets and frozen_questions:
+            target_ids = set(review_targets)
+            non_target_ids = set(question_by_id) - target_ids
+            retained_ids = {
+                question_id
+                for question_id in non_target_ids
+                if frozen_snapshots.get(question_id) == question_by_id[question_id]
+                and question_id in frozen_questions
+            }
+            if (
+                target_ids <= question_by_id.keys()
+                and retained_ids == non_target_ids
+                and len(frozen_takeaways) == len(full_quiz.get("takeaways", []))
+            ):
+                targeted_review = True
+                locked_questions = {
+                    question_id: frozen_questions[question_id]
+                    for question_id in retained_ids
+                }
+                review_quiz = {
+                    **full_quiz,
+                    "questions": [
+                        question for question in full_quiz["questions"]
+                        if question["questionId"] in target_ids
+                    ],
+                    "takeaways": [],
+                }
+        try:
+            raw = worker._model_call(
+                claim,
+                worker.ai.review_grounded,
+                state["topic"],
+                review_quiz,
+                phase="VERIFYING",
+            )
+        except AIError:
+            prior = state["checkpoint"].get("priorReviewResult")
+            if prior is not None:
+                fallback = {
+                    **state,
+                    "passed_questions": prior.get("passedQuestions", []),
+                    "passed_takeaways": prior.get("passedTakeaways", []),
+                    "review_findings": prior.get("findings", []),
+                }
+                partial = _finalize_partial_questions(fallback, worker, claim)
+                if partial is not None:
+                    return partial
+            raise
+        verdict = evaluate_review(
+            state["topic"],
+            review_quiz,
+            raw,
+            known_question_ids=list(question_by_id),
         )
-        verdict = evaluate_review(state["topic"], state["quiz"], raw)
-        issues, queries, quiz = verdict.issues, search_terms(verdict.queries), verdict.quiz
+        issues, queries = verdict.issues, search_terms(verdict.queries)
+        if targeted_review:
+            reviewed_questions = {
+                **locked_questions,
+                **{question["questionId"]: question for question in verdict.passed_questions},
+            }
+            passed_questions = [
+                reviewed_questions[question_id]
+                for question_id in question_by_id
+                if question_id in reviewed_questions
+            ]
+            passed_takeaways = frozen_takeaways
+            quiz = (
+                {
+                    **full_quiz,
+                    "questions": passed_questions,
+                    "takeaways": passed_takeaways,
+                }
+                if not issues
+                and len(passed_questions) == len(full_quiz["questions"])
+                and len(passed_takeaways) == len(full_quiz.get("takeaways", []))
+                else None
+            )
+        else:
+            passed_questions = verdict.passed_questions
+            passed_takeaways = verdict.passed_takeaways
+            quiz = verdict.quiz
+        review_findings = verdict.findings
+        if verdict.findings:
+            worker._append_review_diagnostics(claim, verdict.findings)
         issue_codes = set()
         for issue in issues:
             if "不能仅因资料未提及" in issue:
@@ -338,30 +491,86 @@ def review_candidate(state: GenerationState, runtime: Runtime[GenerationContext]
             else:
                 issue_codes.add("other")
         logger.info(
-            "Quiz review task=%s passed=%s issue_count=%d issue_codes=%s query_count=%d",
+            "Quiz review task=%s passed=%s reviewed_questions=%d frozen_questions=%d "
+            "issue_count=%d issue_codes=%s query_count=%d",
             claim.row_id,
             quiz is not None,
+            len(review_quiz["questions"]),
+            len(locked_questions),
             len(issues),
             sorted(issue_codes),
             len(queries),
         )
+        review_result = {
+            "issues": issues,
+            "queries": queries,
+            "passedQuestions": passed_questions,
+            "passedTakeaways": passed_takeaways,
+            "findings": review_findings,
+        }
+        current_snapshots = {
+            question["questionId"]: question
+            for question in full_quiz["questions"]
+            if question["questionId"] in {item["questionId"] for item in passed_questions}
+        }
         worker._update_checkpoint(
             claim,
-            reviewResult={"issues": issues, "queries": queries},
+            frozenReview={
+                "passedQuestions": passed_questions,
+                "passedTakeaways": passed_takeaways,
+                "questionSnapshots": current_snapshots,
+            },
+            reviewTargets=None,
+        )
+        worker._update_checkpoint(
+            claim,
+            reviewResult=review_result,
+            priorReviewResult=None,
             approvedQuiz=quiz,
         )
+        review_checkpoint = {
+            **state["checkpoint"],
+            "frozenReview": {
+                "passedQuestions": passed_questions,
+                "passedTakeaways": passed_takeaways,
+                "questionSnapshots": current_snapshots,
+            },
+            "reviewTargets": None,
+            "reviewResult": review_result,
+            "priorReviewResult": None,
+            "approvedQuiz": quiz,
+        }
     else:
         issues, queries, quiz = previous["issues"], previous["queries"], None
+        passed_questions = previous.get("passedQuestions", [])
+        passed_takeaways = previous.get("passedTakeaways", [])
+        review_findings = previous.get("findings", [])
     if quiz is not None:
         return {"quiz": quiz, "issues": []}
+    updates = {
+        "passed_questions": passed_questions,
+        "passed_takeaways": passed_takeaways,
+        "review_findings": review_findings,
+    }
     if (
         queries
         and state["supplement_mode"] is None
         and not state["repair_started"]
         and _remaining_budget(runtime.context) >= 3
     ):
-        return {**_new_supplement(runtime, "review", queries), "issues": issues}
-    return {"issues": issues}
+        worker._update_checkpoint(claim, priorReviewResult=review_result)
+        return {
+            **_new_supplement(runtime, "review", queries),
+            **updates,
+            "issues": issues,
+            "checkpoint": {
+                **review_checkpoint,
+                "priorReviewResult": review_result,
+                "supplementPurpose": "review",
+                "supplementQueries": queries,
+            },
+        }
+    return {**updates, "issues": issues, "checkpoint": review_checkpoint}
 
 
 def after_review(state: GenerationState) -> str:
@@ -370,26 +579,96 @@ def after_review(state: GenerationState) -> str:
     return "repair_candidate" if state["issues"] else "finalize_quiz"
 
 
+def _finalize_partial_questions(
+    state: GenerationState, worker: "Worker", claim: "_Claim"
+) -> dict | None:
+    passed_questions = state.get("passed_questions", [])
+    passed_takeaways = state.get("passed_takeaways", [])
+    has_quiz_level_finding = any(
+        finding.get("questionId") is None for finding in state.get("review_findings", [])
+    )
+    if len(passed_questions) < 6 or not passed_takeaways or has_quiz_level_finding:
+        return None
+    candidate = state.get("candidate") or state.get("quiz")
+    if candidate is None:
+        return None
+    partial = {
+        "title": candidate["title"],
+        "questions": passed_questions,
+        "takeaways": passed_takeaways,
+    }
+    quiz, _ = worker._validate_structure(state["topic"], partial, allow_partial=True)
+    if quiz is None:
+        return None
+    worker._update_checkpoint(
+        claim,
+        candidate=quiz,
+        corrected=True,
+        partialFinalized=True,
+        reviewResult=None,
+        approvedQuiz=None,
+    )
+    return {"candidate": quiz, "quiz": quiz, "issues": [], "partial_finalized": True}
+
+
 def repair_candidate(state: GenerationState, runtime: Runtime[GenerationContext]) -> dict:
     worker, claim = runtime.context.worker, runtime.context.claim
-    if state["repair_started"]:
+    repair_passes = state.get("repair_passes", 0)
+    if repair_passes >= 2:
+        partial = _finalize_partial_questions(state, worker, claim)
+        if partial is not None:
+            return partial
         raise AIError(
-            "GENERATION_QUALITY_FAILED", "题组未通过质量校验，请重新生成或更换主题。", True
+            "GENERATION_QUALITY_FAILED", _quality_failure_message(state["issues"]), True
         )
-    raw = worker._model_call(
-        claim,
-        worker.ai.repair_grounded,
-        state["topic"],
-        state["quiz"] if state["quiz"] is not None else state["candidate"],
-        state["issues"],
-        slots_needed=2,
-        repair=True,
+    finding_ids = {
+        finding.get("questionId")
+        for finding in state.get("review_findings", [])
+        if isinstance(finding, dict) and isinstance(finding.get("questionId"), str)
+    }
+    has_quiz_level_finding = any(
+        isinstance(finding, dict) and finding.get("questionId") is None
+        for finding in state.get("review_findings", [])
     )
+    review_targets = sorted(finding_ids) if finding_ids and not has_quiz_level_finding else None
+    worker._update_checkpoint(claim, reviewTargets=review_targets)
+    try:
+        raw = worker._model_call(
+            claim,
+            worker.ai.repair_grounded,
+            state["topic"],
+            state["quiz"] if state["quiz"] is not None else state["candidate"],
+            state["issues"],
+            slots_needed=2,
+            repair=True,
+            operation_kwargs={"preserve_unaffected": True},
+        )
+    except AIError as error:
+        partial = _finalize_partial_questions(state, worker, claim)
+        if partial is not None:
+            return partial
+        raise
     worker._save_candidate(claim, raw, corrected=True)
+    next_repair_pass = repair_passes + 1
+    worker._update_checkpoint(
+        claim,
+        repairPasses=next_repair_pass,
+        reviewResult=None,
+        partialFinalized=False,
+    )
     return {
         "candidate": raw,
         "repair_started": True,
-        "checkpoint": {**state["checkpoint"], "reviewResult": None},
+        "repair_passes": next_repair_pass,
+        "review_targets": review_targets,
+        "checkpoint": {
+            **state["checkpoint"],
+            "candidate": raw,
+            "repairPasses": next_repair_pass,
+            "reviewTargets": review_targets,
+            "reviewResult": None,
+            "partialFinalized": False,
+        },
     }
 
 
@@ -451,7 +730,9 @@ def build_graph():
     )
     graph.add_edge("generate_candidate", "validate_structure")
     graph.add_conditional_edges(
-        "validate_structure", after_structure, ["review_candidate", "repair_candidate"]
+        "validate_structure",
+        after_structure,
+        ["review_candidate", "repair_candidate", "finalize_quiz"],
     )
     graph.add_conditional_edges(
         "review_candidate",

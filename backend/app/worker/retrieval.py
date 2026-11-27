@@ -88,6 +88,35 @@ def search_terms(queries: list[str]) -> list[str]:
     )[:2]
 
 
+def fallback_search_terms(
+    plan: TopicPlan, preferred: list[str] | None = None
+) -> list[str]:
+    """Broaden a failed or insufficient search without repeating its first queries."""
+    original = set(search_terms(plan.queries))
+    focus = plan.focusAreas[0] if plan.focusAreas else ""
+    if focus.lower().startswith(plan.title.lower()):
+        focus = focus[len(plan.title):].strip(" ：:-")
+    candidates = [
+        *(preferred or []),
+        f"{plan.title} {focus}" if focus else "",
+        f"{plan.title} definition",
+        f"{plan.title} overview",
+    ]
+    results: list[str] = []
+    for candidate in candidates:
+        query = " ".join(candidate.split()) if isinstance(candidate, str) else ""
+        if (
+            2 <= len(query) <= 120
+            and query not in original
+            and query not in results
+            and not re.search(r"https?://|\S+@\S+|\b\d{11,}\b|[\r\n]", query, re.IGNORECASE)
+        ):
+            results.append(query)
+        if len(results) == 2:
+            break
+    return results
+
+
 def search_options(plan: TopicPlan, *, supplementary: bool) -> dict:
     return {
         "depth": "advanced" if plan.specialty or supplementary else "basic",
@@ -98,7 +127,7 @@ def search_options(plan: TopicPlan, *, supplementary: bool) -> dict:
             domain.lower()
             for domain in plan.preferredDomains
             if re.fullmatch(r"[a-z0-9-]+(?:\.[a-z0-9-]+)+", domain, re.IGNORECASE)
-        ),
+        ) if not supplementary else (),
     }
 
 
@@ -149,9 +178,13 @@ def evidence_coverage(plan: TopicPlan, passages: list[dict], response: dict) -> 
         if fact not in facts:
             facts.add(fact)
             origins.add(row.get("sourceOrganization") or row["sourceUrl"])
+    # The model's global "enough for 12 questions" estimate is conservative and
+    # can reject broad topics even when selected evidence objectively spans
+    # independent sources, distinct facts, and multiple planned focus areas.
+    # Keep model-detected conflicts blocking; each generated question is still
+    # checked against its own cited passages before publication.
     adequate = (
-        assessment.adequate
-        and not assessment.conflict
+        not assessment.conflict
         and len(origins) >= 2
         and len(facts) >= 2
         and len(focus) >= min(2, len(plan.focusAreas))

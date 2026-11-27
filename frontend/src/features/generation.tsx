@@ -1,10 +1,11 @@
 import { Text, View } from '@tarojs/components'
+import Taro from '@tarojs/taro'
 import { useEffect, useRef, useState } from 'react'
 import { api, type PendingGeneration } from '../api/client'
 import { attemptNeedsRegeneration, messageForError, RequestError } from '../api/request'
 import type { Attempt, GenerationJob, QuizGroup } from '../api/types'
 import { Action, Tape } from '../components/comic'
-import { FIRST_POLL_DELAY, formatElapsed, generationPhases, generationProgressPercent, nextPollDelay } from './flow'
+import { advanceGenerationProgress, FIRST_POLL_DELAY, formatElapsed, generationPhases, nextPollDelay } from './flow'
 
 export type GenerationIntent =
   | PendingGeneration
@@ -24,7 +25,7 @@ function jobFailure(job: GenerationJob): Failure {
     return { title: '这组练习已到期', description: issue.message, retry, requestId: issue.requestId }
   }
   if (issue?.code === 'SOURCE_INSUFFICIENT') {
-    return { title: '这个主题的依据不足', description: '找到的资料还支撑不了 12 道有依据的题。可以缩小范围或换个主题。', retry, requestId: issue.requestId }
+    return { title: '这个主题的依据不足', description: '找到的资料还支撑不了足够多的有依据题目。可以缩小范围或换个主题。', retry, requestId: issue.requestId }
   }
   if (issue?.code === 'TOPIC_NEEDS_CLARIFICATION') {
     return { title: '想了解哪一部分？', description: issue.message, retry, requestId: issue.requestId }
@@ -61,12 +62,26 @@ export function GenerationScreen({ intent, visible, inline = false, onCancel, on
   const [retryTrigger, setRetryTrigger] = useState(0)
   const job = useRef<GenerationJob>()
   const jobId = useRef(intent.kind === 'generate' ? intent.jobId : undefined)
-  const phaseProgress = useRef<{ phase: GenerationJob['phase']; startedAt: number }>({
-    phase: undefined, startedAt: Date.now(),
-  })
   const intentIdentity = intent.kind === 'generate'
     ? `${intent.key}:${JSON.stringify(intent.input)}:${intent.jobId ?? ''}`
     : `${intent.key}:${intent.topicKey}`
+  const progressIdentity = intent.kind === 'generate'
+    ? `${intent.key}:${JSON.stringify(intent.input)}`
+    : `${intent.key}:${intent.topicKey}`
+  const generationProgress = useRef<{
+    identity: string
+    phase: GenerationJob['phase']
+    phaseStartedAt: number
+    percent: number
+  }>({ identity: progressIdentity, phase: undefined, phaseStartedAt: Date.now(), percent: 0 })
+  if (generationProgress.current.identity !== progressIdentity) {
+    generationProgress.current = {
+      identity: progressIdentity,
+      phase: undefined,
+      phaseStartedAt: now,
+      percent: 0,
+    }
+  }
   const group = useRef<QuizGroup>()
   const attemptKey = `${intent.key}-attempt`
   const callbacks = useRef({ onOpen, onInvalidTopic, onJobId, onFailed })
@@ -149,9 +164,12 @@ export function GenerationScreen({ intent, visible, inline = false, onCancel, on
         }
         const unavailable = group.current && attemptNeedsRegeneration(problem)
         const insufficient = requestError?.code === 'SOURCE_INSUFFICIENT'
-        if (unavailable || insufficient || requestError?.code === 'MISSING_QUIZ'
-          || requestError?.status === 404 || (requestError && !requestError.retryable)) {
+        const reportedToHome = unavailable || insufficient || requestError?.code === 'MISSING_QUIZ'
+          || requestError?.status === 404 || (requestError && !requestError.retryable)
+        if (reportedToHome) {
           callbacks.current.onFailed(messageForError(problem))
+        } else {
+          Taro.showToast({ title: '题目生成遇到问题', icon: 'none', duration: 3000 })
         }
         setFailure({
           title: unavailable ? '这组练习已不可用' : insufficient ? '这个主题的依据不足' : '题目暂时没准备好',
@@ -178,17 +196,22 @@ export function GenerationScreen({ intent, visible, inline = false, onCancel, on
     : status?.phase ? generationPhases[status.phase]
       : status?.status === 'QUEUED' ? '排队中'
         : status ? '准备开始处理' : jobId.current ? '读取出题进度' : '正在提交主题'
-  if (phaseProgress.current.phase !== status?.phase) {
-    phaseProgress.current = { phase: status?.phase, startedAt: now }
+  if (generationProgress.current.phase !== status?.phase) {
+    generationProgress.current.phase = status?.phase
+    generationProgress.current.phaseStartedAt = now
   }
-  const elapsedMs = Math.max(0, now - phaseProgress.current.startedAt)
+  const elapsedMs = Math.max(0, now - generationProgress.current.phaseStartedAt)
   const percent = status?.status === 'SUCCEEDED' ? 100
-    : generationProgressPercent(status?.phase, elapsedMs)
+    : advanceGenerationProgress(generationProgress.current.percent, status?.phase, elapsedMs)
+  generationProgress.current.percent = percent
 
   if (inline) {
     if (status?.status === 'SUCCEEDED') return null
     if (failure) return <View className='generation-inline-error'>
-      <Text className='field-error'>{failure.title}</Text>
+      <View className='generation-inline-copy'>
+        <Text className='field-error'>{failure.title}</Text>
+        <Text className='generation-inline-description'>{failure.description}</Text>
+      </View>
       <Action onClick={failure.retry === 'new' ? onStartAgain : () => {
         setFailure(undefined)
         setRetryTrigger((version) => version + 1)
@@ -215,7 +238,7 @@ export function GenerationScreen({ intent, visible, inline = false, onCancel, on
       <View className='manifest-title'>
         {failure ? <Text>{failure.title}</Text> : <>
           <Text>{live ? '正在准备' : '正在打开'}</Text>
-          <Text className='manifest-emphasis'>{live ? '你的 12 道题' : '这组练习'}</Text>
+          <Text className='manifest-emphasis'>{live ? '正在准备题目' : '这组练习'}</Text>
         </>}
       </View>
       <View className='spot' aria-hidden />

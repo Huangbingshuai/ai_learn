@@ -7,6 +7,15 @@ export function currentUserOutfit(outfit: { userId: string; itemId: string | nul
   return outfit && outfit.userId === userId ? outfit.itemId : null
 }
 
+export function currentUserBackground(background: { userId: string; itemId: string | null } | undefined, userId: string | undefined): string | null {
+  return background && background.userId === userId ? background.itemId : null
+}
+
+export function shopCardLabel(page: 'shop' | 'bag', owned: boolean, equipped: boolean): string {
+  if (page === 'shop') return owned ? '已购买' : '兑换'
+  return equipped ? '使用中' : '使用'
+}
+
 export function backpackItems<T extends { owned: boolean }>(items: T[]): T[] {
   return items.filter(item => item.owned)
 }

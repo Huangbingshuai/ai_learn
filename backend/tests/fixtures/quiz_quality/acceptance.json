@@ -21,25 +21,25 @@
       "options": [
         {
           "optionId": "A",
-          "text": "typing.List[int]"
+          "text": "使用 typing.List[int] 标注整数列表"
         },
         {
           "optionId": "B",
-          "text": "直接写 list[int]"
+          "text": "直接使用 list[int] 这种写法"
         },
         {
           "optionId": "C",
-          "text": "两种写法都能使用"
+          "text": "两种写法在 Python 3.8 中都能使用"
         },
         {
           "optionId": "D",
-          "text": "两种写法都不能使用"
+          "text": "两种写法都不能用于列表类型标注"
         }
       ],
       "correctOptionIds": [
         "A"
       ],
-      "explanation": "Python 3.8 可用 typing.List[int]。直接使用内置 list[int] 的支持从 3.9 开始。",
+      "explanation": "在 Python 3.8 中可以使用 typing.List[int] 表示整数列表；直接使用 list[int] 要从 3.9 才开始支持。",
       "evidenceIds": [
         "e1"
       ]
@@ -64,7 +64,7 @@
         {
           "optionId": "A",
           "status": "supported",
-          "reason": "Python 3.8 可以使用 typing.List[int]。",
+          "reason": "在 Python 3.8 中，可以使用 typing.List[int] 表示整数列表。",
           "citations": [
             {
               "evidenceId": "e1",
@@ -130,11 +130,11 @@
       "options": [
         {
           "optionId": "A",
-          "text": "typing.List[int]"
+          "text": "使用 typing.List[int] 标注整数列表"
         },
         {
           "optionId": "B",
-          "text": "直接写 list[int]"
+          "text": "直接使用 list[int] 这种写法"
         },
         {
           "optionId": "C",

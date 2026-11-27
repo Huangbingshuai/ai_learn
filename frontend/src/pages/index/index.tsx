@@ -13,8 +13,8 @@ import { HomeScreen } from '../../features/home'
 import { QuestionBankScreen } from '../../features/question-bank'
 import { ProfileScreen } from '../../features/profile'
 import { BackpackScreen, ShopScreen } from '../../features/shop'
-import { OutfitContext } from '../../features/outfits'
-import { currentUserOutfit } from '../../features/shop-state'
+import { BackgroundContext, OutfitContext } from '../../features/outfits'
+import { currentUserBackground, currentUserOutfit } from '../../features/shop-state'
 import { AnswerWorkspace, FeedbackScreen, QuizScreen, type ActiveAttempt } from '../../features/quiz'
 import { HistoryScreen, RecordScreen } from '../../features/records'
 import { FavoritesScreen } from '../../features/favorites'
@@ -84,6 +84,7 @@ export default function Index() {
   const [pending, setPending] = useState(readPendingGenerations)
   const pendingRef = useRef(pending)
   const currentAttemptId = useRef<string | undefined>(readCurrentAttemptId())
+  const reportedGenerationFailureId = useRef<string>()
   const mistakePracticePending = useRef(false)
   const mistakeQueue = useRef<{ fingerprints: string[]; index: number; kind: 'mistakes' | 'favorites'; attempts: Record<number, ActiveAttempt>; receipts: Record<number, AnswerReceipt>; removed: Set<string> }>()
   const [visible, setVisible] = useState(true)
@@ -92,6 +93,7 @@ export default function Index() {
   const historyReturn = useRef<'home' | 'profile'>('home')
   const [profile, setProfile] = useState<UserProfile>()
   const [outfit, setOutfit] = useState<{ userId: string; itemId: string | null }>()
+  const [background, setBackground] = useState<{ userId: string; itemId: string | null }>()
   const [mistakeBook, setMistakeBook] = useState<MistakeBookState>(createMistakeBookState)
   const mistakeScrollTop = useRef(0)
   const cache = useRef(new Map<string, LearningRecord>()).current
@@ -108,12 +110,18 @@ export default function Index() {
     setProfile(next)
   }
 
-  async function refreshOutfit(userId: string) {
+  async function refreshAppearance(userId: string) {
     try {
       const next = await api.shop()
-      if (profileUserId.current === userId) setOutfit({ userId, itemId: next.equippedItemId })
+      if (profileUserId.current === userId) {
+        setOutfit({ userId, itemId: next.equippedItemId })
+        setBackground({ userId, itemId: next.equippedBackgroundId })
+      }
     } catch {
-      if (profileUserId.current === userId) setOutfit({ userId, itemId: null })
+      if (profileUserId.current === userId) {
+        setOutfit({ userId, itemId: null })
+        setBackground({ userId, itemId: null })
+      }
     }
   }
 
@@ -129,9 +137,9 @@ export default function Index() {
     setLayout(getWindowLayout())
     setVisible(true)
     void reconcilePending()
-    if (profileUserId.current) void refreshOutfit(profileUserId.current)
+    if (profileUserId.current) void refreshAppearance(profileUserId.current)
   })
-  useEffect(() => { if (profile?.userId) void refreshOutfit(profile.userId) }, [profile?.userId])
+  useEffect(() => { if (profile?.userId) void refreshAppearance(profile.userId) }, [profile?.userId])
   useDidHide(() => setVisible(false))
 
   function openHome() {
@@ -256,6 +264,14 @@ export default function Index() {
     updatePending((entries) => entries.filter((entry) => entry.key !== key))
   }
 
+  function reportGenerationFailure(jobId: string, message?: string | null) {
+    if (reportedGenerationFailureId.current === jobId) return
+    reportedGenerationFailureId.current = jobId
+    const explanation = message || '题目生成失败，请稍后重试或更换主题。'
+    setTopicError(explanation)
+    Taro.showToast({ title: '题目生成失败', icon: 'none', duration: 3000 })
+  }
+
   const reconciling = useRef(false)
   async function reconcilePending() {
     if (reconciling.current) return
@@ -264,6 +280,10 @@ export default function Index() {
     reconciling.current = true
     try {
       const currentJob = await api.currentJob().catch(() => null)
+      if (currentJob?.status === 'FAILED'
+        && pendingRef.current.some((entry) => entry.jobId === currentJob.jobId)) {
+        reportGenerationFailure(currentJob.jobId, currentJob.error?.message)
+      }
       if (currentJob && (currentJob.status === 'QUEUED' || currentJob.status === 'RUNNING')) {
         const existing = pendingRef.current.find((entry) => entry.jobId === currentJob.jobId)
         const restored: PendingGeneration = existing ?? {
@@ -292,6 +312,11 @@ export default function Index() {
         }
         try {
           const job = await api.job(entry.jobId)
+          if (job.status === 'FAILED') {
+            reportGenerationFailure(job.jobId, job.error?.message)
+            results.set(entry.key, { drop: true })
+            return
+          }
           if (job.status === 'SUCCEEDED' && job.quizId && screenRef.current.name !== 'home') {
             const attempt = await api.startAttempt(job.quizId, `${entry.key}-attempt`)
             if (pendingRef.current.some((current) => current.key === entry.key)) {
@@ -394,7 +419,7 @@ export default function Index() {
             entries.map((entry) => entry.key === activeGeneration.key ? { ...entry, jobId } : entry))}
           onFailed={(message) => {
             forgetPending(activeGeneration.key)
-            if (message) setTopicError(message)
+            if (message) reportGenerationFailure(activeGeneration.jobId ?? activeGeneration.key, message)
           }}
           onStartAgain={() => {
             forgetPending(activeGeneration.key)
@@ -500,12 +525,12 @@ export default function Index() {
       case 'shop':
         return profile ? <ShopScreen userId={profile.userId} onChanged={() => {
           void api.profile().then(applyProfile).catch(() => {})
-          void refreshOutfit(profile.userId)
+          void refreshAppearance(profile.userId)
         }} onBackpack={() => setScreen({ name: 'backpack', from: 'shop' })} /> : <Text className='body-copy'>正在加载账户…</Text>
       case 'backpack':
-        return profile ? <BackpackScreen userId={profile.userId} onShop={() => setScreen({ name: 'shop' })} onChanged={() => {
+        return profile ? <BackpackScreen userId={profile.userId} onChanged={() => {
           void api.profile().then(applyProfile).catch(() => {})
-          void refreshOutfit(profile.userId)
+          void refreshAppearance(profile.userId)
         }} /> : <Text className='body-copy'>正在加载账户…</Text>
       case 'mistakeBook':
         return <MistakeBookScreen state={mistakeBook} onState={setMistakeBook}
@@ -560,15 +585,17 @@ export default function Index() {
     : screen.name === 'feedback' || screen.name === 'mistakeFeedback' ? `${screen.name}:${screen.receipt.question.questionId}`
     : screen.name === 'generation' ? `generation:${screen.intent.key}`
       : screen.name
-  return <OutfitContext.Provider value={currentUserOutfit(outfit, profile?.userId)}><View className='app-shell' style={{ height: `${layout.windowHeight}px` }}>
+  return <OutfitContext.Provider value={currentUserOutfit(outfit, profile?.userId)}>
+    <BackgroundContext.Provider value={currentUserBackground(background, profile?.userId)}><View className='app-shell' style={{ height: `${layout.windowHeight}px` }}>
     <Header title={(screen.name === 'mistakeQuiz' || screen.name === 'mistakeFeedback') && mistakeQueue.current?.kind === 'favorites' ? '收藏练习' : titles[screen.name]} layout={layout} onBack={tab ? undefined : onBack} />
     <ScrollView className='app-scroll' key={routeKey} style={{ height: `${bodyHeight}px` }}
-      scrollY={!evidence && !confirmExit}
-      scrollTop={screen.name === 'mistakeBook' ? mistakeBook.scrollTop : 0}
+      enhanced showScrollbar={false} bounces={false} refresherEnabled={false}
+      scrollY={screen.name !== 'home' && !evidence && !confirmExit}
+      scrollTop={screen.name === 'mistakeBook' ? mistakeBook.scrollTop : undefined}
       onScroll={(event) => {
         if (screen.name === 'mistakeBook') mistakeScrollTop.current = event.detail.scrollTop
       }}>
-      <View className={`screen screen-${screen.name}`} style={{
+      <View className={`screen screen-${screen.name}${screen.name === 'home' && bodyHeight < 760 ? ' screen-home-compact' : ''}${screen.name === 'home' && bodyHeight < 700 ? ' screen-home-tight' : ''}`} style={{
         minHeight: `${bodyHeight}px`,
         paddingBottom: `${Math.max(layout.screenInset, tab ? 0 : layout.safeBottom)}px`,
       }}>
@@ -597,5 +624,6 @@ export default function Index() {
         } else openHome()
       }}>退出练习</Action>
     </Sheet>}
-  </View></OutfitContext.Provider>
+    </View></BackgroundContext.Provider>
+  </OutfitContext.Provider>
 }

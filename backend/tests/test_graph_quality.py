@@ -16,6 +16,8 @@ from tests.topic_fixtures import get_topic_version, load_fixed_quiz
 
 def make_candidate():
     quiz = load_fixed_quiz()
+    for option, text in zip(quiz["questions"][2]["options"], ["0度", "约23.4度", "约45度", "90度"]):
+        option["text"] = text
     for index, question in enumerate(quiz["questions"], 1):
         question["questionId"] = f"q{index:02d}"
         ids = {}
@@ -28,9 +30,10 @@ def make_candidate():
 
 
 class GraphModel:
-    def __init__(self, *, pending_review=False, freshness="stable"):
+    def __init__(self, *, pending_review=False, pending_coverage=False, freshness="stable"):
         self.calls = []
         self.pending_review = pending_review
+        self.pending_coverage = pending_coverage
         self.freshness = freshness
 
     def plan_topic(self, raw):
@@ -46,13 +49,22 @@ class GraphModel:
 
     def assess_sources(self, plan, passages):
         self.calls.append("sources")
-        return {
+        report = {
             "evidenceIds": [p["evidenceId"] for p in passages[:6]],
             "coveredFocus": [0, 1],
             "missingQueries": [],
             "adequate": True,
             "conflict": False,
         }
+        if self.pending_coverage:
+            report.update(
+                evidenceIds=[passages[0]["evidenceId"]],
+                coveredFocus=[0],
+                missingQueries=["地轴 公转 关系"],
+                adequate=False,
+            )
+            self.pending_coverage = False
+        return report
 
     def generate_grounded(self, topic):
         self.calls.append("generate")
@@ -123,8 +135,11 @@ class GraphSearch:
             raise SearchError(status=429, retry_after=67)
         if self.mode == "resume" and query == "地轴 倾斜":
             return SearchResult(self.evidence[:1], self.urls[:1], 1)
-        if self.mode == "extract":
-            return SearchResult(self.evidence[:1], self.urls, 1)
+        if self.mode == "supplement":
+            if query == "地轴 倾斜":
+                return SearchResult(self.evidence[:1], self.urls[:1], 1)
+            if query == "地轴 日照":
+                return SearchResult(self.evidence[1:2], self.urls[1:], 1)
         if query == "季节 地轴 新证据":
             return SearchResult(self.evidence[2:3], self.urls, 2)
         passages = self.evidence[:2]
@@ -151,9 +166,9 @@ def enqueue(client, payload, key):
     return response.json()["jobId"], headers
 
 
-@pytest.mark.parametrize("mode", ["normal", "partial", "extract", "review"])
+@pytest.mark.parametrize("mode", ["normal", "partial", "supplement", "review"])
 def test_current_api_routes_publish_only_grounded_quizzes(database, settings, mode):
-    model = GraphModel(pending_review=mode == "review")
+    model = GraphModel(pending_review=mode == "review", pending_coverage=mode == "supplement")
     search = GraphSearch(mode=mode)
     worker = Worker(settings, database, model, search)
     with TestClient(create_app(settings, database)) as client:
@@ -170,12 +185,14 @@ def test_current_api_routes_publish_only_grounded_quizzes(database, settings, mo
             quiz = session.scalar(select(db.Quiz).where(db.Quiz.job_id == job_id))
             assert quiz.content["questions"][0]["explanation"].startswith("A ")
             assert len(quiz.content["questions"]) == 12
-            assert job.search_count == (2 if mode in {"extract", "review"} else 1)
+            assert job.search_count == (2 if mode in {"supplement", "review"} else 1)
             if mode == "normal":
                 assert len(search.calls) == 2
                 assert all(call[1]["depth"] == "basic" for call in search.calls)
-            if mode == "extract":
-                assert [call[0] for call in search.calls].count("extract") == 1
+            if mode == "supplement":
+                assert [call[0] for call in search.calls[:2]] == ["地轴 倾斜", "地轴 日照"]
+                assert len(search.calls) == 4
+                assert all(call[1]["depth"] == "advanced" for call in search.calls[2:])
             if mode == "review":
                 assert model.calls.count("review") == 2 and len(search.calls) == 3
                 assert quiz.evidence[0]["evidenceId"] == "web-03"
@@ -185,7 +202,7 @@ def test_current_api_routes_publish_only_grounded_quizzes(database, settings, mo
         search.calls.clear()
         model.calls.clear()
         assert worker.process_once()
-        assert not search.calls and model.calls == ["generate", "review"]
+        assert not search.calls and model.calls == ["sources", "generate", "review"]
         reply = client.get(f"/v1/generation-jobs/{follow_up}", headers=headers)
         assert reply.json()["status"] == "SUCCEEDED"
 
@@ -234,9 +251,7 @@ def test_graph_resume_skips_checkpointed_success_and_retries_only_failed_query(d
 
 
 def test_job_request_budget_stops_search_before_the_next_http_call(database, settings):
-    settings = settings.model_copy(
-        update={"max_search_requests_per_job": 1}
-    )
+    settings = settings.model_copy(update={"max_search_requests_per_job": 1})
     search = GraphSearch()
     with TestClient(create_app(settings, database)) as client:
         job_id, _ = enqueue(client, {"topic": "为何有四季"}, "search-request-budget")
@@ -249,9 +264,7 @@ def test_job_request_budget_stops_search_before_the_next_http_call(database, set
 
 
 def test_credit_budget_prevents_an_unaffordable_advanced_search(database, settings):
-    settings = settings.model_copy(
-        update={"max_search_credits_per_job": 1}
-    )
+    settings = settings.model_copy(update={"max_search_credits_per_job": 1})
 
     class SpecialtyModel(GraphModel):
         def plan_topic(self, raw):
@@ -283,18 +296,27 @@ def test_active_freshness_cannot_use_stale_evidence(database, settings):
         assert all(options["max_age_hours"] == 24 for _, options in search.calls)
 
 
-def test_rejected_after_repair_never_saves_partial_topic(database, settings):
+def test_final_failed_question_does_not_discard_eleven_passed_questions(database, settings):
     search = GraphSearch()
 
     class Model(GraphModel):
+        original_questions = None
+
+        def generate_grounded(self, topic):
+            quiz = super().generate_grounded(topic)
+            self.original_questions = deepcopy(quiz["questions"])
+            return quiz
+
         def review_grounded(self, topic, quiz):
             verdict = super().review_grounded(topic, quiz)
             verdict.questions[0].learningValue = False
             return verdict
 
-        def repair_grounded(self, topic, quiz, issues):
+        def repair_grounded(self, topic, quiz, issues, *, preserve_unaffected=False):
+            assert preserve_unaffected
             self.calls.append("repair")
             assert issues[0].startswith("q01 ")
+            assert quiz["questions"][1:] == self.original_questions[1:]
             return quiz
 
     model = Model()
@@ -303,11 +325,197 @@ def test_rejected_after_repair_never_saves_partial_topic(database, settings):
     assert Worker(settings, database, model, search).process_once()
     with database() as session:
         job = session.get(db.GenerationJob, job_id)
-        assert (job.status, job.error_code) == ("FAILED", "GENERATION_QUALITY_FAILED")
-        assert job.call_count == 6 and job.repaired
-        assert session.scalar(select(db.Quiz).where(db.Quiz.job_id == job_id)) is None
-        assert not session.scalars(select(db.SavedTopic)).all()
-    assert model.calls == ["plan", "sources", "generate", "review", "repair", "review"]
+        quiz = session.scalar(select(db.Quiz).where(db.Quiz.job_id == job_id))
+        assert (job.status, job.error_code) == ("SUCCEEDED", None)
+        assert job.call_count == 8 and job.repaired
+        assert len(quiz.content["questions"]) == 11
+        assert len(job.review_diagnostics) == 3
+        assert all(
+            item["disposition"] == "rejected"
+            for round in job.review_diagnostics
+            for item in round["findings"]
+        )
+        assert job.search_summary["attemptCount"] == 2
+        assert job.checkpoint is None
+    assert model.calls == [
+        "plan",
+        "sources",
+        "generate",
+        "review",
+        "repair",
+        "review",
+        "repair",
+        "review",
+    ]
+
+
+@pytest.mark.parametrize(
+    "failed_count, expected_status, expected_question_count",
+    [(6, "SUCCEEDED", 6), (7, "FAILED", 0)],
+)
+def test_partial_publication_uses_six_question_minimum(
+    database, settings, failed_count, expected_status, expected_question_count
+):
+    class Model(GraphModel):
+        def review_grounded(self, topic, quiz):
+            verdict = super().review_grounded(topic, quiz)
+            for item in verdict.questions[:failed_count]:
+                item.learningValue = False
+            return verdict
+
+        def repair_grounded(self, topic, quiz, issues, *, preserve_unaffected=False):
+            assert preserve_unaffected
+            self.calls.append("repair")
+            return quiz
+
+    model = Model()
+    with TestClient(create_app(settings, database)) as client:
+        job_id, headers = enqueue(
+            client, {"topic": "为何有四季"}, f"partial-threshold-{failed_count}"
+        )
+        assert Worker(settings, database, model, GraphSearch()).process_once()
+        with database() as session:
+            job = session.get(db.GenerationJob, job_id)
+            quiz = session.scalar(select(db.Quiz).where(db.Quiz.job_id == job_id))
+            assert job.status == expected_status
+            assert (len(quiz.content["questions"]) if quiz else 0) == expected_question_count
+            quiz_id = quiz.id if quiz else None
+        if expected_status == "SUCCEEDED":
+            attempt = client.post(
+                "/v1/attempts",
+                json={"quizId": quiz_id},
+                headers={**headers, "Idempotency-Key": f"start-{failed_count}"},
+            )
+            assert attempt.status_code == 201
+            current = attempt.json()
+            assert current["totalQuestions"] == 6
+            for _ in range(6):
+                question = current["question"]
+                answer = client.put(
+                    f"/v1/attempts/{current['attemptId']}/answers/{question['questionId']}",
+                    json={
+                        "selectedOptionIds": next(
+                            item["correctOptionIds"]
+                            for item in quiz.content["questions"]
+                            if item["questionId"] == question["questionId"]
+                        )
+                    },
+                    headers=headers,
+                )
+                assert answer.status_code == 200 and answer.json()["totalQuestions"] == 6
+                current = client.get(f"/v1/attempts/{current['attemptId']}", headers=headers).json()
+            assert current["status"] == "PASSED" and current["answeredCount"] == 6
+            record = client.get(f"/v1/records/{current['recordId']}", headers=headers)
+            assert record.status_code == 200 and record.json()["totalQuestions"] == 6
+            assert (
+                client.get("/v1/records", headers=headers).json()["items"][0]["totalQuestions"] == 6
+            )
+
+
+def test_resume_after_saved_repair_does_not_dispatch_it_twice(database, settings):
+    from app.worker.queue import _LeaseLost
+
+    class Model(GraphModel):
+        review_count = 0
+
+        def review_grounded(self, topic, quiz):
+            self.review_count += 1
+            verdict = super().review_grounded(topic, quiz)
+            if self.review_count == 1:
+                verdict.questions[0].learningValue = False
+            return verdict
+
+        def repair_grounded(self, topic, quiz, issues, *, preserve_unaffected=False):
+            assert preserve_unaffected
+            self.calls.append("repair")
+            return quiz
+
+    model, search = Model(), GraphSearch()
+    worker = Worker(settings, database, model, search)
+    original_update = worker._update_checkpoint
+    interrupted = False
+
+    def interrupt_after_saved_repair(claim, **values):
+        nonlocal interrupted
+        original_update(claim, **values)
+        if "repairPasses" in values and not interrupted:
+            interrupted = True
+            raise _LeaseLost()
+
+    worker._update_checkpoint = interrupt_after_saved_repair
+    with TestClient(create_app(settings, database)) as client:
+        job_id, _ = enqueue(client, {"topic": "为何有四季"}, "repair-resume")
+    assert worker.process_once()
+    with database.begin() as session:
+        job = session.get(db.GenerationJob, job_id)
+        assert job.status == "RUNNING" and job.checkpoint["corrected"]
+        job.status = "QUEUED"
+        job.lease_token = None
+        job.lease_until = None
+        job.next_run_at = db.utcnow()
+
+    worker._update_checkpoint = original_update
+    assert worker.process_once()
+    with database() as session:
+        job = session.get(db.GenerationJob, job_id)
+        assert job.status == "SUCCEEDED"
+    assert model.calls.count("generate") == 1
+    assert model.calls.count("repair") == 1
+    assert len(search.calls) == 2
+
+
+@pytest.mark.parametrize("error_code", ["PROVIDER_INVALID_OUTPUT", "PROVIDER_TIMEOUT"])
+def test_failed_repair_keeps_the_questions_that_already_passed(database, settings, error_code):
+    from app.worker.ai import AIError
+
+    class Model(GraphModel):
+        def review_grounded(self, topic, quiz):
+            verdict = super().review_grounded(topic, quiz)
+            verdict.questions[0].learningValue = False
+            return verdict
+
+        def repair_grounded(self, topic, quiz, issues, *, preserve_unaffected=False):
+            assert preserve_unaffected
+            self.calls.append("repair")
+            raise AIError(error_code, "repair did not complete", True)
+
+    model = Model()
+    with TestClient(create_app(settings, database)) as client:
+        job_id, _ = enqueue(client, {"topic": "为何有四季"}, f"bad-repair-{error_code}")
+    assert Worker(settings, database, model, GraphSearch()).process_once()
+    with database() as session:
+        job = session.get(db.GenerationJob, job_id)
+        quiz = session.scalar(select(db.Quiz).where(db.Quiz.job_id == job_id))
+        assert job.status == "SUCCEEDED"
+        assert len(quiz.content["questions"]) == 11
+        assert job.review_diagnostics[0]["findings"][0]["disposition"] == "rejected"
+
+
+def test_review_timeout_after_supplement_retains_previous_passed_questions(database, settings):
+    from app.worker.ai import AIError
+
+    class Model(GraphModel):
+        review_count = 0
+
+        def review_grounded(self, topic, quiz):
+            self.review_count += 1
+            if self.review_count == 2:
+                self.calls.append("review")
+                raise AIError("PROVIDER_TIMEOUT", "review timeout", True)
+            return super().review_grounded(topic, quiz)
+
+    model = Model(pending_review=True)
+    search = GraphSearch(mode="review")
+    with TestClient(create_app(settings, database)) as client:
+        job_id, _ = enqueue(client, {"topic": "为何有四季"}, "review-timeout-after-supplement")
+    assert Worker(settings, database, model, search).process_once()
+    with database() as session:
+        job = session.get(db.GenerationJob, job_id)
+        quiz = session.scalar(select(db.Quiz).where(db.Quiz.job_id == job_id))
+        assert job.status == "SUCCEEDED"
+        assert len(quiz.content["questions"]) == 11
+        assert len(job.review_diagnostics) == 1
+    assert model.calls.count("review") == 2
 
 
 def test_new_facet_searches_instead_of_extracting_unrelated_candidate(database, settings):
@@ -316,7 +524,12 @@ def test_new_facet_searches_instead_of_extracting_unrelated_candidate(database, 
         def assess_sources(self, plan, passages):
             report = super().assess_sources(plan, passages)
             if self.calls.count("sources") == 1:
-                report.update(adequate=False, missingQueries=["地轴 公转 关系"])
+                report.update(
+                    evidenceIds=[passages[0]["evidenceId"]],
+                    coveredFocus=[0],
+                    adequate=False,
+                    missingQueries=["地轴 公转 关系"],
+                )
             return report
 
     search = GraphSearch()
@@ -327,5 +540,5 @@ def test_new_facet_searches_instead_of_extracting_unrelated_candidate(database, 
     assert Worker(settings, database, model, search).process_once()
     with database() as session:
         assert session.get(db.GenerationJob, job_id).status == "SUCCEEDED"
-    assert search.calls[-1][0] == "地轴 公转 关系"
-    assert search.calls[-1][1]["depth"] == "advanced"
+    targeted = [call for call in search.calls if call[0] == "地轴 公转 关系"]
+    assert targeted and targeted[0][1]["depth"] == "advanced"

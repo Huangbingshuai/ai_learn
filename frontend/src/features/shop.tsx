@@ -1,21 +1,76 @@
-import { Button, Text, View } from '@tarojs/components'
+import { Button, Image, Text, View } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useEffect, useRef, useState } from 'react'
-import { api, type ShopItem, type ShopView } from '../api/client'
+import { api, type ShopBackgroundItem, type ShopItem, type ShopView } from '../api/client'
 import { messageForError, RequestError } from '../api/request'
 import defaultPortrait from '../assets/student-happy.webp'
 import { Action, ErrorNote, Sheet, StatusPanel } from '../components/comic'
+import { CoinIcon } from '../components/coin'
 import { makeKey } from './flow'
-import { OutfitImage } from './outfits'
-import { backpackItems, redemptionKey, shouldRetainRedemption, type PendingRedemption } from './shop-state'
+import { shopCardLabel, backpackItems, redemptionKey, shouldRetainRedemption, type PendingRedemption } from './shop-state'
+import { homeBackground, homeCharacter } from './home-cover'
+import { homeCharacterDialogue } from './home-cover-key'
+import { OutfitImage, type OutfitPose } from './outfits'
 
-const pendingKey = (userId: string, itemId: string, price: number) => `qingzhi.redemption.${userId}.${itemId}.${price}`
+type Category = 'character' | 'background'
+type SelectedProduct = { kind: 'character'; item: ShopItem } | { kind: 'background'; item: ShopBackgroundItem }
+const previewPoses: OutfitPose[] = ['welcome', 'happy', 'surprised', 'thoughtful', 'discover', 'confident', 'celebrate']
+const pendingKey = (userId: string, kind: Category, itemId: string, price: number) =>
+  `qingzhi.redemption.${userId}.${kind}.${itemId}.${price}`
+
+function CoverPreview({ outfitId, backgroundId, className = '' }: {
+  outfitId: string | null
+  backgroundId: string | null
+  className?: string
+}) {
+  return <View className={`shop-cover-preview ${className}`}>
+    <View className='cover-companion-zone shop-cover-companion-zone'>
+      <View className='cover-companion-hitbox'><Image className='cover-companion-image' src={homeCharacter(outfitId)} mode='aspectFit' aria-hidden /></View>
+      <View className='cover-companion-bubble'>{homeCharacterDialogue(outfitId)}</View>
+    </View>
+    <View className='cover-scene'>
+      <Image className='shop-cover-image' src={homeBackground(backgroundId)} mode='widthFix' aria-label='主页封面场景预览' />
+      <View className='cover-earth-dialogue shop-cover-earth-dialogue'><Text>今天想弄懂</Text><Text className='cover-emphasis'>什么？</Text></View>
+    </View>
+  </View>
+}
+
+function ProductCard({ kind, item, page, equipped, onClick }: {
+  kind: Category
+  item: ShopItem | ShopBackgroundItem
+  page: 'shop' | 'bag'
+  equipped: boolean
+  onClick: () => void
+}) {
+  const isCharacter = kind === 'character'
+  const statusClass = page === 'shop'
+    ? item.owned ? 'shop-card-purchased' : 'shop-card-redeem'
+    : equipped ? 'shop-card-in-use' : 'shop-card-use'
+  return <View className='shop-card shop-card-clickable' onClick={onClick}>
+    {isCharacter
+      ? <View className={`shop-art shop-art-${item.id}`}><OutfitImage itemId={item.id} pose='welcome' fallback={defaultPortrait} className='shop-card-portrait' /></View>
+      : <View className='shop-art shop-background-art'><Image className='shop-background-image' src={homeBackground(item.id || null)} mode='widthFix' aria-label={`${item.name}背景预览`} /><View className='cover-earth-dialogue shop-card-earth-dialogue'><Text>今天想弄懂</Text><Text className='cover-emphasis'>什么？</Text></View></View>}
+    <View className={`shop-card-body ${page === 'bag' ? 'backpack-card-body' : ''}`}>
+      <Text className='shop-card-name'>{item.name}</Text>
+      <View className='shop-card-bottom'>
+        {page === 'shop'
+          ? item.price === 0 ? <Text className='shop-price'>免费</Text>
+            : <View className='shop-price'><CoinIcon size='small' /><Text>{item.price}</Text></View>
+          : <View />}
+        <Text className={`shop-card-button ${statusClass}`}>
+          {shopCardLabel(page, item.owned, equipped)}
+        </Text>
+      </View>
+    </View>
+  </View>
+}
 
 export function ShopScreen({ userId, onChanged, onBackpack }: { userId: string; onChanged: () => void; onBackpack: () => void }) {
   const [shop, setShop] = useState<ShopView>()
   const [error, setError] = useState('')
-  const [selected, setSelected] = useState<ShopItem>()
-  const [filter, setFilter] = useState<'all' | 'owned'>('all')
+  const [category, setCategory] = useState<Category>('character')
+  const [selected, setSelected] = useState<SelectedProduct>()
+  const [previewPoseIndex, setPreviewPoseIndex] = useState(0)
   const [busy, setBusy] = useState(false)
   const lock = useRef(false)
   const mounted = useRef(true)
@@ -24,6 +79,7 @@ export function ShopScreen({ userId, onChanged, onBackpack }: { userId: string; 
     void refresh()
     return () => { mounted.current = false }
   }, [userId])
+  useEffect(() => { setPreviewPoseIndex(0) }, [selected?.item.id])
 
   async function refresh() {
     try {
@@ -32,34 +88,24 @@ export function ShopScreen({ userId, onChanged, onBackpack }: { userId: string; 
     } catch (problem) { if (mounted.current) setError(messageForError(problem)) }
   }
 
-  async function equip(itemId: string | null) {
-    if (lock.current) return
-    lock.current = true
-    setBusy(true)
-    try {
-      await api.equipOutfit(itemId)
-      await refresh()
-      onChanged()
-      void Taro.showToast({ title: '已切换人物', icon: 'none' })
-    } catch (problem) { setError(messageForError(problem)) }
-    finally { lock.current = false; if (mounted.current) setBusy(false) }
-  }
-
   async function redeem() {
     if (!selected || lock.current) return
     lock.current = true
     setBusy(true)
-    const storageKey = pendingKey(userId, selected.id, selected.price)
+    const item = selected.item
+    const itemId = `${selected.kind}:${item.id}`
+    const storageKey = pendingKey(userId, selected.kind, item.id, item.price)
     try {
       const pending = Taro.getStorageSync<PendingRedemption>(storageKey) || undefined
-      const key = redemptionKey(pending, userId, selected.id, selected.price, makeKey)
-      Taro.setStorageSync(storageKey, { userId, itemId: selected.id, price: selected.price, key })
-      await api.redeemOutfit(selected.id, selected.price, key)
+      const key = redemptionKey(pending, userId, itemId, item.price, makeKey)
+      Taro.setStorageSync(storageKey, { userId, itemId, price: item.price, key })
+      if (selected.kind === 'character') await api.redeemOutfit(item.id, item.price, key)
+      else await api.redeemBackground(item.id, item.price, key)
       Taro.removeStorageSync(storageKey)
       if (mounted.current) setSelected(undefined)
       await refresh()
       onChanged()
-      void Taro.showToast({ title: '兑换成功，快去使用吧', icon: 'none' })
+      void Taro.showToast({ title: '兑换成功，已放入背包', icon: 'none' })
     } catch (problem) {
       if (problem instanceof RequestError && !shouldRetainRedemption(problem.status)) {
         try { Taro.removeStorageSync(storageKey) } catch { /* Keep the existing key if storage is unavailable. */ }
@@ -72,47 +118,76 @@ export function ShopScreen({ userId, onChanged, onBackpack }: { userId: string; 
   if (!shop) return <StatusPanel title={error ? '暂时无法打开金币小铺' : '正在打开金币小铺…'}>
     {error && <><ErrorNote>{error}</ErrorNote><Action onClick={() => { void refresh() }}>重新加载</Action></>}
   </StatusPanel>
-  const current = shop.items.find(item => item.id === shop.equippedItemId)
+
+  const character = shop.items.find(item => item.id === shop.equippedItemId)
+  const background = shop.backgrounds.find(item => item.id === shop.equippedBackgroundId)
+  const isSelectedOwned = selected?.kind === 'character'
+    ? selected.item.owned
+    : selected?.kind === 'background' ? selected.item.owned : false
+  const selectedPrice = selected?.item.price ?? 0
+  const selectedName = selected?.item.name ?? ''
+
   return <>
-    <View className='shop-header'><View><Text className='shop-title'>金币小铺 ✳</Text><Text className='shop-caption'>攒下的金币，换一个学习伙伴</Text></View>
-      <Text className='shop-balance'>★ {shop.coinBalance}</Text></View>
+    <View className='shop-header'><Text className='shop-title'>金币小铺</Text>
+      <View className='shop-balance'><CoinIcon /><Text>{shop.coinBalance}</Text></View></View>
     {error && <ErrorNote>{error}</ErrorNote>}
-    <View className='shop-current'><Text className='tape paper'>正在使用</Text><Text className='shop-current-name'>{current?.name ?? '经典小知'}</Text>
-      <Text className='shop-caption'>陪你一起，把好奇变成收获。</Text><Button className='shop-filter-link ui-button' onClick={onBackpack}>打开我的背包 ›</Button>
-      <OutfitImage itemId={shop.equippedItemId} pose='welcome' fallback={defaultPortrait} className='shop-current-art' /></View>
-    <View className='shop-heading'><Text className='h2'>挑一个喜欢的</Text><Text className='shop-caption'>兑换后永久拥有</Text></View>
-    <View className='shop-filters'>{(['all', 'owned'] as const).map(value => <Button key={value} className={`shop-filter ui-button${filter === value ? ' active' : ''}`}
-      aria-pressed={filter === value} onClick={() => setFilter(value)}>{value === 'all' ? '全部' : '我的人物'}</Button>)}</View>
-    <View className='shop-grid'>
-      <View className='shop-card'><View className='shop-art shop-art-default'><Text className='tape paper'>默认人物</Text><OutfitImage itemId={null} pose='welcome' fallback={defaultPortrait} className='shop-card-portrait' /></View>
-        <View className='shop-card-body'><Text className='shop-card-name'>经典小知</Text><Text className='shop-caption'>最熟悉的学习搭子</Text><View className='shop-card-bottom'><Text className='shop-price'>免费</Text>
-          <Button disabled={busy || shop.equippedItemId === null} className='shop-card-button ui-button' onClick={() => { void equip(null) }}>{shop.equippedItemId === null ? '使用中' : '使用'}</Button></View></View></View>
-      {shop.items.filter(item => filter === 'all' || item.owned).map(item => <View className='shop-card' key={item.id}>
-        <View className={`shop-art shop-art-${item.id}`}><Text className='tape paper'>{item.owned ? '已拥有' : '人物角色'}</Text><OutfitImage itemId={item.id} pose='welcome' fallback={defaultPortrait} className='shop-card-portrait' /></View>
-        <View className='shop-card-body'><Text className='shop-card-name'>{item.name}</Text><Text className='shop-caption'>一起探索新知识</Text><View className='shop-card-bottom'><Text className='shop-price'>★ {item.price}</Text>
-          <Button disabled={busy || item.equipped} className='shop-card-button ui-button' onClick={() => item.owned ? void equip(item.id) : setSelected(item)}>{item.equipped ? '使用中' : item.owned ? '使用' : '兑换'}</Button></View></View>
-      </View>)}
+    <View className='shop-current-wrap'>
+      <CoverPreview outfitId={shop.equippedItemId} backgroundId={shop.equippedBackgroundId} />
+      <View className='shop-current-meta'><Text>人物：{character?.name ?? '经典小知'}</Text><Text>背景：{background?.name ?? '默认背景'}</Text>
+        <Button className='shop-filter-link ui-button' onClick={onBackpack}>打开我的背包 ›</Button></View>
     </View>
-    <Text className='shop-footer'>✦ 人物会出现在学习页面中，随时可以切换。</Text>
-    {selected && <Sheet title='兑换这个人物？' onClose={() => { if (!busy) setSelected(undefined) }}>
-      <View className='shop-confirm'><OutfitImage itemId={selected.id} pose='welcome' fallback={defaultPortrait} className='shop-confirm-art' />
-        <Text className='h2'>{selected.name}</Text><Text className='body-copy'>兑换需要 ★ {selected.price}　当前金币 ★ {shop.coinBalance}</Text>
-        <Text className='shop-caption'>{shop.coinBalance < selected.price ? '金币还不够，再去学习积攒一些吧。' : '兑换后永久拥有，可以随时切换使用。'}</Text>
+    <View className='shop-categories'>
+      <Button className={`shop-category ui-button ${category === 'character' ? 'shop-category-active' : ''}`} onClick={() => setCategory('character')}>人物</Button>
+      <Button className={`shop-category ui-button ${category === 'background' ? 'shop-category-active' : ''}`} onClick={() => setCategory('background')}>背景</Button>
+    </View>
+    <View className='shop-grid'>
+      {category === 'character' ? <>
+        <ProductCard kind='character' page='shop' item={{ id: '', name: '经典小知', price: 0, owned: true, equipped: shop.equippedItemId === null }}
+          equipped={shop.equippedItemId === null} onClick={() => setSelected({ kind: 'character', item: { id: '', name: '经典小知', price: 0, owned: true, equipped: shop.equippedItemId === null } })} />
+        {shop.items.map(item => <ProductCard key={item.id} kind='character' page='shop' item={item} equipped={item.equipped}
+          onClick={() => setSelected({ kind: 'character', item })} />)}
+      </> : <>
+        <ProductCard kind='background' page='shop'
+          item={{ id: '', name: '默认背景', price: 0, owned: true, equipped: shop.equippedBackgroundId === null }}
+          equipped={shop.equippedBackgroundId === null}
+          onClick={() => setSelected({ kind: 'background', item: { id: '', name: '默认背景', price: 0, owned: true, equipped: shop.equippedBackgroundId === null } })} />
+        {shop.backgrounds.map(item => <ProductCard key={item.id} kind='background' page='shop' item={item} equipped={item.equipped}
+          onClick={() => setSelected({ kind: 'background', item })} />)}
+      </>}
+    </View>
+    {selected && <Sheet title={isSelectedOwned ? '商品预览' : selected.kind === 'character' ? '兑换学习伙伴？' : '兑换这款背景？'}
+      onClose={() => { if (!busy) setSelected(undefined) }}>
+      <View className='shop-confirm'>
+        {selected.kind === 'character' && selected.item.id
+          ? <View className='shop-confirm-preview'><OutfitImage itemId={selected.item.id} pose={previewPoses[previewPoseIndex]} fallback={defaultPortrait} className='shop-confirm-art' />
+            <Button className='shop-expression-button ui-button' hoverClass='press-offset'
+              onClick={() => setPreviewPoseIndex(index => (index + 1) % previewPoses.length)}>预览其他表情 ↻</Button>
+          </View>
+          : selected.kind === 'background'
+            ? <CoverPreview outfitId={shop.equippedItemId} backgroundId={selected.item.id} className='shop-dialog-cover' />
+            : <View className='shop-confirm-preview'><OutfitImage itemId={null} pose='welcome' fallback={defaultPortrait} className='shop-confirm-art' /></View>}
+        <Text className='h2'>{selectedName}</Text>
+        {selectedPrice > 0 && !isSelectedOwned && <View className='body-copy coin-cost-copy'><Text>兑换需要</Text><View className='coin-inline'><CoinIcon size='small' /><Text>{selectedPrice}</Text></View><Text>当前余额</Text><View className='coin-inline'><CoinIcon size='small' /><Text>{shop.coinBalance}</Text></View></View>}
+        {isSelectedOwned && <Text className='shop-owned-note'>已购买，可在背包切换使用。</Text>}
         {error && <ErrorNote>{error}</ErrorNote>}
-        <Action disabled={busy || shop.coinBalance < selected.price} onClick={() => { void redeem() }}>{busy ? '兑换中…' : shop.coinBalance < selected.price ? '金币不足' : '确认兑换'}</Action>
-        <Action secondary disabled={busy} onClick={() => setSelected(undefined)}>再想想</Action>
+        <View className='shop-confirm-actions'>
+          {!isSelectedOwned && <Action disabled={busy || shop.coinBalance < selectedPrice} onClick={() => { void redeem() }}>
+            {busy ? '兑换中…' : shop.coinBalance < selectedPrice ? '金币不足' : '确认兑换'}
+          </Action>}
+          <Action secondary disabled={busy} onClick={() => setSelected(undefined)}>{isSelectedOwned ? '关闭预览' : '再想想'}</Action>
+        </View>
       </View>
     </Sheet>}
   </>
 }
 
-export function BackpackScreen({ userId, onShop, onChanged }: { userId: string; onShop: () => void; onChanged: () => void }) {
+export function BackpackScreen({ userId, onChanged }: { userId: string; onChanged: () => void }) {
   const [shop, setShop] = useState<ShopView>()
+  const [category, setCategory] = useState<Category>('character')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const lock = useRef(false)
   const mounted = useRef(true)
-
   useEffect(() => {
     mounted.current = true
     void refresh()
@@ -128,16 +203,18 @@ export function BackpackScreen({ userId, onShop, onChanged }: { userId: string; 
     }
   }
 
-  async function equip(itemId: string | null) {
+  async function equip(kind: Category, itemId: string | null) {
     if (lock.current) return
     lock.current = true
     setBusy(true)
     setError('')
     try {
-      await api.equipOutfit(itemId)
+      if (kind === 'character') await api.equipOutfit(itemId)
+      else await api.equipBackground(itemId)
       await refresh()
       onChanged()
-      void Taro.showToast({ title: itemId ? '已从背包换上人物' : '已切回默认人物', icon: 'none' })
+      const label = kind === 'character' ? '人物' : '背景'
+      void Taro.showToast({ title: itemId ? `已切换${label}` : `已切回默认${label}`, icon: 'none' })
     } catch (problem) {
       setError(messageForError(problem))
     } finally {
@@ -150,31 +227,29 @@ export function BackpackScreen({ userId, onShop, onChanged }: { userId: string; 
     {error && <><ErrorNote>{error}</ErrorNote><Action onClick={() => { void refresh() }}>重新加载</Action></>}
   </StatusPanel>
 
-  const owned = backpackItems(shop.items)
+  const owned = category === 'character' ? backpackItems(shop.items) : backpackItems(shop.backgrounds)
   return <>
-    <View className='backpack-heading'>
-      <View><Text className='shop-title'>我的背包</Text><Text className='shop-caption'>兑换的人物礼品都收在这里</Text></View>
-      <Text className='shop-balance'>★ {shop.coinBalance}</Text>
-    </View>
+    <View className='shop-header'><Text className='shop-title'>我的背包</Text>
+      <View className='shop-balance'><CoinIcon /><Text>{shop.coinBalance}</Text></View></View>
     {error && <ErrorNote>{error}</ErrorNote>}
-    <View className='backpack-summary'><Text>我的学习伙伴</Text><Text>{owned.length} 个已兑换</Text></View>
-    <View className='shop-grid'>
-      <View className='shop-card'>
-        <View className='shop-art shop-art-default'><Text className='tape paper'>默认人物</Text><OutfitImage itemId={null} pose='welcome' fallback={defaultPortrait} className='shop-card-portrait' /></View>
-        <View className='shop-card-body'><Text className='shop-card-name'>经典小知</Text><Text className='shop-caption'>免费使用的默认人物</Text>
-          <View className='shop-card-bottom'><Text className='shop-price'>免费</Text><Button disabled={busy || shop.equippedItemId === null} className='shop-card-button ui-button'
-            onClick={() => { void equip(null) }}>{shop.equippedItemId === null ? '使用中' : '切回默认'}</Button></View></View>
-      </View>
-      {owned.map(item => <View className='shop-card' key={item.id}>
-        <View className={`shop-art shop-art-${item.id}`}><Text className='tape paper'>已入背包</Text>
-          <OutfitImage itemId={item.id} pose='welcome' fallback={defaultPortrait} className='shop-card-portrait' /></View>
-        <View className='shop-card-body'><Text className='shop-card-name'>{item.name}</Text><Text className='shop-caption'>兑换礼品 · 永久拥有</Text>
-          <View className='shop-card-bottom'><Text className='shop-price'>★ {item.price}</Text><Button disabled={busy || item.equipped} className='shop-card-button ui-button'
-            onClick={() => { void equip(item.id) }}>{item.equipped ? '使用中' : '使用'}</Button></View></View>
-      </View>)}
+    <View className='shop-categories backpack-categories'>
+      <Button className={`shop-category ui-button ${category === 'character' ? 'shop-category-active' : ''}`} onClick={() => setCategory('character')}>人物</Button>
+      <Button className={`shop-category ui-button ${category === 'background' ? 'shop-category-active' : ''}`} onClick={() => setCategory('background')}>背景</Button>
     </View>
-    {!owned.length && <StatusPanel title='背包还空着'><Text className='shop-caption'>去金币小铺兑换一个学习伙伴吧。</Text>
-      <Action onClick={onShop}>去金币小铺</Action></StatusPanel>}
-    <Text className='shop-footer'>✦ 已兑换的人物永久保存在账号中，切换不会消耗金币。</Text>
+    <View className='shop-grid backpack-grid'>
+      {category === 'character'
+        ? <>
+          <ProductCard kind='character' page='bag' item={{ id: '', name: '经典小知', price: 0, owned: true, equipped: shop.equippedItemId === null }}
+            equipped={shop.equippedItemId === null} onClick={() => { void equip('character', null) }} />
+          {owned.map(item => <ProductCard key={item.id} kind='character' page='bag' item={item} equipped={item.equipped}
+            onClick={() => { if (!busy && !item.equipped) void equip('character', item.id) }} />)}
+        </>
+        : <>
+          <ProductCard kind='background' page='bag' item={{ id: '', name: '默认背景', price: 0, owned: true, equipped: shop.equippedBackgroundId === null }}
+            equipped={shop.equippedBackgroundId === null} onClick={() => { void equip('background', null) }} />
+          {owned.map(item => <ProductCard key={item.id} kind='background' page='bag' item={item} equipped={item.equipped}
+            onClick={() => { if (!busy && !item.equipped) void equip('background', item.id) }} />)}
+        </>}
+    </View>
   </>
 }

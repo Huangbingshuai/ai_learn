@@ -5,6 +5,7 @@ import { api } from '../api/client'
 import { messageForError } from '../api/request'
 import type { ProfileStats, RecordItem, UserProfile } from '../api/types'
 import { Action, ComicRow, ErrorNote, Sheet, StatusPanel } from '../components/comic'
+import { CoinIcon } from '../components/coin'
 import { formatCompletionDate } from './flow'
 
 const profileStorageKey = (userId: string | undefined, field: 'signature' | 'avatar') =>
@@ -96,10 +97,20 @@ export function ProfileScreen({ profile, onProfile, onHistory, onRecord, onShop,
     </View> : <StatusPanel title={error ? '学习统计暂不可用' : '正在加载学习统计…'} />}
     <View className='profile-wallet'>
       <View><Text className='profile-wallet-title'>金币</Text><Text className='profile-wallet-note'>答题积攒的学习奖励</Text></View>
-      <View className='profile-wallet-value'><Text className='profile-coin-icon' aria-hidden>★</Text><Text>{profile?.coinBalance ?? 0}</Text></View>
+      <View className='profile-wallet-value'><CoinIcon /><Text>{profile?.coinBalance ?? 0}</Text></View>
     </View>
-    <ComicRow mint secondary='用金币兑换学习伙伴' onClick={onShop}>金币小铺</ComicRow>
-    <ComicRow secondary='查看已兑换的人物并切换使用' onClick={onBackpack}>我的背包</ComicRow>
+    <View className='profile-shortcuts'>
+      <Button className='profile-shortcut shop-shortcut ui-button' hoverClass='row-press' onClick={onShop}>
+        <View className='profile-shortcut-icon shop-shortcut-icon' aria-hidden><CoinIcon size='small' /></View>
+        <Text className='profile-shortcut-title'>金币小铺</Text>
+        <Text className='profile-shortcut-arrow' aria-hidden>›</Text>
+      </Button>
+      <Button className='profile-shortcut backpack-shortcut ui-button' hoverClass='row-press' onClick={onBackpack}>
+        <View className='profile-shortcut-icon backpack-shortcut-icon' aria-hidden><View className='backpack-glyph' /></View>
+        <Text className='profile-shortcut-title'>我的背包</Text>
+        <Text className='profile-shortcut-arrow' aria-hidden>›</Text>
+      </Button>
+    </View>
     {saved && <Text className='profile-success'>资料已保存</Text>}
     <View className='profile-records-head'>
       <Text className='h2'>最近学习</Text>
@@ -111,7 +122,7 @@ export function ProfileScreen({ profile, onProfile, onHistory, onRecord, onShop,
         onClick={() => onRecord(record.recordId)}>{record.topicTitle}</ComicRow>)}
     </View> : <Text className='profile-record-empty'>{error ? '' : '完成练习后，学习足迹会出现在这里。'}</Text>}
     {error && <View className='profile-error'><ErrorNote>{error}</ErrorNote><Action secondary onClick={() => setReload((value) => value + 1)}>重新加载</Action></View>}
-    {editing && <Sheet title='编辑个人资料' onClose={() => setEditing(false)}>
+    {editing && <Sheet title='编辑个人资料' scrollable={false} onClose={() => setEditing(false)}>
       <View className='profile-editor'>
         <Button className='profile-editor-avatar ui-button' openType='chooseAvatar' hoverClass='press-offset' onChooseAvatar={chooseAvatar}>
           {avatarUrl ? <Image className='profile-avatar-image' src={avatarUrl} mode='aspectFill' />
@@ -119,10 +130,10 @@ export function ProfileScreen({ profile, onProfile, onHistory, onRecord, onShop,
           <Text className='profile-avatar-edit'>更换头像</Text>
         </Button>
         <Text className='profile-editor-label'>昵称</Text>
-        <Input className='profile-input' type='text' value={nickname} maxlength={30}
+        <Input className='profile-input' type='text' defaultValue={nickname} maxlength={30}
           placeholder='给自己起个名字' onInput={(event) => setNickname(event.detail.value)} />
         <Text className='profile-editor-label'>个性签名</Text>
-        <Input className='profile-input' type='text' value={signature} maxlength={40}
+        <Input className='profile-input' type='text' defaultValue={signature} maxlength={40}
           placeholder='写一句你想展示的话' onInput={(event) => setSignature(event.detail.value)} />
         <Action disabled={saving} onClick={() => { void saveProfile() }}>{saving ? '保存中…' : '保存资料'}</Action>
       </View>

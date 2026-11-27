@@ -70,6 +70,14 @@ export function generationProgressPercent(phase: keyof typeof generationPhases |
   return Math.min(end, start + Math.floor(Math.max(0, elapsedMs) / 2500))
 }
 
+export function advanceGenerationProgress(
+  previousPercent: number,
+  phase: keyof typeof generationPhases | null | undefined,
+  elapsedMs: number,
+): number {
+  return Math.max(previousPercent, generationProgressPercent(phase, elapsedMs))
+}
+
 export function formatElapsed(startedAt: number, now = Date.now()): string {
   const seconds = Math.max(0, Math.floor((now - startedAt) / 1000))
   const minutes = Math.floor(seconds / 60)

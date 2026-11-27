@@ -38,9 +38,7 @@ def test_explicit_provider_requires_its_own_credentials():
     settings = Settings(
         _env_file=None,
         deepseek_api_key="",
-        quiz_stage_models={
-            "review": {"provider": "deepseek", "model": "candidate", "timeout": 60}
-        },
+        quiz_stage_models={"review": {"provider": "deepseek", "model": "candidate", "timeout": 60}},
     )
     with pytest.raises(ValueError, match="review"):
         settings.quiz_model_policy()
@@ -58,8 +56,14 @@ def test_migrated_job_policy_and_call_record_round_trip(client, login, database)
     job_id = response.json()["jobId"]
     with database.begin() as session:
         job = session.get(GenerationJob, job_id)
-        assert job.model_policy is None
-        job.model_policy = Settings(_env_file=None).quiz_model_policy()
+        assert job.model_policy["version"] == 1
+        assert set(job.model_policy["stages"]) == {
+            "planning",
+            "sources",
+            "generation",
+            "review",
+            "repair",
+        }
         session.add(
             GenerationModelCall(
                 job_id=job_id,
@@ -75,7 +79,9 @@ def test_migrated_job_policy_and_call_record_round_trip(client, login, database)
         job = session.get(GenerationJob, job_id)
         assert job.model_policy["version"] == 1
         assert "key" not in str(job.model_policy).lower()
-        assert session.query(GenerationModelCall).filter_by(job_id=job_id).one().input_tokens is None
+        assert (
+            session.query(GenerationModelCall).filter_by(job_id=job_id).one().input_tokens is None
+        )
 
 
 @pytest.mark.parametrize(
@@ -101,24 +107,26 @@ def test_worker_routes_each_graph_stage_from_job_snapshot(
     policy = Settings(
         _env_file=None,
         dashscope_api_key="test-qwen-key",
-        quiz_stage_models={
-            stage: {"provider": "qwen", "model": f"qwen-{stage}", "timeout": 30}
-        },
+        quiz_stage_models={stage: {"provider": "qwen", "model": f"qwen-{stage}", "timeout": 30}},
     ).quiz_model_policy()
 
     class RoutedAI:
         provider = "qwen"
+
         def __init__(self, _key, model, _timeout, *_args):
             self.model = model
             self.called = False
+
         def __getattr__(self, name):
             def call(*_args):
                 from app.worker.ai import _last_model_usage
-                _last_model_usage.set({
-                    "input_tokens": 1200, "cached_input_tokens": 300, "output_tokens": 250
-                })
+
+                _last_model_usage.set(
+                    {"input_tokens": 1200, "cached_input_tokens": 300, "output_tokens": 250}
+                )
                 self.called = True
                 return {"ok": name}
+
             return call
 
     monkeypatch.setattr(queue, "QwenAI", RoutedAI)
@@ -129,28 +137,40 @@ def test_worker_routes_each_graph_stage_from_job_snapshot(
         session.add(user)
         session.flush()
         job = db.GenerationJob(
-            user_id=user.id, source="TOPIC", input_digest="f" * 64,
-            idempotency_key=f"route-{method}", status="QUEUED", next_run_at=now,
-            created_at=now, expires_at=now + timedelta(minutes=10), model_name="baseline",
-            rules_version="quiz-v3", model_policy=policy,
+            user_id=user.id,
+            source="TOPIC",
+            input_digest="f" * 64,
+            idempotency_key=f"route-{method}",
+            status="QUEUED",
+            next_run_at=now,
+            created_at=now,
+            expires_at=now + timedelta(minutes=10),
+            model_name="baseline",
+            rules_version="quiz-v3",
+            model_policy=policy,
         )
         session.add(job)
         session.flush()
         job_id = job.id
-    worker_settings = type(settings).model_validate({
-        **settings.model_dump(), "dashscope_api_key": "test-qwen-key"
-    })
+    worker_settings = type(settings).model_validate(
+        {**settings.model_dump(), "dashscope_api_key": "test-qwen-key"}
+    )
     worker = queue.Worker(worker_settings, database, base_ai)
     claim = worker._claim(db.GenerationJob)
+
     def operation(*_args):
         raise AssertionError("The original client must not be called for a snapshotted stage")
+
     operation.__name__ = method
     result = worker._model_call(claim, operation, {})
     assert result == {"ok": method}
     with database() as session:
         call = session.query(db.GenerationModelCall).filter_by(job_id=job_id).one()
         assert (call.stage, call.provider, call.model, call.status) == (
-            stage, "qwen", f"qwen-{stage}", "succeeded"
+            stage,
+            "qwen",
+            f"qwen-{stage}",
+            "succeeded",
         )
         assert call.duration_ms is not None
         assert (call.input_tokens, call.cached_input_tokens, call.output_tokens) == (1200, 300, 250)
@@ -175,10 +195,17 @@ def test_failed_provider_call_is_recorded_and_late_response_cannot_become_curren
             session.add(user)
             session.flush()
             job = db.GenerationJob(
-                user_id=user.id, source="TOPIC", input_digest="e" * 64,
-                idempotency_key=key, status="QUEUED", next_run_at=now,
-                created_at=now, expires_at=now + timedelta(minutes=10),
-                model_name="qwen-flash", rules_version="quiz-v3", model_policy=policy,
+                user_id=user.id,
+                source="TOPIC",
+                input_digest="e" * 64,
+                idempotency_key=key,
+                status="QUEUED",
+                next_run_at=now,
+                created_at=now,
+                expires_at=now + timedelta(minutes=10),
+                model_name="qwen-flash",
+                rules_version="quiz-v3",
+                model_policy=policy,
             )
             session.add(job)
             session.flush()
@@ -190,6 +217,7 @@ def test_failed_provider_call_is_recorded_and_late_response_cannot_become_curren
 
     def fail(_topic):
         raise AIError("PROVIDER_UNAVAILABLE", "unavailable", True)
+
     fail.__name__ = "generate"
     with pytest.raises(AIError):
         worker._model_call(failed_claim, fail, {})
@@ -206,6 +234,7 @@ def test_failed_provider_call_is_recorded_and_late_response_cannot_become_curren
             row = session.get(db.GenerationJob, late_job_id)
             row.lease_token = db.new_id()
         return {"discard": True}
+
     return_after_lease_loss.__name__ = "generate"
     assert worker._model_call(late_claim, return_after_lease_loss, {}) == {"discard": True}
     with database() as session:

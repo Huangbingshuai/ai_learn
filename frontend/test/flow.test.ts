@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { PendingGeneration } from '../src/api/client'
 import {
-  formatElapsed, generationPhases, nextPollDelay, optionAppearance, pendingIdentity,
+  advanceGenerationProgress, formatElapsed, generationPhases, nextPollDelay, optionAppearance, pendingIdentity,
   prunePendingGenerations, selectOption, restartAvailable, topicInputError,
 } from '../src/features/flow'
 
@@ -43,6 +43,13 @@ test('displays the server generation phase and caps polling delay at eight secon
   assert.equal(formatElapsed(1000, 0), '0 秒')
   assert.equal(formatElapsed(1000, 66000), '1 分 5 秒')
   assert.deepEqual([2000, 3000, 4500, 6750, 8000].map(nextPollDelay), [3000, 4500, 6750, 8000, 8000])
+})
+
+test('generation progress never moves backward when verification returns to repair', () => {
+  const verified = advanceGenerationProgress(81, 'GENERATING', 0)
+  assert.equal(verified, 81)
+  assert.equal(advanceGenerationProgress(verified, 'GENERATING', 30_000), 81)
+  assert.equal(advanceGenerationProgress(verified, 'VERIFYING', 25_000), 83)
 })
 
 test('drops stale, failed and duplicate pending generations', () => {

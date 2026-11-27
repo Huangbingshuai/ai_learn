@@ -109,20 +109,30 @@ class Question(QuizModel):
 class QuizSpec(QuizModel):
     title: str = Field(min_length=1, max_length=100)
     takeaways: list[Takeaway] = Field(min_length=1, max_length=8)
-    questions: list[Question] = Field(min_length=TOTAL_QUESTIONS, max_length=20)
+    questions: list[Question] = Field(min_length=1, max_length=20)
 
-def validate_quiz(raw: dict, topic: dict, *, strict_options: bool = False) -> QuizSpec:
+
+def validate_quiz(
+    raw: dict, topic: dict, *, strict_options: bool = False, allow_partial: bool = False
+) -> QuizSpec:
     spec = QuizSpec.model_validate(raw)
     for question in spec.questions:
         ids = [option.optionId for option in question.options]
         if strict_options and question.type in {"single", "multi"} and ids != list("ABCD"):
             raise ValueError(f"{question.questionId} must have choices A, B, C and D")
-    if {q.type for q in spec.questions} != {"single", "multi", "judge"}:
-        raise ValueError("Include single, multi and judge questions")
     stems = {normalize(q.stem) for q in spec.questions}
     question_count = len(spec.questions)
+    if allow_partial:
+        if not 6 <= question_count <= TOTAL_QUESTIONS:
+            raise ValueError("A partial quiz must contain between 6 and 12 questions")
+        if question_count == TOTAL_QUESTIONS and {q.type for q in spec.questions} != {
+            "single", "multi", "judge"
+        }:
+            raise ValueError("A complete quiz must include single, multi and judge questions")
+    elif {q.type for q in spec.questions} != {"single", "multi", "judge"}:
+        raise ValueError("Include single, multi and judge questions")
     if (
-        question_count not in LEGACY_QUESTION_COUNTS
+        (not allow_partial and question_count not in LEGACY_QUESTION_COUNTS)
         or len({q.questionId for q in spec.questions}) != question_count
         or len(stems) != question_count
         or "" in stems

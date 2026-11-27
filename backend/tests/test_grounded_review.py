@@ -301,3 +301,78 @@ def test_binary_judgment_reuses_evidence_for_logical_complement(case):
     assert not result.issues and result.quiz["questions"][0]["evidenceIds"] == ["ref"]
     options[1]["status"] = "unknown"
     assert evaluate_review(topic, quiz, GroundedReview.model_validate(verdict)).issues
+
+
+def test_review_keeps_eleven_passed_questions_when_one_question_fails(case):
+    topic, quiz, verdict = deepcopy(case)
+    template_question = quiz["questions"][0]
+    template_review = verdict["questions"][0]
+    quiz["questions"] = []
+    verdict["questions"] = []
+    for index in range(12):
+        question_id = f"q{index + 1:02d}"
+        quiz["questions"].append({**deepcopy(template_question), "questionId": question_id})
+        row = {**deepcopy(template_review), "questionId": question_id}
+        if index == 11:
+            row["options"][2].update(
+                status="unknown",
+                reason="现有材料不足以判断该选项。",
+                citations=[],
+                searchQuery="主题 丙 条件",
+            )
+        verdict["questions"].append(row)
+
+    result = evaluate_review(topic, quiz, GroundedReview.model_validate(verdict))
+
+    assert result.quiz is None
+    assert len(result.passed_questions) == 11
+    assert [item["questionId"] for item in result.passed_questions] == [
+        f"q{index:02d}" for index in range(1, 12)
+    ]
+    assert result.findings == [
+        {
+            "questionId": "q12",
+            "stem": "哪些条件成立？",
+            "optionId": "C",
+            "optionText": "丙",
+            "issueCode": "unknown_option",
+            "reason": "现有材料不足以判断该选项。",
+            "evidenceIds": [],
+        }
+    ]
+
+
+def test_unknown_option_rechecked_against_new_evidence_records_contradiction(case):
+    topic, quiz, verdict = deepcopy(case)
+    verdict["questions"][0]["options"][2].update(
+        status="unknown",
+        reason="现有材料不足以判断该选项。",
+        citations=[],
+        searchQuery="主题 丙 条件",
+    )
+    first = evaluate_review(topic, quiz, GroundedReview.model_validate(verdict))
+    assert first.findings[0]["issueCode"] == "unknown_option"
+
+    topic["evidence"][0]["text"] = "独立测试确认了甲和乙，也确认丙符合条件，排除了丁。"
+    verdict["questions"][0]["options"][2].update(
+        status="supported",
+        reason="新增材料明确说明丙符合条件。",
+        citations=[{"evidenceId": "ref", "quote": "丙符合条件"}],
+        searchQuery=None,
+    )
+    second = evaluate_review(topic, quiz, GroundedReview.model_validate(verdict))
+    assert any(
+        item["issueCode"] == "answer_mismatch" and item["optionId"] == "C"
+        for item in second.findings
+    )
+
+
+def test_question_level_review_failure_has_no_option_id(case):
+    topic, quiz, verdict = deepcopy(case)
+    verdict["questions"][0]["unambiguous"] = False
+
+    result = evaluate_review(topic, quiz, GroundedReview.model_validate(verdict))
+
+    assert len(result.passed_questions) == 0
+    assert result.findings[0]["issueCode"] == "ambiguous_question"
+    assert result.findings[0]["optionId"] is None

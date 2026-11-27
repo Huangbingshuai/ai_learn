@@ -2,11 +2,9 @@ import { Button, Image, Input, Text, View } from '@tarojs/components'
 import { useContext, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { api } from '../api/client'
-import cover from '../assets/cover.webp'
-import coverBackground from '../assets/coin-shop/cover-background.webp'
-import coverStudent from '../assets/coin-shop/default-student.webp'
-import { OutfitContext, OutfitImage } from './outfits'
-import { characterDialogue } from './shop-state'
+import { BackgroundContext, OutfitContext, OutfitImage, type OutfitPose } from './outfits'
+import { homeBackground, homeCharacter } from './home-cover'
+import { coverExpressionAt, homeCharacterDialogue, type CoverExpression } from './home-cover-key'
 import { Action, ErrorNote } from '../components/comic'
 import { topicInputError } from './flow'
 import { topicIdeas } from './topic-ideas'
@@ -26,10 +24,22 @@ export function HomeScreen({
 }) {
   const [ideaPage, setIdeaPage] = useState(0)
   const outfit = useContext(OutfitContext)
-  const [coverReady, setCoverReady] = useState(false)
-  const [portraitFallback, setPortraitFallback] = useState(false)
-  useEffect(() => { setPortraitFallback(false) }, [outfit])
-  const words = characterDialogue(portraitFallback ? null : outfit)
+  const background = useContext(BackgroundContext)
+  const [turnIndex, setTurnIndex] = useState(0)
+  const expression = coverExpressionAt(turnIndex)
+  useEffect(() => { setTurnIndex(0) }, [outfit])
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setTurnIndex((current) => current + 1)
+    }, 4600)
+    return () => clearTimeout(timer)
+  }, [turnIndex, outfit])
+  const currentBackground = homeBackground(background)
+  const currentCharacter = homeCharacter(outfit, expression)
+  const companionDialogue = homeCharacterDialogue(outfit, expression, Math.floor(turnIndex / 4))
+  const outfitPose: Record<CoverExpression, OutfitPose> = {
+    greeting: 'welcome', curious: 'thoughtful', surprised: 'surprised', celebrate: 'celebrate',
+  }
   const [topicCount, setTopicCount] = useState<string>()
   const [pendingMistakes, setPendingMistakes] = useState<number>()
   const [favoriteCount, setFavoriteCount] = useState<number>()
@@ -80,18 +90,24 @@ export function HomeScreen({
 
   return <>
     <View className='comic-cover'>
-      <Image className='cover-art' src={cover} mode='widthFix' aria-label='翻开的书里跳出一颗地球，戴眼镜的学生在旁边发问' />
-      <Image className='cover-patch' src={coverBackground} mode='scaleToFill' aria-hidden style={{ opacity: coverReady ? 1 : 0 }}
-        onLoad={() => setCoverReady(true)} onError={() => setCoverReady(false)} />
-      {coverReady && <OutfitImage pose='welcome' fallback={coverStudent} className='home-cover-person'
-        onFallback={() => setPortraitFallback(true)} onFallbackError={() => setCoverReady(false)} />}
-      <View className='cover-title'>
-        <Text>今天想弄懂</Text>
-        <Text className='cover-emphasis'>什么？</Text>
+      <View className='cover-companion-zone'>
+          <View className={`cover-companion-hitbox cover-expression-${expression}`}
+            onClick={() => setTurnIndex((current) => current + 1)}
+          role='button' aria-label={`学习伙伴：${companionDialogue}，点击切换动作表情`} aria-pressed={expression !== 'greeting'}>
+            <View key={`${outfit || 'default'}-${expression}`} className='cover-companion-pose'>
+              {outfit
+                ? <OutfitImage itemId={outfit} pose={outfitPose[expression]} fallback={currentCharacter} className='cover-companion-sheet' coverFit />
+                : <Image className='cover-companion-image' src={currentCharacter} mode='aspectFit' aria-hidden />}
+            </View>
+        </View>
+          <View key={`bubble-${outfit || 'default'}-${turnIndex}`} className='cover-companion-bubble'>{companionDialogue}</View>
       </View>
-      <View className='cover-dialogue'>
-        <Text>{coverReady ? words[0] : '地球忘带'}</Text>
-        <Text>{coverReady ? words[1] : '校服啦？'}</Text>
+      <View className='cover-scene'>
+        <Image className='cover-art' src={currentBackground} mode='widthFix' aria-label='地球在翻开的书上，询问今天想弄懂什么' />
+        <View className='cover-earth-dialogue'>
+          <Text>今天想弄懂</Text>
+          <Text className='cover-emphasis'>什么？</Text>
+        </View>
       </View>
     </View>
     <View className='topic-form'>
