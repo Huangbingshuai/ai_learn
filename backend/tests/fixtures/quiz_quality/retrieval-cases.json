@@ -1,0 +1,776 @@
+[
+  {
+    "id": "py-generics",
+    "split": "tuning",
+    "domain": "technology",
+    "scenario": "version",
+    "input": "Python 3.8 与 3.9 的内置容器泛型有什么差别？",
+    "queries": [
+      "Python 3.9 PEP 585 built-in generics Python 3.8",
+      "Python 3.8 typing List postponed annotations"
+    ],
+    "corePointIds": [
+      "annotation-only",
+      "runtime",
+      "typing aliases"
+    ],
+    "keySourceIds": [
+      "python.org"
+    ]
+  },
+  {
+    "id": "http-cache",
+    "split": "tuning",
+    "domain": "technology",
+    "scenario": "common",
+    "input": "理解 HTTP 缓存中 no-cache 和 no-store 的区别",
+    "queries": [
+      "HTTP RFC 9111 no-cache no-store request response",
+      "RFC 9111 revalidation freshness"
+    ],
+    "corePointIds": [
+      "validation",
+      "storage",
+      "request-vs-response"
+    ],
+    "keySourceIds": [
+      "rfc-editor.org"
+    ]
+  },
+  {
+    "id": "sqlite-wal",
+    "split": "heldout",
+    "domain": "technology",
+    "scenario": "common",
+    "input": "SQLite 的 WAL 如何改变并发读取和写入？",
+    "queries": [
+      "SQLite WAL reader writer concurrency",
+      "SQLite WAL checkpoint shared memory network filesystem"
+    ],
+    "corePointIds": [
+      "readers-writer",
+      "checkpoint",
+      "filesystem-scope"
+    ],
+    "keySourceIds": [
+      "sqlite.org"
+    ]
+  },
+  {
+    "id": "py-distutils",
+    "split": "heldout",
+    "domain": "technology",
+    "scenario": "version",
+    "input": "Python 3.12 移除 distutils 后，打包迁移需要理解哪些变化？",
+    "queries": [
+      "Python 3.12 distutils removed PEP 632 migration",
+      "Python 3.12 setuptools bundled pip distutils"
+    ],
+    "corePointIds": [
+      "removed",
+      "migration",
+      "environment"
+    ],
+    "keySourceIds": [
+      "python.org"
+    ]
+  },
+  {
+    "id": "postgres-16",
+    "split": "heldout",
+    "domain": "technology",
+    "scenario": "version",
+    "input": "PostgreSQL 16 的逻辑复制如何处理发布端表和订阅端表？",
+    "queries": [
+      "PostgreSQL 16 logical replication publications subscriptions schema",
+      "PostgreSQL 16 logical replication restrictions schema DDL sequence"
+    ],
+    "corePointIds": [
+      "publish-subscribe",
+      "schema",
+      "restrictions"
+    ],
+    "keySourceIds": [
+      "postgresql.org"
+    ]
+  },
+  {
+    "id": "git-history",
+    "split": "heldout",
+    "domain": "technology",
+    "scenario": "common",
+    "input": "Git 中如何区分 revert、restore 和 reset 的作用？",
+    "queries": [
+      "git documentation revert restore reset commit working tree index",
+      "git pro git undoing changes reset levels"
+    ],
+    "corePointIds": [
+      "new-commit",
+      "working-tree",
+      "index"
+    ],
+    "keySourceIds": [
+      "git-scm.com"
+    ]
+  },
+  {
+    "id": "css-current",
+    "split": "heldout",
+    "domain": "technology",
+    "scenario": "fresh",
+    "input": "以 2026 年 11 月可查的浏览器兼容资料，区分 CSS subgrid 的标准语法与浏览器部署条件。",
+    "queries": [
+      "CSS subgrid MDN browser compatibility November 2026",
+      "CSS Grid Level 2 subgrid browser compatibility data"
+    ],
+    "corePointIds": [
+      "syntax",
+      "compatibility",
+      "as-of-date"
+    ],
+    "keySourceIds": [
+      "developer.mozilla.org",
+      "w3.org"
+    ]
+  },
+  {
+    "id": "lmdb-pages",
+    "split": "heldout",
+    "domain": "technology",
+    "scenario": "sparse",
+    "input": "LMDB 的读事务在什么情形下会影响页面回收？",
+    "queries": [
+      "LMDB read transaction prevents reclaim old pages documentation",
+      "LMDB long-lived readers free list page reuse"
+    ],
+    "corePointIds": [
+      "reader-snapshot",
+      "reclamation",
+      "lifetime"
+    ],
+    "keySourceIds": [
+      "openldap.org"
+    ]
+  },
+  {
+    "id": "seasons",
+    "split": "tuning",
+    "domain": "science",
+    "scenario": "common",
+    "input": "为什么地球会有四季？关注南北半球温带的对应关系。",
+    "queries": [
+      "NASA reasons for seasons earth tilt hemispheres",
+      "NASA sun angle daylight seasons earth orbit"
+    ],
+    "corePointIds": [
+      "tilt",
+      "angle-daylight",
+      "hemisphere"
+    ],
+    "keySourceIds": [
+      "nasa.gov"
+    ]
+  },
+  {
+    "id": "moon",
+    "split": "tuning",
+    "domain": "science",
+    "scenario": "common",
+    "input": "普通月相由什么产生？如何和月食区分？",
+    "queries": [
+      "NASA moon phases visible half sunlight",
+      "NASA difference lunar eclipse and moon phases"
+    ],
+    "corePointIds": [
+      "illumination",
+      "geometry",
+      "eclipse"
+    ],
+    "keySourceIds": [
+      "nasa.gov"
+    ]
+  },
+  {
+    "id": "tides",
+    "split": "heldout",
+    "domain": "science",
+    "scenario": "common",
+    "input": "潮汐中的大潮和小潮为什么交替出现？",
+    "queries": [
+      "NOAA spring neap tides moon sun alignment",
+      "NOAA tides tidal range new full quarter moons"
+    ],
+    "corePointIds": [
+      "alignment",
+      "tidal-range",
+      "moon-phase"
+    ],
+    "keySourceIds": [
+      "noaa.gov"
+    ]
+  },
+  {
+    "id": "ozone",
+    "split": "heldout",
+    "domain": "science",
+    "scenario": "common",
+    "input": "平流层臭氧和近地面臭氧的作用有什么差别？",
+    "queries": [
+      "EPA ground level ozone stratospheric ozone difference",
+      "NOAA ozone layer ultraviolet tropospheric ozone"
+    ],
+    "corePointIds": [
+      "altitude",
+      "uv",
+      "ground-level"
+    ],
+    "keySourceIds": [
+      "epa.gov",
+      "noaa.gov"
+    ]
+  },
+  {
+    "id": "snow-measure",
+    "split": "heldout",
+    "domain": "science",
+    "scenario": "sparse",
+    "input": "气象观测如何区分新雪深度、积雪深度和雪水当量？",
+    "queries": [
+      "NOAA NWS snowfall snow depth water equivalent observing measurement",
+      "National Weather Service snow measurement snowboard intervals"
+    ],
+    "corePointIds": [
+      "new-snow",
+      "snow-depth",
+      "water-equivalent"
+    ],
+    "keySourceIds": [
+      "weather.gov"
+    ]
+  },
+  {
+    "id": "sealevel",
+    "split": "heldout",
+    "domain": "science",
+    "scenario": "reprint",
+    "input": "卫星和潮位站分别测量哪种海平面变化？",
+    "queries": [
+      "NOAA relative sea level tide gauge vertical land motion",
+      "NASA satellite altimeter global mean sea level tide gauge"
+    ],
+    "corePointIds": [
+      "relative",
+      "satellite",
+      "land-motion"
+    ],
+    "keySourceIds": [
+      "noaa.gov",
+      "nasa.gov"
+    ]
+  },
+  {
+    "id": "leap-second",
+    "split": "heldout",
+    "domain": "science",
+    "scenario": "fresh",
+    "input": "截至 2026 年 11 月，以 IERS 公告说明闰秒公告如何区分已决定和推测。",
+    "queries": [
+      "IERS Bulletin C leap second November 2026",
+      "IERS Earth orientation bulletin C leap second policy dates"
+    ],
+    "corePointIds": [
+      "official-bulletin",
+      "announcement-date",
+      "no-prediction"
+    ],
+    "keySourceIds": [
+      "iers.org"
+    ]
+  },
+  {
+    "id": "kelvin-si",
+    "split": "heldout",
+    "domain": "science",
+    "scenario": "version",
+    "input": "2019 年生效的 SI 定义如何规定开尔文？",
+    "queries": [
+      "BIPM SI Brochure 9th edition kelvin Boltzmann constant 2019",
+      "BIPM kelvin triple point historical definition"
+    ],
+    "corePointIds": [
+      "fixed-constant",
+      "effective-date",
+      "old-definition"
+    ],
+    "keySourceIds": [
+      "bipm.org"
+    ]
+  },
+  {
+    "id": "apollo11",
+    "split": "tuning",
+    "domain": "history",
+    "scenario": "common",
+    "input": "阿波罗 11 号的发射、绕月、登月和返航有什么区别？",
+    "queries": [
+      "NASA Apollo 11 mission overview launch landing splashdown date",
+      "NASA Apollo 11 command module lunar module Collins orbit"
+    ],
+    "corePointIds": [
+      "timeline",
+      "module-roles",
+      "return"
+    ],
+    "keySourceIds": [
+      "nasa.gov"
+    ]
+  },
+  {
+    "id": "magna1215",
+    "split": "tuning",
+    "domain": "history",
+    "scenario": "reprint",
+    "input": "1215 年签署的《大宪章》与随后重发的版本有什么区别？",
+    "queries": [
+      "UK Parliament Magna Carta 1215 1216 1225 reissue",
+      "British Library Magna Carta original charter timeline 1215"
+    ],
+    "corePointIds": [
+      "1215",
+      "reissues",
+      "version-scope"
+    ],
+    "keySourceIds": [
+      "parliament.uk",
+      "bl.uk"
+    ]
+  },
+  {
+    "id": "constitution",
+    "split": "heldout",
+    "domain": "history",
+    "scenario": "version",
+    "input": "1787 年美国宪法原文与 1791 年《权利法案》有哪些结构区别？",
+    "queries": [
+      "US National Archives constitution 1787 articles transcript",
+      "US National Archives Bill of Rights 1791 ratified amendments"
+    ],
+    "corePointIds": [
+      "articles",
+      "amendments",
+      "date"
+    ],
+    "keySourceIds": [
+      "archives.gov"
+    ]
+  },
+  {
+    "id": "greenville",
+    "split": "heldout",
+    "domain": "history",
+    "scenario": "sparse",
+    "input": "1795 年《格林维尔条约》原文区分了哪几类土地或边界约定？",
+    "queries": [
+      "Treaty of Greenville 1795 articles boundaries ceded posts text",
+      "US National Archives Treaty with Wyandot Greenville 1795"
+    ],
+    "corePointIds": [
+      "boundary",
+      "cession",
+      "posts"
+    ],
+    "keySourceIds": [
+      "archives.gov",
+      "loc.gov"
+    ]
+  },
+  {
+    "id": "wwi-armistice",
+    "split": "heldout",
+    "domain": "history",
+    "scenario": "reprint",
+    "input": "1918 年停战与 1919 年《凡尔赛条约》的作用有什么差别？",
+    "queries": [
+      "Imperial War Museums armistice November 1918 Versailles 1919 treaty",
+      "US Office Historian Treaty of Versailles armistice 1918"
+    ],
+    "corePointIds": [
+      "armistice",
+      "treaty",
+      "dates"
+    ],
+    "keySourceIds": [
+      "iwm.org.uk",
+      "history.state.gov"
+    ]
+  },
+  {
+    "id": "wright1903",
+    "split": "heldout",
+    "domain": "history",
+    "scenario": "common",
+    "input": "1903 年莱特兄弟的首次动力飞行和早期滑翔试验有什么区别？",
+    "queries": [
+      "Smithsonian 1903 Wright Flyer first flight powered controlled glider",
+      "National Park Service Wright brothers 1903 four flights December"
+    ],
+    "corePointIds": [
+      "controlled-flight",
+      "power",
+      "flight-sequence"
+    ],
+    "keySourceIds": [
+      "si.edu",
+      "nps.gov"
+    ]
+  },
+  {
+    "id": "berlin-archival",
+    "split": "heldout",
+    "domain": "history",
+    "scenario": "fresh",
+    "input": "截至 2026 年 11 月，如何区分柏林墙倒塌当晚的史实和官方纪念档案的发布年份？",
+    "queries": [
+      "Berlin Wall Foundation November 9 1989 opening chronology archive",
+      "Bundesarchiv Berlin Wall November 1989 catalog collection dates"
+    ],
+    "corePointIds": [
+      "historical-date",
+      "archival-date",
+      "provenance"
+    ],
+    "keySourceIds": [
+      "stiftung-berliner-mauer.de",
+      "bundesarchiv.de"
+    ]
+  },
+  {
+    "id": "panama-canal",
+    "split": "heldout",
+    "domain": "history",
+    "scenario": "common",
+    "input": "1914 年通航时，巴拿马运河的船闸和湖泊各起什么作用？",
+    "queries": [
+      "Panama Canal Authority 1914 canal history locks Gatun Lake",
+      "Library of Congress Panama Canal 1914 locks canal opening"
+    ],
+    "corePointIds": [
+      "opening",
+      "locks",
+      "lake"
+    ],
+    "keySourceIds": [
+      "pancanal.com",
+      "loc.gov"
+    ]
+  },
+  {
+    "id": "laundry-symbols",
+    "split": "tuning",
+    "domain": "life",
+    "scenario": "common",
+    "input": "洗衣护理标签如何提示水洗或烘干条件？",
+    "queries": [
+      "GINETEX care symbols washing temperature maximum",
+      "FTC care labels washing drying symbols instructions"
+    ],
+    "corePointIds": [
+      "wash-temperature",
+      "machine-wash",
+      "drying"
+    ],
+    "keySourceIds": [
+      "ginetex.net",
+      "ftc.gov"
+    ]
+  },
+  {
+    "id": "recycling-local",
+    "split": "tuning",
+    "domain": "life",
+    "scenario": "fresh",
+    "input": "截至 2026 年 11 月，纽约市家庭厨余如何依照官方要求分类？",
+    "queries": [
+      "NYC DSNY curbside composting accepted materials November 2026 official",
+      "NYC DSNY compost bins pickup food scraps yard waste"
+    ],
+    "corePointIds": [
+      "city-scope",
+      "accepted-items",
+      "preparation"
+    ],
+    "keySourceIds": [
+      "nyc.gov"
+    ]
+  },
+  {
+    "id": "dishwasher",
+    "split": "heldout",
+    "domain": "life",
+    "scenario": "common",
+    "input": "洗碗机上层适用的塑料容器，和注明可微波的容器有什么区别？",
+    "queries": [
+      "manufacturer plastic upper rack dishwasher safe microwave safe symbol",
+      "FDA microwave safe plastic dishwashing manufacturer instructions"
+    ],
+    "corePointIds": [
+      "distinct-labels",
+      "rack",
+      "heat"
+    ],
+    "keySourceIds": [
+      "fda.gov"
+    ]
+  },
+  {
+    "id": "light-led",
+    "split": "heldout",
+    "domain": "life",
+    "scenario": "common",
+    "input": "家用灯泡上的流明和瓦特有什么区别？什么时候还要看色温？",
+    "queries": [
+      "US DOE energy saver lumens watts color temperature light bulbs",
+      "FTC lighting facts lumens watts kelvin label"
+    ],
+    "corePointIds": [
+      "brightness",
+      "power",
+      "color-temperature"
+    ],
+    "keySourceIds": [
+      "energy.gov",
+      "ftc.gov"
+    ]
+  },
+  {
+    "id": "compost-seattle",
+    "split": "heldout",
+    "domain": "life",
+    "scenario": "fresh",
+    "input": "以 2026 年 11 月规则为准，西雅图市家庭厨余和可堆肥包装如何区分？",
+    "queries": [
+      "Seattle Public Utilities food waste accepted compost packaging November 2026",
+      "Seattle Public Utilities where does it go compostable packaging"
+    ],
+    "corePointIds": [
+      "city-scope",
+      "packaging",
+      "current-date"
+    ],
+    "keySourceIds": [
+      "seattle.gov"
+    ]
+  },
+  {
+    "id": "portable-dehum",
+    "split": "heldout",
+    "domain": "life",
+    "scenario": "sparse",
+    "input": "便携除湿机的试验温度为什么影响标示的额定除湿量？",
+    "queries": [
+      "DOE portable dehumidifier test procedure temperature pints per day Appendix X1",
+      "Energy Star dehumidifier capacity ratings 65 F older 80 F"
+    ],
+    "corePointIds": [
+      "test-condition",
+      "rating",
+      "comparison"
+    ],
+    "keySourceIds": [
+      "energy.gov",
+      "energystar.gov"
+    ]
+  },
+  {
+    "id": "battery-recycle",
+    "split": "heldout",
+    "domain": "life",
+    "scenario": "reprint",
+    "input": "美国 EPA 如何区分普通碱性电池与可充电纽扣电池的回收方法？",
+    "queries": [
+      "US EPA used household batteries alkaline rechargeable button coin recycling",
+      "US EPA household battery disposal battery chemistry local guidance"
+    ],
+    "corePointIds": [
+      "battery-chemistry",
+      "local-rules",
+      "collection"
+    ],
+    "keySourceIds": [
+      "epa.gov"
+    ]
+  },
+  {
+    "id": "clothing-upf",
+    "split": "heldout",
+    "domain": "life",
+    "scenario": "version",
+    "input": "澳大利亚 AS/NZS 4399:2020 的衣物 UPF 标示区分了哪些参数？",
+    "queries": [
+      "AS NZS 4399 2020 UPF clothing coverage ARPANSA standard",
+      "Australian sun protective clothing UPF 2020 garment coverage"
+    ],
+    "corePointIds": [
+      "version",
+      "fabric",
+      "coverage"
+    ],
+    "keySourceIds": [
+      "arpansa.gov.au"
+    ]
+  },
+  {
+    "id": "narrator",
+    "split": "tuning",
+    "domain": "literature",
+    "scenario": "common",
+    "input": "《孔乙己》里叙述者从哪里观察孔乙己？叙述视角有哪些边界？",
+    "queries": [
+      "鲁迅 孔乙己 原文 酒店 伙计 叙述者",
+      "孔乙己 原文 我从十二岁起 咸亨酒店"
+    ],
+    "corePointIds": [
+      "narrator-role",
+      "observable-events",
+      "uncertainty"
+    ],
+    "keySourceIds": [
+      "wikisource.org"
+    ]
+  },
+  {
+    "id": "wusong-editions",
+    "split": "tuning",
+    "domain": "literature",
+    "scenario": "version",
+    "input": "《水浒传》七十回本中武松与宋江在柴进庄相识后的故事。",
+    "queries": [
+      "水滸傳 七十回本 第二十二回 武松 宋江 柴進",
+      "七十回本 水滸傳 第二十二回 武松 原文 道別 義兄"
+    ],
+    "corePointIds": [
+      "edition",
+      "meeting",
+      "relationship"
+    ],
+    "keySourceIds": [
+      "wikisource.org"
+    ]
+  },
+  {
+    "id": "poetry-farewell",
+    "split": "heldout",
+    "domain": "literature",
+    "scenario": "common",
+    "input": "从《送元二使安西》的原文理解地点、人物关系与离别场景。",
+    "queries": [
+      "王維 送元二使安西 原文 渭城 陽關 維基文庫",
+      "送元二使安西 渭城曲 全唐詩 王維 原文"
+    ],
+    "corePointIds": [
+      "location",
+      "addressee",
+      "image"
+    ],
+    "keySourceIds": [
+      "wikisource.org"
+    ]
+  },
+  {
+    "id": "shakespeare-folio",
+    "split": "heldout",
+    "domain": "literature",
+    "scenario": "version",
+    "input": "《哈姆雷特》的 First Folio 与第二四开本如何影响引文定位？",
+    "queries": [
+      "Folger Hamlet second quarto first folio textual variants editorial introduction",
+      "British Library Hamlet Q2 F1 edition differences to be or not to be"
+    ],
+    "corePointIds": [
+      "editions",
+      "quotation",
+      "location"
+    ],
+    "keySourceIds": [
+      "folger.edu",
+      "bl.uk"
+    ]
+  },
+  {
+    "id": "narrator-feng",
+    "split": "heldout",
+    "domain": "literature",
+    "scenario": "reprint",
+    "input": "针对《风筝》原文，区分回忆事件与成年叙述者的反思。",
+    "queries": [
+      "魯迅 野草 風箏 原文 弟弟 維基文庫",
+      "魯迅 風箏 原文 回憶 精神虐殺 野草"
+    ],
+    "corePointIds": [
+      "memory",
+      "later-reading",
+      "reconciliation"
+    ],
+    "keySourceIds": [
+      "wikisource.org"
+    ]
+  },
+  {
+    "id": "jin-teng",
+    "split": "heldout",
+    "domain": "literature",
+    "scenario": "sparse",
+    "input": "《尚书·金縢》原文如何区别人物所见与故事叙述？",
+    "queries": [
+      "尚書 金縢 原文 周公 武王 史官 中國哲學書電子化計劃",
+      "尚書 金縢 原文 維基文庫 金縢之書"
+    ],
+    "corePointIds": [
+      "narration",
+      "ritual",
+      "document"
+    ],
+    "keySourceIds": [
+      "ctext.org",
+      "wikisource.org"
+    ]
+  },
+  {
+    "id": "beowulf",
+    "split": "heldout",
+    "domain": "literature",
+    "scenario": "common",
+    "input": "《贝奥武夫》的手稿抄写年代和故事背景年代为什么不能混为一谈？",
+    "queries": [
+      "British Library Beowulf manuscript date setting Anglo Saxon",
+      "British Library Beowulf Nowell Codex surviving manuscript age setting"
+    ],
+    "corePointIds": [
+      "manuscript",
+      "setting",
+      "dating-uncertainty"
+    ],
+    "keySourceIds": [
+      "bl.uk"
+    ]
+  },
+  {
+    "id": "pride-chapter",
+    "split": "heldout",
+    "domain": "literature",
+    "scenario": "common",
+    "input": "读《傲慢与偏见》前两章，班纳特夫妇谈论彬格莱时各自做了什么？",
+    "queries": [
+      "Project Gutenberg Pride and Prejudice chapters 1 2 Bennet Bingley text",
+      "Pride and Prejudice chapter 2 Mr Bennet already visited Bingley primary text"
+    ],
+    "corePointIds": [
+      "conversation",
+      "visit",
+      "revelation"
+    ],
+    "keySourceIds": [
+      "gutenberg.org"
+    ]
+  }
+]

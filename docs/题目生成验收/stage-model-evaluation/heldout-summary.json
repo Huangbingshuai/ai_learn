@@ -1,0 +1,57 @@
+{
+  "seed": 20261128,
+  "topicCount": 6,
+  "runCount": 12,
+  "heldoutCases": [
+    "dishwasher",
+    "poetry-farewell",
+    "py-distutils",
+    "sqlite-wal",
+    "tides",
+    "wright1903"
+  ],
+  "arms": {
+    "baseline_qwen_flash": {
+      "requestCount": 6,
+      "publishedGroups": 0,
+      "failureCodes": {
+        "GENERATION_QUALITY_FAILED": 5,
+        "PROVIDER_INVALID_OUTPUT": 1
+      },
+      "knownInputTokens": 150073,
+      "knownOutputTokens": 68458,
+      "stageCalls": {
+        "generation": 6,
+        "review": 11,
+        "repair": 6
+      },
+      "callsMissingUsageFields": 0,
+      "callsMissingCacheSplit": 0,
+      "totalCostYuan": 0.12519795,
+      "costPerQualifiedGroupYuan": null,
+      "qualifiedGroups": 0,
+      "p95LatencyMs": 109287
+    },
+    "qwen37_flash_all": {
+      "requestCount": 6,
+      "publishedGroups": 0,
+      "failureCodes": {
+        "GENERATION_QUALITY_FAILED": 1,
+        "PROVIDER_INVALID_OUTPUT": 5
+      },
+      "knownInputTokens": 94039,
+      "knownOutputTokens": 47780,
+      "stageCalls": {
+        "generation": 6,
+        "repair": 3,
+        "review": 7
+      },
+      "callsMissingUsageFields": 0,
+      "callsMissingCacheSplit": 0,
+      "totalCostYuan": 0.0570318,
+      "costPerQualifiedGroupYuan": null,
+      "qualifiedGroups": 0,
+      "p95LatencyMs": 80363
+    }
+  }
+}

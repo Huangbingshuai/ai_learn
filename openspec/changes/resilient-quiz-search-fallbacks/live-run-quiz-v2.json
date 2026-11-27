@@ -1,0 +1,972 @@
+{
+  "testTime": "2026-11-27T04:37:22.916084+00:00",
+  "mode": "real provider-backed quiz-v2 generation",
+  "topic": "地球四季的形成原因",
+  "status": "SUCCEEDED",
+  "errorCode": null,
+  "errorMessage": null,
+  "searchCount": 1,
+  "modelCallCount": 4,
+  "modelCalls": [
+    {
+      "stage": "planning",
+      "provider": "qwen",
+      "model": "qwen-flash",
+      "status": "succeeded",
+      "usageCaptured": false
+    },
+    {
+      "stage": "sources",
+      "provider": "qwen",
+      "model": "qwen-flash",
+      "status": "succeeded",
+      "usageCaptured": false
+    },
+    {
+      "stage": "generation",
+      "provider": "qwen",
+      "model": "qwen-flash",
+      "status": "succeeded",
+      "usageCaptured": false
+    },
+    {
+      "stage": "review",
+      "provider": "qwen",
+      "model": "qwen-flash",
+      "status": "succeeded",
+      "usageCaptured": false
+    }
+  ],
+  "estimatedModelCostYuan": null,
+  "unknownModelCostCalls": 4,
+  "tavily": {
+    "requestCount": 2,
+    "statuses": [
+      200,
+      200
+    ],
+    "reportedCredits": 4,
+    "requestLimit": 4,
+    "creditLimit": 8
+  },
+  "stageOutputs": [
+    {
+      "stage": "resolve_topic",
+      "result": {
+        "title": "地球四季的形成原因",
+        "scope": "理解地球公转与地轴倾斜共同导致四季变化的机制，包括不同季节的光照差异和气候特征",
+        "queries": [
+          "地球四季形成原理 地轴倾斜 公转",
+          "seasons on Earth axial tilt revolution"
+        ],
+        "needsClarification": false
+      }
+    },
+    {
+      "stage": "select_sources",
+      "result": {
+        "evidenceIds": [
+          "web-01",
+          "web-02",
+          "web-03",
+          "web-04",
+          "web-05",
+          "web-08",
+          "web-10",
+          "web-11",
+          "web-12",
+          "web-13",
+          "web-15"
+        ]
+      }
+    },
+    {
+      "stage": "generate",
+      "result": {
+        "title": "地球四季的形成原因",
+        "takeaways": [
+          {
+            "text": "地球四季的形成主要原因是地轴倾斜约23.44°，而非地球与太阳距离的变化。",
+            "evidenceIds": [
+              "web-01",
+              "web-02",
+              "web-08",
+              "web-13"
+            ]
+          },
+          {
+            "text": "地轴在公转过程中始终指向同一方向，导致不同半球在一年中接收到的阳光角度和白昼长度发生变化。",
+            "evidenceIds": [
+              "web-08",
+              "web-13",
+              "web-15"
+            ]
+          },
+          {
+            "text": "当某一半球朝向太阳倾斜时，该半球接收更直射的阳光且白昼更长，进入夏季；相反则为冬季。",
+            "evidenceIds": [
+              "web-01",
+              "web-02",
+              "web-13"
+            ]
+          },
+          {
+            "text": "南北半球季节相反，因为地轴倾斜使两极在公转中交替朝向或背离太阳。",
+            "evidenceIds": [
+              "web-01",
+              "web-04",
+              "web-13"
+            ]
+          },
+          {
+            "text": "赤道附近季节变化小，而高纬度地区季节差异显著，因太阳高度角和日照时间变化更大。",
+            "evidenceIds": [
+              "web-03",
+              "web-08"
+            ]
+          }
+        ],
+        "questions": [
+          {
+            "questionId": "q01",
+            "type": "single",
+            "stem": "下列哪一项最准确地解释了地球四季形成的主要原因？",
+            "options": [
+              {
+                "optionId": "A",
+                "text": "地球绕太阳公转时与太阳的距离变化"
+              },
+              {
+                "optionId": "B",
+                "text": "地球自转速度的周期性变化"
+              },
+              {
+                "optionId": "C",
+                "text": "地轴相对于公转轨道平面的倾斜"
+              },
+              {
+                "optionId": "D",
+                "text": "太阳辐射强度的年度波动"
+              }
+            ],
+            "correctOptionIds": [
+              "C"
+            ],
+            "explanation": "根据证据 web-01、web-02 和 web-13，地球四季的真正原因是地轴倾斜约23.44°，导致不同半球在公转过程中接收到的阳光角度和白昼长度变化。地球与太阳的距离变化仅约3%，不足以引起显著季节变化，因此A错误。自转速度和太阳辐射强度未被提及为季节成因，故B、D错误。",
+            "evidenceIds": [
+              "web-01",
+              "web-02",
+              "web-13"
+            ]
+          },
+          {
+            "questionId": "q02",
+            "type": "multi",
+            "stem": "关于地轴倾斜对季节的影响，以下哪些说法是正确的？",
+            "options": [
+              {
+                "optionId": "A",
+                "text": "地轴倾斜导致北半球夏季时太阳光更直射地面"
+              },
+              {
+                "optionId": "B",
+                "text": "地轴倾斜使南半球在每年7月总是处于冬季"
+              },
+              {
+                "optionId": "C",
+                "text": "地轴倾斜使得一年中不同半球交替获得更多日照"
+              },
+              {
+                "optionId": "D",
+                "text": "地轴倾斜会改变地球与太阳之间的平均距离"
+              }
+            ],
+            "correctOptionIds": [
+              "A",
+              "C"
+            ],
+            "explanation": "根据 evidence web-01、web-04、web-13，地轴倾斜使北半球夏季时太阳直射点偏北，阳光更集中，因此A正确。C也正确，因为地轴始终指向同一方向，随着公转，不同半球轮流朝向太阳。B错误，因为7月南半球是夏季（如 evidence web-04 所示），并非总是冬季。D错误，地轴倾斜不改变地球与太阳的平均距离，只是影响光照角度，故D错误。",
+            "evidenceIds": [
+              "web-01",
+              "web-04",
+              "web-13"
+            ]
+          },
+          {
+            "questionId": "q03",
+            "type": "judge",
+            "stem": "当地球位于近日点时，北半球正处于夏季。",
+            "options": [
+              {
+                "optionId": "A",
+                "text": "正确"
+              },
+              {
+                "optionId": "B",
+                "text": "错误"
+              }
+            ],
+            "correctOptionIds": [
+              "B"
+            ],
+            "explanation": "根据 evidence web-01、web-04，地球在1月初到达近日点，此时北半球是冬季，而南半球是夏季。因此，近日点并不对应北半球夏季，该说法错误。季节由地轴倾斜决定，而非距离远近。",
+            "evidenceIds": [
+              "web-01",
+              "web-04"
+            ]
+          },
+          {
+            "questionId": "q04",
+            "type": "single",
+            "stem": "为什么赤道地区通常没有明显的四季之分？",
+            "options": [
+              {
+                "optionId": "A",
+                "text": "赤道地区全年气温恒定，不受地轴倾斜影响"
+              },
+              {
+                "optionId": "B",
+                "text": "赤道地区太阳高度角变化小，昼夜长度几乎不变"
+              },
+              {
+                "optionId": "C",
+                "text": "赤道地区远离太阳，接收到的热量较少"
+              },
+              {
+                "optionId": "D",
+                "text": "赤道地区地轴倾斜角度最大"
+              }
+            ],
+            "correctOptionIds": [
+              "B"
+            ],
+            "explanation": "根据 evidence web-03，赤道地区太阳全年相对较高，昼夜长度变化极小，因此接收到的太阳能量稳定，无明显季节温差。A错误，因为赤道仍受地轴倾斜影响，只是影响较小。C错误，赤道地区靠近太阳直射区，热量充足。D错误，地轴倾斜角度全球一致，不是赤道特有。",
+            "evidenceIds": [
+              "web-03"
+            ]
+          },
+          {
+            "questionId": "q05",
+            "type": "multi",
+            "stem": "以下哪些因素与地轴倾斜导致的季节变化直接相关？",
+            "options": [
+              {
+                "optionId": "A",
+                "text": "太阳直射点在南北回归线之间移动"
+              },
+              {
+                "optionId": "B",
+                "text": "一年中白昼时间的长短变化"
+              },
+              {
+                "optionId": "C",
+                "text": "地球公转轨道的椭圆程度"
+              },
+              {
+                "optionId": "D",
+                "text": "阳光照射角度的季节性变化"
+              }
+            ],
+            "correctOptionIds": [
+              "A",
+              "B",
+              "D"
+            ],
+            "explanation": "根据 evidence web-04、web-08、web-11，地轴倾斜导致太阳直射点在南北回归线间移动（A），从而引起白昼长度变化（B）和阳光入射角度变化（D）。C错误，轨道椭圆程度极小，不足以造成季节变化，已被排除。",
+            "evidenceIds": [
+              "web-04",
+              "web-08",
+              "web-11"
+            ]
+          },
+          {
+            "questionId": "q06",
+            "type": "judge",
+            "stem": "当北半球夏至时，南半球正经历冬至。",
+            "options": [
+              {
+                "optionId": "A",
+                "text": "正确"
+              },
+              {
+                "optionId": "B",
+                "text": "错误"
+              }
+            ],
+            "correctOptionIds": [
+              "A"
+            ],
+            "explanation": "根据 evidence web-01、web-04、web-13，夏至时北半球地轴朝向太阳，南半球背向太阳，因此南半球为冬季。两者季节相反，此说法正确。",
+            "evidenceIds": [
+              "web-01",
+              "web-04",
+              "web-13"
+            ]
+          },
+          {
+            "questionId": "q07",
+            "type": "single",
+            "stem": "下列哪项最能说明地轴倾斜如何影响地表温度？",
+            "options": [
+              {
+                "optionId": "A",
+                "text": "地轴倾斜使地球在夏季更接近太阳"
+              },
+              {
+                "optionId": "B",
+                "text": "地轴倾斜使阳光在地表更集中或更分散"
+              },
+              {
+                "optionId": "C",
+                "text": "地轴倾斜改变了地球的自转周期"
+              },
+              {
+                "optionId": "D",
+                "text": "地轴倾斜使太阳辐射总量增加"
+              }
+            ],
+            "correctOptionIds": [
+              "B"
+            ],
+            "explanation": "根据 evidence web-11，地轴倾斜导致阳光照射角度变化：直射时光线集中，单位面积受热多；斜射时光线分散，单位面积受热少。因此B正确。A、C、D均无依据，且与事实相反或无关。",
+            "evidenceIds": [
+              "web-11"
+            ]
+          },
+          {
+            "questionId": "q08",
+            "type": "multi",
+            "stem": "关于地球公转与地轴倾斜的关系，以下哪些陈述正确？",
+            "options": [
+              {
+                "optionId": "A",
+                "text": "地轴在公转过程中始终保持指向同一方向"
+              },
+              {
+                "optionId": "B",
+                "text": "地轴倾斜角度在41000年周期内缓慢变化"
+              },
+              {
+                "optionId": "C",
+                "text": "地轴倾斜导致地球在近日点时更热"
+              },
+              {
+                "optionId": "D",
+                "text": "地轴倾斜使两极地区出现极昼和极夜现象"
+              }
+            ],
+            "correctOptionIds": [
+              "A",
+              "B",
+              "D"
+            ],
+            "explanation": "根据 evidence web-08、web-02、web-03，地轴在公转中始终指向北极星方向（A），倾角在22.1°至24.5°间周期性变化（B），两极因倾斜产生半年白昼和黑夜（D）。C错误，近日点时北半球为冬季，说明距离不是主因，故C错误。",
+            "evidenceIds": [
+              "web-08",
+              "web-02",
+              "web-03"
+            ]
+          },
+          {
+            "questionId": "q09",
+            "type": "judge",
+            "stem": "地轴倾斜是唯一决定地球季节变化的因素。",
+            "options": [
+              {
+                "optionId": "A",
+                "text": "正确"
+              },
+              {
+                "optionId": "B",
+                "text": "错误"
+              }
+            ],
+            "correctOptionIds": [
+              "B"
+            ],
+            "explanation": "虽然地轴倾斜是主要原因，但 evidence web-02 指出，地轴倾角本身也在缓慢变化（41000年周期），属于米兰科维奇循环的一部分，会影响气候长期趋势。因此，季节变化并非仅由单一因素决定，该说法过于绝对，错误。",
+            "evidenceIds": [
+              "web-02"
+            ]
+          },
+          {
+            "questionId": "q10",
+            "type": "single",
+            "stem": "为什么两极地区的夏季气温并不高？",
+            "options": [
+              {
+                "optionId": "A",
+                "text": "两极地区地轴不倾斜，阳光无法直射"
+              },
+              {
+                "optionId": "B",
+                "text": "阳光虽长但以低角度照射，能量分散"
+              },
+              {
+                "optionId": "C",
+                "text": "两极地区被冰雪覆盖，反射大量阳光"
+              },
+              {
+                "optionId": "D",
+                "text": "两极地区远离太阳，接收热量极少"
+              }
+            ],
+            "correctOptionIds": [
+              "B"
+            ],
+            "explanation": "根据 evidence web-03、web-08，尽管两极有半年白昼，但太阳始终在低空，阳光被延展，单位面积能量少，升温效果弱。B正确。A错误，地轴确实倾斜。C虽部分真实，但非本题核心原因。D错误，距离并非主因，证据显示阳光亮度相同但分布稀疏。",
+            "evidenceIds": [
+              "web-03",
+              "web-08"
+            ]
+          },
+          {
+            "questionId": "q11",
+            "type": "multi",
+            "stem": "以下哪些情况体现了地轴倾斜导致的季节反向现象？",
+            "options": [
+              {
+                "optionId": "A",
+                "text": "北半球6月为夏季，南半球为冬季"
+              },
+              {
+                "optionId": "B",
+                "text": "北半球1月为冬季，南半球为夏季"
+              },
+              {
+                "optionId": "C",
+                "text": "赤道地区全年均为夏季"
+              },
+              {
+                "optionId": "D",
+                "text": "澳大利亚在12月过圣诞节，正值夏季"
+              }
+            ],
+            "correctOptionIds": [
+              "A",
+              "B",
+              "D"
+            ],
+            "explanation": "A、B、D均体现南北半球季节相反：A为夏至/冬至典型表现，B为近日点/远日点对比，D为文化实例（如 evidence web-08 所述）。C错误，赤道无明显四季，但并非“全年夏季”，不符合“季节反向”定义。",
+            "evidenceIds": [
+              "web-01",
+              "web-04",
+              "web-08"
+            ]
+          },
+          {
+            "questionId": "q12",
+            "type": "judge",
+            "stem": "地球在公转轨道上距离太阳最近时，整个地球都会变暖。",
+            "options": [
+              {
+                "optionId": "A",
+                "text": "正确"
+              },
+              {
+                "optionId": "B",
+                "text": "错误"
+              }
+            ],
+            "correctOptionIds": [
+              "B"
+            ],
+            "explanation": "根据 evidence web-01、web-04，地球在1月初近日点时，北半球为冬季，南半球为夏季，说明并非整体变暖。季节相反证明距离变化不能统一导致气候变暖，因此该说法错误。",
+            "evidenceIds": [
+              "web-01",
+              "web-04"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "stage": "review",
+      "result": {
+        "accepted": true,
+        "issues": [],
+        "checkedQuestionIds": [
+          "q01",
+          "q02",
+          "q03",
+          "q04",
+          "q05",
+          "q06",
+          "q07",
+          "q08",
+          "q09",
+          "q10",
+          "q11",
+          "q12"
+        ]
+      }
+    }
+  ],
+  "quiz": {
+    "title": "地球四季的形成原因",
+    "questions": [
+      {
+        "stem": "下列哪一项最准确地解释了地球四季形成的主要原因？",
+        "type": "single",
+        "options": [
+          {
+            "text": "地球绕太阳公转时与太阳的距离变化",
+            "optionId": "A"
+          },
+          {
+            "text": "地球自转速度的周期性变化",
+            "optionId": "B"
+          },
+          {
+            "text": "地轴相对于公转轨道平面的倾斜",
+            "optionId": "C"
+          },
+          {
+            "text": "太阳辐射强度的年度波动",
+            "optionId": "D"
+          }
+        ],
+        "questionId": "q01",
+        "evidenceIds": [
+          "web-01",
+          "web-02",
+          "web-13"
+        ],
+        "explanation": "根据证据 web-01、web-02 和 web-13，地球四季的真正原因是地轴倾斜约23.44°，导致不同半球在公转过程中接收到的阳光角度和白昼长度变化。地球与太阳的距离变化仅约3%，不足以引起显著季节变化，因此A错误。自转速度和太阳辐射强度未被提及为季节成因，故B、D错误。",
+        "correctOptionIds": [
+          "C"
+        ]
+      },
+      {
+        "stem": "关于地轴倾斜对季节的影响，以下哪些说法是正确的？",
+        "type": "multi",
+        "options": [
+          {
+            "text": "地轴倾斜导致北半球夏季时太阳光更直射地面",
+            "optionId": "A"
+          },
+          {
+            "text": "地轴倾斜使南半球在每年7月总是处于冬季",
+            "optionId": "B"
+          },
+          {
+            "text": "地轴倾斜使得一年中不同半球交替获得更多日照",
+            "optionId": "C"
+          },
+          {
+            "text": "地轴倾斜会改变地球与太阳之间的平均距离",
+            "optionId": "D"
+          }
+        ],
+        "questionId": "q02",
+        "evidenceIds": [
+          "web-01",
+          "web-04",
+          "web-13"
+        ],
+        "explanation": "根据 evidence web-01、web-04、web-13，地轴倾斜使北半球夏季时太阳直射点偏北，阳光更集中，因此A正确。C也正确，因为地轴始终指向同一方向，随着公转，不同半球轮流朝向太阳。B错误，因为7月南半球是夏季（如 evidence web-04 所示），并非总是冬季。D错误，地轴倾斜不改变地球与太阳的平均距离，只是影响光照角度，故D错误。",
+        "correctOptionIds": [
+          "A",
+          "C"
+        ]
+      },
+      {
+        "stem": "当地球位于近日点时，北半球正处于夏季。",
+        "type": "judge",
+        "options": [
+          {
+            "text": "正确",
+            "optionId": "A"
+          },
+          {
+            "text": "错误",
+            "optionId": "B"
+          }
+        ],
+        "questionId": "q03",
+        "evidenceIds": [
+          "web-01",
+          "web-04"
+        ],
+        "explanation": "根据 evidence web-01、web-04，地球在1月初到达近日点，此时北半球是冬季，而南半球是夏季。因此，近日点并不对应北半球夏季，该说法错误。季节由地轴倾斜决定，而非距离远近。",
+        "correctOptionIds": [
+          "B"
+        ]
+      },
+      {
+        "stem": "为什么赤道地区通常没有明显的四季之分？",
+        "type": "single",
+        "options": [
+          {
+            "text": "赤道地区全年气温恒定，不受地轴倾斜影响",
+            "optionId": "A"
+          },
+          {
+            "text": "赤道地区太阳高度角变化小，昼夜长度几乎不变",
+            "optionId": "B"
+          },
+          {
+            "text": "赤道地区远离太阳，接收到的热量较少",
+            "optionId": "C"
+          },
+          {
+            "text": "赤道地区地轴倾斜角度最大",
+            "optionId": "D"
+          }
+        ],
+        "questionId": "q04",
+        "evidenceIds": [
+          "web-03"
+        ],
+        "explanation": "根据 evidence web-03，赤道地区太阳全年相对较高，昼夜长度变化极小，因此接收到的太阳能量稳定，无明显季节温差。A错误，因为赤道仍受地轴倾斜影响，只是影响较小。C错误，赤道地区靠近太阳直射区，热量充足。D错误，地轴倾斜角度全球一致，不是赤道特有。",
+        "correctOptionIds": [
+          "B"
+        ]
+      },
+      {
+        "stem": "以下哪些因素与地轴倾斜导致的季节变化直接相关？",
+        "type": "multi",
+        "options": [
+          {
+            "text": "太阳直射点在南北回归线之间移动",
+            "optionId": "A"
+          },
+          {
+            "text": "一年中白昼时间的长短变化",
+            "optionId": "B"
+          },
+          {
+            "text": "地球公转轨道的椭圆程度",
+            "optionId": "C"
+          },
+          {
+            "text": "阳光照射角度的季节性变化",
+            "optionId": "D"
+          }
+        ],
+        "questionId": "q05",
+        "evidenceIds": [
+          "web-04",
+          "web-08",
+          "web-11"
+        ],
+        "explanation": "根据 evidence web-04、web-08、web-11，地轴倾斜导致太阳直射点在南北回归线间移动（A），从而引起白昼长度变化（B）和阳光入射角度变化（D）。C错误，轨道椭圆程度极小，不足以造成季节变化，已被排除。",
+        "correctOptionIds": [
+          "A",
+          "B",
+          "D"
+        ]
+      },
+      {
+        "stem": "当北半球夏至时，南半球正经历冬至。",
+        "type": "judge",
+        "options": [
+          {
+            "text": "正确",
+            "optionId": "A"
+          },
+          {
+            "text": "错误",
+            "optionId": "B"
+          }
+        ],
+        "questionId": "q06",
+        "evidenceIds": [
+          "web-01",
+          "web-04",
+          "web-13"
+        ],
+        "explanation": "根据 evidence web-01、web-04、web-13，夏至时北半球地轴朝向太阳，南半球背向太阳，因此南半球为冬季。两者季节相反，此说法正确。",
+        "correctOptionIds": [
+          "A"
+        ]
+      },
+      {
+        "stem": "下列哪项最能说明地轴倾斜如何影响地表温度？",
+        "type": "single",
+        "options": [
+          {
+            "text": "地轴倾斜使地球在夏季更接近太阳",
+            "optionId": "A"
+          },
+          {
+            "text": "地轴倾斜使阳光在地表更集中或更分散",
+            "optionId": "B"
+          },
+          {
+            "text": "地轴倾斜改变了地球的自转周期",
+            "optionId": "C"
+          },
+          {
+            "text": "地轴倾斜使太阳辐射总量增加",
+            "optionId": "D"
+          }
+        ],
+        "questionId": "q07",
+        "evidenceIds": [
+          "web-11"
+        ],
+        "explanation": "根据 evidence web-11，地轴倾斜导致阳光照射角度变化：直射时光线集中，单位面积受热多；斜射时光线分散，单位面积受热少。因此B正确。A、C、D均无依据，且与事实相反或无关。",
+        "correctOptionIds": [
+          "B"
+        ]
+      },
+      {
+        "stem": "关于地球公转与地轴倾斜的关系，以下哪些陈述正确？",
+        "type": "multi",
+        "options": [
+          {
+            "text": "地轴在公转过程中始终保持指向同一方向",
+            "optionId": "A"
+          },
+          {
+            "text": "地轴倾斜角度在41000年周期内缓慢变化",
+            "optionId": "B"
+          },
+          {
+            "text": "地轴倾斜导致地球在近日点时更热",
+            "optionId": "C"
+          },
+          {
+            "text": "地轴倾斜使两极地区出现极昼和极夜现象",
+            "optionId": "D"
+          }
+        ],
+        "questionId": "q08",
+        "evidenceIds": [
+          "web-08",
+          "web-02",
+          "web-03"
+        ],
+        "explanation": "根据 evidence web-08、web-02、web-03，地轴在公转中始终指向北极星方向（A），倾角在22.1°至24.5°间周期性变化（B），两极因倾斜产生半年白昼和黑夜（D）。C错误，近日点时北半球为冬季，说明距离不是主因，故C错误。",
+        "correctOptionIds": [
+          "A",
+          "B",
+          "D"
+        ]
+      },
+      {
+        "stem": "地轴倾斜是唯一决定地球季节变化的因素。",
+        "type": "judge",
+        "options": [
+          {
+            "text": "正确",
+            "optionId": "A"
+          },
+          {
+            "text": "错误",
+            "optionId": "B"
+          }
+        ],
+        "questionId": "q09",
+        "evidenceIds": [
+          "web-02"
+        ],
+        "explanation": "虽然地轴倾斜是主要原因，但 evidence web-02 指出，地轴倾角本身也在缓慢变化（41000年周期），属于米兰科维奇循环的一部分，会影响气候长期趋势。因此，季节变化并非仅由单一因素决定，该说法过于绝对，错误。",
+        "correctOptionIds": [
+          "B"
+        ]
+      },
+      {
+        "stem": "为什么两极地区的夏季气温并不高？",
+        "type": "single",
+        "options": [
+          {
+            "text": "两极地区地轴不倾斜，阳光无法直射",
+            "optionId": "A"
+          },
+          {
+            "text": "阳光虽长但以低角度照射，能量分散",
+            "optionId": "B"
+          },
+          {
+            "text": "两极地区被冰雪覆盖，反射大量阳光",
+            "optionId": "C"
+          },
+          {
+            "text": "两极地区远离太阳，接收热量极少",
+            "optionId": "D"
+          }
+        ],
+        "questionId": "q10",
+        "evidenceIds": [
+          "web-03",
+          "web-08"
+        ],
+        "explanation": "根据 evidence web-03、web-08，尽管两极有半年白昼，但太阳始终在低空，阳光被延展，单位面积能量少，升温效果弱。B正确。A错误，地轴确实倾斜。C虽部分真实，但非本题核心原因。D错误，距离并非主因，证据显示阳光亮度相同但分布稀疏。",
+        "correctOptionIds": [
+          "B"
+        ]
+      },
+      {
+        "stem": "以下哪些情况体现了地轴倾斜导致的季节反向现象？",
+        "type": "multi",
+        "options": [
+          {
+            "text": "北半球6月为夏季，南半球为冬季",
+            "optionId": "A"
+          },
+          {
+            "text": "北半球1月为冬季，南半球为夏季",
+            "optionId": "B"
+          },
+          {
+            "text": "赤道地区全年均为夏季",
+            "optionId": "C"
+          },
+          {
+            "text": "澳大利亚在12月过圣诞节，正值夏季",
+            "optionId": "D"
+          }
+        ],
+        "questionId": "q11",
+        "evidenceIds": [
+          "web-01",
+          "web-04",
+          "web-08"
+        ],
+        "explanation": "A、B、D均体现南北半球季节相反：A为夏至/冬至典型表现，B为近日点/远日点对比，D为文化实例（如 evidence web-08 所述）。C错误，赤道无明显四季，但并非“全年夏季”，不符合“季节反向”定义。",
+        "correctOptionIds": [
+          "A",
+          "B",
+          "D"
+        ]
+      },
+      {
+        "stem": "地球在公转轨道上距离太阳最近时，整个地球都会变暖。",
+        "type": "judge",
+        "options": [
+          {
+            "text": "正确",
+            "optionId": "A"
+          },
+          {
+            "text": "错误",
+            "optionId": "B"
+          }
+        ],
+        "questionId": "q12",
+        "evidenceIds": [
+          "web-01",
+          "web-04"
+        ],
+        "explanation": "根据 evidence web-01、web-04，地球在1月初近日点时，北半球为冬季，南半球为夏季，说明并非整体变暖。季节相反证明距离变化不能统一导致气候变暖，因此该说法错误。",
+        "correctOptionIds": [
+          "B"
+        ]
+      }
+    ],
+    "takeaways": [
+      {
+        "text": "地球四季的形成主要原因是地轴倾斜约23.44°，而非地球与太阳距离的变化。",
+        "evidenceIds": [
+          "web-01",
+          "web-02",
+          "web-08",
+          "web-13"
+        ]
+      },
+      {
+        "text": "地轴在公转过程中始终指向同一方向，导致不同半球在一年中接收到的阳光角度和白昼长度发生变化。",
+        "evidenceIds": [
+          "web-08",
+          "web-13",
+          "web-15"
+        ]
+      },
+      {
+        "text": "当某一半球朝向太阳倾斜时，该半球接收更直射的阳光且白昼更长，进入夏季；相反则为冬季。",
+        "evidenceIds": [
+          "web-01",
+          "web-02",
+          "web-13"
+        ]
+      },
+      {
+        "text": "南北半球季节相反，因为地轴倾斜使两极在公转中交替朝向或背离太阳。",
+        "evidenceIds": [
+          "web-01",
+          "web-04",
+          "web-13"
+        ]
+      },
+      {
+        "text": "赤道附近季节变化小，而高纬度地区季节差异显著，因太阳高度角和日照时间变化更大。",
+        "evidenceIds": [
+          "web-03",
+          "web-08"
+        ]
+      }
+    ]
+  },
+  "evidence": [
+    {
+      "text": "地球上的四季是怎么形成的？真正的天文学解释 地球的四季是如何形成的？ 每年，我们都会经历同样熟悉的循环：春、夏、秋、冬。但你有没有想过，究竟是什么让季节发生变化——又为什么美国和澳大利亚等国家的季节正好相反？答案就在于我们的星球在太空中的运动方式。在本文中，我们将拆解季节是如何定义的，并解释地球上的四季是如何形成的。 内容 为什么地球上会有四季？ 很多人认为，季节变化是由于我们星球的椭圆轨道：当地球离太阳更近时，天气就会变暖；而当地球离太阳更远时，气温就会下降。 你认为地球与太阳之间的距离会导致四季吗？ 为什么有四季 然而，这是一个常见的误解。事实上，地球在一月初距离太阳最近，而此时正是北半球的冬季。如果与太阳的距离真的是原因，那么整个地球应该会在同一时间一起变暖或变冷。可实际上，地球两半球的季节正好相反：当北半球是冬季时，南半球却是夏季。 事实是，地球轨道只有轻微的椭圆形，因此一年中距离的变化太小，不足以成为四季形成的主要原因。在距离太阳最近时，地球也只不过比最远时离太阳近大约3%。这点差异远远不足以解释我们每年经历的巨大季节变化。 地球轨道——与太阳的距离 季节变化背后的真正原因是地轴倾斜。我们星球的自转轴相对于公转轨道平面倾斜了大约23.44°。这种倾角很可能起源于地球早期历史中的巨大撞击。虽然在一年之内，这个倾角几乎保持不变，但随着地球绕太阳公转，地球相对于太阳的朝向却会发生变化。 地轴倾斜导致四季形成 因此，四季由两个关键效应驱动： 当某个半球朝向太阳倾斜时，它会经历春季和夏季；当它背向太阳倾斜时，则会经历秋季和冬季。 世界各地的季节都一样吗？ 并不完全一样。季节取决于你的纬度。离两极越近，季节变化越强烈；离赤道越近，这种变化通常就越小。",
+      "sourceUrl": "https://starwalk.space/zh-Hans/news/what-causes-the-seasons-to-change",
+      "evidenceId": "web-01",
+      "verifiedAt": "2026-11-27",
+      "sourceTitle": "为什么有四季 | 四季变化原因 | 四季的形成 | 季节 | 地球四季原因 | 为什么会有冬天",
+      "sourcePublishedAt": "Mon, 20 Apr 2026 16:00:00 GMT",
+      "sourceOrganization": "starwalk.space"
+    },
+    {
+      "text": "地轴会以41000年的周期变化——四季也会随之变化 地球的倾角并不是永远固定不变的。在漫长的地质时间尺度上，地轴倾角（也称为地球黄赤交角）会在22.1°到24.5°之间缓慢变化，这一周期大约持续41000年。这种渐变属于米兰科维奇循环的一部分——这是一组地球运动的长期变化，会在数千年的时间尺度上影响气候。这些循环的一种可能结果就是冰期的形成。 目前，地球的黄赤交角正在缓慢减小。随着倾角减小，季节往往会变得更加温和：夏天更凉爽，冬天更温暖。而当倾角增大时，季节则会变得更加极端：夏天更热，冬天更冷。所以，下次当你熬过一个严酷的冬日时，不妨想象一下，一万年前的祖先会抱怨得多厉害！ 正如你所看到的，地球气候并不只取决于一个因素。它是由一整套过程共同塑造的，而这些过程一起影响着我们所感受到的温度。 为什么地球会有四季？简短回答 四季是由地轴倾斜造成的。当地球绕太阳运行时，这种倾斜会改变一年中每个半球接收到的阳光角度和白昼长度。相反，地球在轨道上与太阳的距离变化太小，不足以引起季节性的温度变化。 所以，当北半球朝向太阳倾斜时，它会接收到更直射的阳光，也会拥有更长的白昼——于是夏天到来。与此同时，南半球则背向太阳倾斜，因此接收到的阳光更少、白昼更短，这就意味着冬天。大约六个月后，这种情况会反过来。标志这些季节转折点的，就是至点和分点。 想进一步了解季节何时开始，请参阅我们的专题文章和一张色彩丰富的信息图： 分点图片 Trustpilot 推荐新闻 Solstice in June 2023 什么是至日？意思、日期与原理 下一次至日是2026年6月21日。了解夏至冬至日期、至日意思、最长和最短白天，以及至日与分点的区别。 什么是分点 什么是春分和秋分：定义及2027年下一次春分秋分日期",
+      "sourceUrl": "https://starwalk.space/zh-Hans/news/what-causes-the-seasons-to-change",
+      "evidenceId": "web-02",
+      "verifiedAt": "2026-11-27",
+      "sourceTitle": "为什么有四季 | 四季变化原因 | 四季的形成 | 季节 | 地球四季原因 | 为什么会有冬天",
+      "sourcePublishedAt": "Mon, 20 Apr 2026 16:00:00 GMT",
+      "sourceOrganization": "starwalk.space"
+    },
+    {
+      "text": "并不完全一样。季节取决于你的纬度。离两极越近，季节变化越强烈；离赤道越近，这种变化通常就越小。 在赤道附近，太阳全年都相对较高地挂在天空中，昼长的变化也不大。因此，到达地表的太阳能量每个月都比较稳定。这就是为什么热带地区通常没有明显的、以气温为基础划分的春夏秋冬，而更常按照雨季和旱季来区分。 在中纬度地区，季节对比就强烈得多。夏天的白昼明显比冬天更长，夏季正午的太阳在天空中的位置也比冬季高得多。 在两极附近，地轴倾斜的影响最强，因此季节变化会变得极端。两极大约有六个月白昼（极昼夏季）和六个月黑夜（极夜冬季）。而且即使在极地夏季，那里的气温也不像热带地区那么高，因为与低纬度地区相比，阳光仍然是以较低的角度照射下来的。所以，白昼时间长并不能完全弥补太阳高度角低所带来的影响。 一年有几个季节？ 按照天文学意义，一年有四个季节：春、夏、秋、冬。它们由至点（太阳在天空中到达最北或最南位置时）和分点（地轴既不朝向也不背离太阳时）来标志。 你熟悉至点和分点吗？来参加我们的春分秋分 vs 夏至冬至测验，测试一下你的知识吧！ 二分二至知识测验 按照气象学划分，一年同样也有四个季节。每个季节包含三个月，并从一个三个月周期的第一天开始：3月1日、6月1日、9月1日和12月1日。 同时，不同地区所认可的季节数量也可能取决于文化传统。例如，一些南亚历法使用六个季节而不是四个。印度教历法中的季节包括：Vasanta（春季）、Greeshma（夏季）、Varsha（季风季）、Sharad（秋季）、Hemanta（初冬）和Shishira（晚冬）。许多热带地区则只有两个季节：雨季和旱季。 地球上的季节什么时候开始？ 南北半球的季节开始时间正好相反。在下一部分中，我们将看看季节开始的大致天文学日期和气象学日期。 北半球的季节",
+      "sourceUrl": "https://starwalk.space/zh-Hans/news/what-causes-the-seasons-to-change",
+      "evidenceId": "web-03",
+      "verifiedAt": "2026-11-27",
+      "sourceTitle": "为什么有四季 | 四季变化原因 | 四季的形成 | 季节 | 地球四季原因 | 为什么会有冬天",
+      "sourcePublishedAt": "Mon, 20 Apr 2026 16:00:00 GMT",
+      "sourceOrganization": "starwalk.space"
+    },
+    {
+      "text": "[1:27] 在繞日的軌道中每年1月初最接近太陽， 相距約 147,100,000公里， [1:37] 稱為近日點 7月初距離太陽最遠， 稱為遠日點， [1:45] 約152,100,000公里 說到這裡，小朋友是不是已經發現答案了呢？ [1:54] 在近日點時離太陽比較近，地球就是夏天 [2:00] 處於遠日點時離太陽比較遠，自然就是冬天 [2:08] 這個想法雖然很棒， 但是科學家卻發現了一個嚴重的問題 [2:14] 1月初地球在近日點時， 南半球是夏季沒錯 [2:21] 可是北半球卻是冬天 7月初地球在遠日點上， [2:28] 南半球是冬天， 北半球卻正值酷暑的夏季 顯然太陽和地球的距離 [2:36] 並不是四季形成的主要原因 真正造成四季氣候變化的原因是 [2:44] 地球南北極,並不是垂直於公轉的軌跡面 [2:50] 其中有一個 23.5度的夾角 這也是為什麼小朋友看到的地球儀都是斜的 [3:01] 由於地球的自轉軸和公轉面並不垂直， 因此隨著公轉的運動， [3:09] 陽光直射地球的區域會在南、北回歸線之間游移 六月，太陽直射北回歸線， [3:19] 北半球接收最多的陽光，十分炎熱，稱為夏季 [3:25] 相反的南半球因為陽光斜射，熱量較少 氣候因此變冷，正是冬天 [3:35] 九月，地球公轉了90度， 赤道正對太陽，陽光斜射南北半球 [3:45] 北半球吸收熱量變少，氣候轉涼，正是舒服的秋天 正是舒服的秋天 [3:52] 南半球也脫離寒冬，氣候漸暖，進入春天 [3:57] 十二月，地球公轉了180度來到太陽的另一邊 [4:03] 此時太陽直射南回歸線，北半球陽光傾斜， 熱量不足，轉為寒冷的冬天 [4:13] 反觀南半球正值陽光直射， 吸收大量熱量，進入炎熱的夏季 [4:22] 三月，地球又多公轉了90度 到赤道正對太陽的位置，陽光直射赤道",
+      "sourceUrl": "https://www.youtube.com/watch?v=xgekad0CQx0",
+      "evidenceId": "web-04",
+      "verifiedAt": "2026-11-27",
+      "sourceTitle": "［地球科學課］四季的形成",
+      "sourcePublishedAt": "Tue, 01 Nov 2022 00:00:00 GMT",
+      "sourceOrganization": "youtube.com"
+    },
+    {
+      "text": "以至于在白纸上几乎看不到任何光斑了。这也就是为什么南极与北极这么冷的原因!太阳在南北极上空与在厄瓜多尔和在明尼阿波利斯上空一样亮，但是光线在南北两极得到的延展却几乎不能让地面升温。 地轴与黄道面的倾斜角是客观存在的，所以问题就变得更加复杂一点。地球围绕太阳转动时，地轴总是指向天空中的一个定点，有点儿像是罗盘--无论你面朝何处，罗盘的指针永远指向北。你可以把天空想象成一个笼罩在地球外侧的水晶空心球。如果延伸地轴，使其与天空所在的球面相交，你会发现这个交点始终固定不变;对于位于地球表面的我们来说，地轴看上去总是指向天空中的一个定点。对于身处北半球的人们来说，地轴所指方向与北极星非常接近。一年中的任何时候，地轴总是指向同一个方向。 Image 10 图片来源于网络 但因为地球是围绕着太阳运转的，以太阳为参照物，地轴的指向是变化的。每年6月21日前后，对于北半球来说，地轴指向太阳的程度最大，6个月之后，地轴指向背离太阳的程度最大。这也就意味着，对于北半球的人们来说、6月21日正午，太阳在天空中的位置格外地高;而12月21日正午、太阳在空中的位置格外地低。6月21日，太阳光的集中程度最大因此阳光对于地表的升温作用高效;12月21日，阳光得到最大程度的延展、因此对于地表的升温就起不了太多作用。这就是为什么夏天更热，久天更冷，我们拥有一年四季的原因。四季产生的原因不是因为我们与太阳之间的距离变化，而是地轴相对于太阳的方向变化导致了阳光角度的变化。 地轴相对于太阳的角度变化见下图。请注意，当北半球的地轴朝向太阳的时候，南半球的地轴则背向太阳，反之亦然。这也就是为什么南半球的人们在春天过万圣节，在夏天过圣诞节的原因。我猜《我渴望一个绿色圣诞》这首歌曲在澳大利亚也许很有市场…… Image 11 四季是由于地轴的倾斜角而产生的 Image 12 夏季，太阳在空中的位置更高",
+      "sourceUrl": "https://zhuanlan.zhihu.com/p/712577198",
+      "evidenceId": "web-08",
+      "verifiedAt": "2026-11-27",
+      "sourceTitle": "地球上为什么会出现四季交替现象？(完整版)",
+      "sourceOrganization": "zhuanlan.zhihu.com"
+    },
+    {
+      "text": "The same is true on the earth. When the sun is overhead, the light is falling straight on you, and so more light (and more heat) hit each square centimeter of the ground. When the sun is lower in the sky, the light gets more spread out over the surface of the earth, and less heat (per square centimeter) can be absorbed. Since the earth's axis is tilted, the sun is higher when you are on the part of the earth where the axis points more towards the sun, and lower on the part of the Earth where the axis points away from the sun.",
+      "sourceUrl": "https://www.weather.gov/lmk/seasons",
+      "evidenceId": "web-11",
+      "verifiedAt": "2026-11-27",
+      "sourceTitle": "Why Do We Have Seasons?",
+      "sourceOrganization": "weather.gov"
+    },
+    {
+      "text": "As Earth orbits the Sun, its tilted axis always points in the same direction. So, throughout the year, different parts of Earth get the Sun’s direct rays. Earth's tilt is the reason for the seasons. View of Earth in relation to Sun during each of the four seasons. The hemisphere receiving the direct rays of the Sun has summer while the hemisphere tilted away from the Sun, thus getting its rays from more of an angle, has winter. Sometimes it is the North Pole tilting toward the Sun (around June) and sometimes it is the South Pole tilting toward the Sun (around December).",
+      "sourceUrl": "https://spaceplace.nasa.gov/seasons",
+      "evidenceId": "web-13",
+      "verifiedAt": "2026-11-27",
+      "sourceTitle": "What Causes the Seasons? | NASA Space Place – NASA Science for Kids",
+      "sourceOrganization": "spaceplace.nasa.gov"
+    },
+    {
+      "text": "So, here we are, orbiting the sun, but tilted a bit and always with the axis pointed in the same direction. So different parts of Earth get the sun's direct rays as we travel through the year. Image 5: Infographic of the season of the earth Thus, sometimes it is the North Pole tilting toward the sun (like in June) and sometimes it is the South Pole tilting toward the sun (like in December). Hence, the seasons. It is summer in June in the Northern Hemisphere because the sun's rays hit that part of Earth more directly than at any other point in Earth's orbit - or, in other words, more directly than at any other time of the year. It is winter in December in the Northern Hemisphere, because that is when it is the South Pole's turn to be tilted toward the sun.",
+      "sourceUrl": "https://www.nesdis.noaa.gov/about/k-12-education/understanding-our-planet/why-does-earth-have-seasons",
+      "evidenceId": "web-15",
+      "verifiedAt": "2026-11-27",
+      "sourceTitle": "Why does Earth have Seasons?",
+      "sourceOrganization": "nesdis.noaa.gov"
+    }
+  ]
+}

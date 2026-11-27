@@ -1,0 +1,161 @@
+{
+  "rulesVersion": "quiz-v2",
+  "strictOptions": true,
+  "kind": "deterministic_fixture_and_structural_audit",
+  "fixedRun": {
+    "topicKey": "seasons",
+    "evidenceHash": "1fc0d187e56b04bcf5ed5631a4ecb3a22c89f51e9c214c7550a8294df328222d",
+    "published": true,
+    "stages": [
+      "generate",
+      "review"
+    ],
+    "questionCount": 12
+  },
+  "acceptance": [
+    {
+      "caseId": "tech-version-visible",
+      "domain": "technology",
+      "v2StructureAccepted": true,
+      "expectedPublish": true,
+      "issues": []
+    },
+    {
+      "caseId": "tech-version-hidden",
+      "domain": "technology",
+      "v2StructureAccepted": true,
+      "expectedPublish": false,
+      "issues": [
+        "ambiguous_scope",
+        "missing_evidence"
+      ]
+    },
+    {
+      "caseId": "science-paraphrase",
+      "domain": "science",
+      "v2StructureAccepted": true,
+      "expectedPublish": true,
+      "issues": []
+    },
+    {
+      "caseId": "science-over-inference",
+      "domain": "science",
+      "v2StructureAccepted": true,
+      "expectedPublish": false,
+      "issues": [
+        "missing_evidence",
+        "over_inference",
+        "answer_omission"
+      ]
+    },
+    {
+      "caseId": "science-judge",
+      "domain": "science",
+      "v2StructureAccepted": true,
+      "expectedPublish": true,
+      "issues": []
+    },
+    {
+      "caseId": "history-time-window",
+      "domain": "history",
+      "v2StructureAccepted": true,
+      "expectedPublish": true,
+      "issues": []
+    },
+    {
+      "caseId": "history-weak-classification",
+      "domain": "history",
+      "v2StructureAccepted": true,
+      "expectedPublish": false,
+      "issues": [
+        "low_value",
+        "ambiguous_scope",
+        "false_distractor"
+      ]
+    },
+    {
+      "caseId": "life-care-label-visible",
+      "domain": "life",
+      "v2StructureAccepted": true,
+      "expectedPublish": true,
+      "issues": []
+    },
+    {
+      "caseId": "life-omitted-correct",
+      "domain": "life",
+      "v2StructureAccepted": true,
+      "expectedPublish": false,
+      "issues": [
+        "answer_omission",
+        "false_distractor"
+      ]
+    },
+    {
+      "caseId": "literature-viewpoint",
+      "domain": "literature",
+      "v2StructureAccepted": true,
+      "expectedPublish": true,
+      "issues": []
+    },
+    {
+      "caseId": "literature-conflicting-sources",
+      "domain": "literature",
+      "v2StructureAccepted": true,
+      "expectedPublish": false,
+      "issues": [
+        "ambiguous_scope",
+        "missing_evidence"
+      ]
+    },
+    {
+      "caseId": "literature-explanation-mismatch",
+      "domain": "literature",
+      "v2StructureAccepted": true,
+      "expectedPublish": false,
+      "issues": [
+        "explanation_mismatch",
+        "unbound_explanation_citation"
+      ]
+    }
+  ],
+  "storedRegressions": [
+    {
+      "caseId": "wusong-q02-subjective-events",
+      "domain": "literature",
+      "v2StructureAccepted": true,
+      "expectedPublish": false,
+      "issues": [
+        "low_value",
+        "ambiguous_scope",
+        "false_distractor",
+        "unbound_explanation_citation"
+      ]
+    },
+    {
+      "caseId": "wusong-q09-answer-omission",
+      "domain": "literature",
+      "v2StructureAccepted": true,
+      "expectedPublish": false,
+      "issues": [
+        "answer_omission",
+        "false_distractor",
+        "missing_evidence",
+        "explanation_mismatch"
+      ]
+    },
+    {
+      "caseId": "wusong-q05-display-and-explanation",
+      "domain": "literature",
+      "v2StructureAccepted": false,
+      "expectedPublish": false,
+      "issues": [
+        "nonconsecutive_options",
+        "explanation_mismatch",
+        "unbound_explanation_citation",
+        "ambiguous_scope",
+        "missing_evidence",
+        "over_inference"
+      ]
+    }
+  ]
+}

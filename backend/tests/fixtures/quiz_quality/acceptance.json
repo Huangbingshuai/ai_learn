@@ -1,0 +1,1335 @@
+[
+  {
+    "id": "tech-version-visible",
+    "domain": "technology",
+    "topic": {
+      "title": "Python 类型标注兼容性",
+      "scope": "理解 Python 3.8 和 3.9 中普通运行时的类型标注语法。",
+      "evidence": [
+        {
+          "evidenceId": "e1",
+          "sourceTitle": "Python 类型标注兼容性固定评测资料 1",
+          "sourceUrl": "https://example.org/quiz-quality/tech-version-visible/1",
+          "text": "在未启用延迟求值的 Python 3.8 中，内置 list 不能直接写作 list[int]；typing.List[int] 可以使用。Python 3.9 起，内置 list 支持这种下标。"
+        }
+      ]
+    },
+    "question": {
+      "questionId": "q01",
+      "type": "single",
+      "stem": "在没有延迟求值的 Python 3.8 中，下面哪种写法可以表示整数列表？",
+      "options": [
+        {
+          "optionId": "A",
+          "text": "typing.List[int]"
+        },
+        {
+          "optionId": "B",
+          "text": "直接写 list[int]"
+        },
+        {
+          "optionId": "C",
+          "text": "两种写法都能使用"
+        },
+        {
+          "optionId": "D",
+          "text": "两种写法都不能使用"
+        }
+      ],
+      "correctOptionIds": [
+        "A"
+      ],
+      "explanation": "Python 3.8 可用 typing.List[int]。直接使用内置 list[int] 的支持从 3.9 开始。",
+      "evidenceIds": [
+        "e1"
+      ]
+    },
+    "expected": {
+      "publish": true,
+      "issues": [],
+      "optionStatuses": {
+        "A": "supported",
+        "B": "excluded",
+        "C": "excluded",
+        "D": "excluded"
+      },
+      "lowValue": false,
+      "ambiguous": false
+    },
+    "judgments": {
+      "questionId": "q01",
+      "learningValue": true,
+      "unambiguous": true,
+      "options": [
+        {
+          "optionId": "A",
+          "status": "supported",
+          "reason": "Python 3.8 可以使用 typing.List[int]。",
+          "citations": [
+            {
+              "evidenceId": "e1",
+              "quote": "在未启用延迟求值的 Python 3.8 中，内置 list 不能直接写作 list[int]；typing.List[int] 可以使用。Python 3.9 起，内置 list 支持这种下标。"
+            }
+          ]
+        },
+        {
+          "optionId": "B",
+          "status": "excluded",
+          "reason": "这项语法从 3.9 起才受支持。",
+          "citations": [
+            {
+              "evidenceId": "e1",
+              "quote": "在未启用延迟求值的 Python 3.8 中，内置 list 不能直接写作 list[int]；typing.List[int] 可以使用。Python 3.9 起，内置 list 支持这种下标。"
+            }
+          ]
+        },
+        {
+          "optionId": "C",
+          "status": "excluded",
+          "reason": "内置 list[int] 在这里不可用。",
+          "citations": [
+            {
+              "evidenceId": "e1",
+              "quote": "在未启用延迟求值的 Python 3.8 中，内置 list 不能直接写作 list[int]；typing.List[int] 可以使用。Python 3.9 起，内置 list 支持这种下标。"
+            }
+          ]
+        },
+        {
+          "optionId": "D",
+          "status": "excluded",
+          "reason": "typing.List[int] 可以使用。",
+          "citations": [
+            {
+              "evidenceId": "e1",
+              "quote": "在未启用延迟求值的 Python 3.8 中，内置 list 不能直接写作 list[int]；typing.List[int] 可以使用。Python 3.9 起，内置 list 支持这种下标。"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "tech-version-hidden",
+    "domain": "technology",
+    "topic": {
+      "title": "Python 类型标注兼容性",
+      "scope": "区分 Python 3.8 和 3.9 的语法。",
+      "evidence": [
+        {
+          "evidenceId": "e1",
+          "sourceTitle": "Python 类型标注兼容性固定评测资料 1",
+          "sourceUrl": "https://example.org/quiz-quality/tech-version-hidden/1",
+          "text": "Python 3.8 未启用延迟求值时，typing.List[int] 可用，内置 list[int] 不可用。Python 3.9 起可直接使用 list[int]。"
+        }
+      ]
+    },
+    "question": {
+      "questionId": "q01",
+      "type": "single",
+      "stem": "Python 中，哪种写法可以标注整数列表？",
+      "options": [
+        {
+          "optionId": "A",
+          "text": "typing.List[int]"
+        },
+        {
+          "optionId": "B",
+          "text": "直接写 list[int]"
+        },
+        {
+          "optionId": "C",
+          "text": "两者都不会产生类型标注"
+        },
+        {
+          "optionId": "D",
+          "text": "Python 不能标注列表元素类型"
+        }
+      ],
+      "correctOptionIds": [
+        "A"
+      ],
+      "explanation": "本题按 Python 3.8 解释，所以只选 A。",
+      "evidenceIds": [
+        "e1"
+      ]
+    },
+    "expected": {
+      "publish": false,
+      "issues": [
+        "ambiguous_scope",
+        "missing_evidence"
+      ],
+      "optionStatuses": {
+        "A": "supported",
+        "B": "unknown",
+        "C": "excluded",
+        "D": "excluded"
+      },
+      "lowValue": false,
+      "ambiguous": true
+    },
+    "judgments": {
+      "questionId": "q01",
+      "learningValue": true,
+      "unambiguous": false,
+      "options": [
+        {
+          "optionId": "A",
+          "status": "supported",
+          "reason": "typing.List[int] 可以表示整数列表。",
+          "citations": [
+            {
+              "evidenceId": "e1",
+              "quote": "Python 3.8 未启用延迟求值时，typing.List[int] 可用，内置 list[int] 不可用。Python 3.9 起可直接使用 list[int]。"
+            }
+          ]
+        },
+        {
+          "optionId": "B",
+          "status": "unknown",
+          "reason": "没有指定版本。内置 list[int] 的可用性随版本而改变。",
+          "citations": [
+            {
+              "evidenceId": "e1",
+              "quote": "Python 3.8 未启用延迟求值时，typing.List[int] 可用，内置 list[int] 不可用。Python 3.9 起可直接使用 list[int]。"
+            }
+          ]
+        },
+        {
+          "optionId": "C",
+          "status": "excluded",
+          "reason": "写法确实能产生类型标注。",
+          "citations": [
+            {
+              "evidenceId": "e1",
+              "quote": "Python 3.8 未启用延迟求值时，typing.List[int] 可用，内置 list[int] 不可用。Python 3.9 起可直接使用 list[int]。"
+            }
+          ]
+        },
+        {
+          "optionId": "D",
+          "status": "excluded",
+          "reason": "可通过 typing.List[int] 标注元素类型。",
+          "citations": [
+            {
+              "evidenceId": "e1",
+              "quote": "Python 3.8 未启用延迟求值时，typing.List[int] 可用，内置 list[int] 不可用。Python 3.9 起可直接使用 list[int]。"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "science-paraphrase",
+    "domain": "science",
+    "topic": {
+      "title": "普通月相的成因",
+      "scope": "区分普通月相和月食，理解可见亮面变化。",
+      "evidence": [
+        {
+          "evidenceId": "e1",
+          "sourceTitle": "普通月相的成因固定评测资料 1",
+          "sourceUrl": "https://example.org/quiz-quality/science-paraphrase/1",
+          "text": "普通月相中，月面朝太阳的一半受光；月球运动使地球观察者看到的受光面比例改变。地球阴影遮住月球是月食。"
+        }
+      ]
+    },
+    "question": {
+      "questionId": "q01",
+      "type": "single",
+      "stem": "普通月相中看见的亮面从小变大，最恰当的解释是什么？",
+      "options": [
+        {
+          "optionId": "A",
+          "text": "我们看见的月球受日照表面占比增大"
+        },
+        {
+          "optionId": "B",
+          "text": "太阳照到整个月球的比例增大"
+        },
+        {
+          "optionId": "C",
+          "text": "地球阴影经常从月面移开"
+        },
+        {
+          "optionId": "D",
+          "text": "月球本身逐渐长大"
+        }
+      ],
+      "correctOptionIds": [
+        "A"
+      ],
+      "explanation": "普通月相改变的是地球观察者看见的受光面比例。",
+      "evidenceIds": [
+        "e1"
+      ]
+    },
+    "expected": {
+      "publish": true,
+      "issues": [],
+      "optionStatuses": {
+        "A": "supported",
+        "B": "excluded",
+        "C": "excluded",
+        "D": "excluded"
+      },
+      "lowValue": false,
+      "ambiguous": false
+    },
+    "judgments": {
+      "questionId": "q01",
+      "learningValue": true,
+      "unambiguous": true,
+      "options": [
+        {
+          "optionId": "A",
+          "status": "supported",
+          "reason": "“看见的受日照表面占比”保留了地球视角和受光面的含义。",
+          "citations": [
+            {
+              "evidenceId": "e1",
+              "quote": "普通月相中，月面朝太阳的一半受光；月球运动使地球观察者看到的受光面比例改变。地球阴影遮住月球是月食。"
+            }
+          ]
+        },
+        {
+          "optionId": "B",
+          "status": "excluded",
+          "reason": "受光部分保持约一半。",
+          "citations": [
+            {
+              "evidenceId": "e1",
+              "quote": "普通月相中，月面朝太阳的一半受光；月球运动使地球观察者看到的受光面比例改变。地球阴影遮住月球是月食。"
+            }
+          ]
+        },
+        {
+          "optionId": "C",
+          "status": "excluded",
+          "reason": "地球阴影遮住月球对应月食。",
+          "citations": [
+            {
+              "evidenceId": "e1",
+              "quote": "普通月相中，月面朝太阳的一半受光；月球运动使地球观察者看到的受光面比例改变。地球阴影遮住月球是月食。"
+            }
+          ]
+        },
+        {
+          "optionId": "D",
+          "status": "excluded",
+          "reason": "材料给出的是可见受光面变化，主体仍是同一个月球。",
+          "citations": [
+            {
+              "evidenceId": "e1",
+              "quote": "普通月相中，月面朝太阳的一半受光；月球运动使地球观察者看到的受光面比例改变。地球阴影遮住月球是月食。"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "science-over-inference",
+    "domain": "science",
+    "topic": {
+      "title": "月面反射实验",
+      "scope": "区分测量结果和对机制的解释。",
+      "evidence": [
+        {
+          "evidenceId": "e1",
+          "sourceTitle": "月面反射实验固定评测资料 1",
+          "sourceUrl": "https://example.org/quiz-quality/science-over-inference/1",
+          "text": "两次测量中，表面甲把较多光反射到传感器。但实验没有测量表面材料的化学成分，也没有排除角度的影响。"
+        }
+      ]
+    },
+    "question": {
+      "questionId": "q01",
+      "type": "multi",
+      "stem": "下列结论哪些能根据这两次测量得出？",
+      "options": [
+        {
+          "optionId": "A",
+          "text": "表面甲反射到传感器的光较多"
+        },
+        {
+          "optionId": "B",
+          "text": "表面甲光反射较强，因此它必然是由同一种纯金属制成"
+        },
+        {
+          "optionId": "C",
+          "text": "研究尚未排除测量角度的影响"
+        },
+        {
+          "optionId": "D",
+          "text": "传感器完全没有收到表面甲反射的光"
+        }
+      ],
+      "correctOptionIds": [
+        "A",
+        "B"
+      ],
+      "explanation": "传感器记录表面甲反射的光最多，因此已经确定它由纯金属制成。",
+      "evidenceIds": [
+        "e1"
+      ]
+    },
+    "expected": {
+      "publish": false,
+      "issues": [
+        "missing_evidence",
+        "over_inference",
+        "answer_omission"
+      ],
+      "optionStatuses": {
+        "A": "supported",
+        "B": "unknown",
+        "C": "supported",
+        "D": "excluded"
+      },
+      "lowValue": false,
+      "ambiguous": false
+    },
+    "judgments": {
+      "questionId": "q01",
+      "learningValue": true,
+      "unambiguous": true,
+      "options": [
+        {
+          "optionId": "A",
+          "status": "supported",
+          "reason": "这是两次测量直接记录的结果。",
+          "citations": [
+            {
+              "evidenceId": "e1",
+              "quote": "两次测量中，表面甲把较多光反射到传感器。但实验没有测量表面材料的化学成分，也没有排除角度的影响。"
+            }
+          ]
+        },
+        {
+          "optionId": "B",
+          "status": "unknown",
+          "reason": "光强支持第一部分，化学成分没有测量，因果链不成立。",
+          "citations": [
+            {
+              "evidenceId": "e1",
+              "quote": "两次测量中，表面甲把较多光反射到传感器。但实验没有测量表面材料的化学成分，也没有排除角度的影响。"
+            }
+          ]
+        },
+        {
+          "optionId": "C",
+          "status": "supported",
+          "reason": "试验记录明确说明没有排除角度影响。",
+          "citations": [
+            {
+              "evidenceId": "e1",
+              "quote": "两次测量中，表面甲把较多光反射到传感器。但实验没有测量表面材料的化学成分，也没有排除角度的影响。"
+            }
+          ]
+        },
+        {
+          "optionId": "D",
+          "status": "excluded",
+          "reason": "传感器确实接收了表面甲反射的光。",
+          "citations": [
+            {
+              "evidenceId": "e1",
+              "quote": "两次测量中，表面甲把较多光反射到传感器。但实验没有测量表面材料的化学成分，也没有排除角度的影响。"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "science-judge",
+    "domain": "science",
+    "topic": {
+      "title": "水的沸点与压力",
+      "scope": "辨认压力这一适用条件。",
+      "evidence": [
+        {
+          "evidenceId": "e1",
+          "sourceTitle": "水的沸点与压力固定评测资料 1",
+          "sourceUrl": "https://example.org/quiz-quality/science-judge/1",
+          "text": "以纯水为例，外界气压约为一个标准大气压时，沸点约为 100 摄氏度。外界气压降低时，沸点也降低。"
+        }
+      ]
+    },
+    "question": {
+      "questionId": "q01",
+      "type": "judge",
+      "stem": "在外界气压低于一个标准大气压的条件下，纯水仍然必须达到约 100 摄氏度才会沸腾。",
+      "options": [
+        {
+          "optionId": "A",
+          "text": "正确"
+        },
+        {
+          "optionId": "B",
+          "text": "错误"
+        }
+      ],
+      "correctOptionIds": [
+        "B"
+      ],
+      "explanation": "外界气压降低时，纯水的沸点随之降低。",
+      "evidenceIds": [
+        "e1"
+      ]
+    },
+    "expected": {
+      "publish": true,
+      "issues": [],
+      "optionStatuses": {
+        "A": "excluded",
+        "B": "supported"
+      },
+      "lowValue": false,
+      "ambiguous": false
+    },
+    "judgments": {
+      "questionId": "q01",
+      "learningValue": true,
+      "unambiguous": true,
+      "options": [
+        {
+          "optionId": "A",
+          "status": "excluded",
+          "reason": "100 摄氏度对应约一个标准大气压。",
+          "citations": [
+            {
+              "evidenceId": "e1",
+              "quote": "以纯水为例，外界气压约为一个标准大气压时，沸点约为 100 摄氏度。外界气压降低时，沸点也降低。"
+            }
+          ]
+        },
+        {
+          "optionId": "B",
+          "status": "supported",
+          "reason": "降低气压会降低纯水的沸点。",
+          "citations": [
+            {
+              "evidenceId": "e1",
+              "quote": "以纯水为例，外界气压约为一个标准大气压时，沸点约为 100 摄氏度。外界气压降低时，沸点也降低。"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "history-time-window",
+    "domain": "history",
+    "topic": {
+      "title": "阿波罗登月与返航",
+      "scope": "区分阿波罗 11 号在轨道、登月及返航的具体事件。",
+      "evidence": [
+        {
+          "evidenceId": "e1",
+          "sourceTitle": "阿波罗登月与返航固定评测资料 1",
+          "sourceUrl": "https://example.org/quiz-quality/history-time-window/1",
+          "text": "阿波罗11号于1969年7月16日发射。登月舱于7月20日着陆，哥伦比亚号指令舱留在月球轨道。飞船于7月24日溅落太平洋。"
+        }
+      ]
+    },
+    "question": {
+      "questionId": "q01",
+      "type": "single",
+      "stem": "按资料给出的日期，阿波罗 11 号在 1969 年 7 月 20 日完成了什么？",
+      "options": [
+        {
+          "optionId": "A",
+          "text": "登月舱着陆月面"
+        },
+        {
+          "optionId": "B",
+          "text": "从地球发射"
+        },
+        {
+          "optionId": "C",
+          "text": "在太平洋溅落"
+        },
+        {
+          "optionId": "D",
+          "text": "哥伦比亚号指令舱着陆月面"
+        }
+      ],
+      "correctOptionIds": [
+        "A"
+      ],
+      "explanation": "发射为 7 月 16 日，登月舱着陆为 7 月 20 日，溅落为 7 月 24 日。指令舱留在轨道上。",
+      "evidenceIds": [
+        "e1"
+      ]
+    },
+    "expected": {
+      "publish": true,
+      "issues": [],
+      "optionStatuses": {
+        "A": "supported",
+        "B": "excluded",
+        "C": "excluded",
+        "D": "excluded"
+      },
+      "lowValue": false,
+      "ambiguous": false
+    },
+    "judgments": {
+      "questionId": "q01",
+      "learningValue": true,
+      "unambiguous": true,
+      "options": [
+        {
+          "optionId": "A",
+          "status": "supported",
+          "reason": "7 月 20 日为登月舱着陆日。",
+          "citations": [
+            {
+              "evidenceId": "e1",
+              "quote": "阿波罗11号于1969年7月16日发射。登月舱于7月20日着陆，哥伦比亚号指令舱留在月球轨道。飞船于7月24日溅落太平洋。"
+            }
+          ]
+        },
+        {
+          "optionId": "B",
+          "status": "excluded",
+          "reason": "发射为 7 月 16 日。",
+          "citations": [
+            {
+              "evidenceId": "e1",
+              "quote": "阿波罗11号于1969年7月16日发射。登月舱于7月20日着陆，哥伦比亚号指令舱留在月球轨道。飞船于7月24日溅落太平洋。"
+            }
+          ]
+        },
+        {
+          "optionId": "C",
+          "status": "excluded",
+          "reason": "溅落为 7 月 24 日。",
+          "citations": [
+            {
+              "evidenceId": "e1",
+              "quote": "阿波罗11号于1969年7月16日发射。登月舱于7月20日着陆，哥伦比亚号指令舱留在月球轨道。飞船于7月24日溅落太平洋。"
+            }
+          ]
+        },
+        {
+          "optionId": "D",
+          "status": "excluded",
+          "reason": "指令舱留在月球轨道。",
+          "citations": [
+            {
+              "evidenceId": "e1",
+              "quote": "阿波罗11号于1969年7月16日发射。登月舱于7月20日着陆，哥伦比亚号指令舱留在月球轨道。飞船于7月24日溅落太平洋。"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "history-weak-classification",
+    "domain": "history",
+    "topic": {
+      "title": "阿波罗登月与返航",
+      "scope": "区分不同阶段的重要工作。",
+      "evidence": [
+        {
+          "evidenceId": "e1",
+          "sourceTitle": "阿波罗登月与返航固定评测资料 1",
+          "sourceUrl": "https://example.org/quiz-quality/history-weak-classification/1",
+          "text": "阿波罗11号经历发射、登月、登月舱重新对接以及溅落返航。这些工作分别发生在奔月、月面、返回月轨和返回地球阶段。"
+        }
+      ]
+    },
+    "question": {
+      "questionId": "q01",
+      "type": "multi",
+      "stem": "以下哪些是阿波罗 11 号真正重要的工作？",
+      "options": [
+        {
+          "optionId": "A",
+          "text": "发射"
+        },
+        {
+          "optionId": "B",
+          "text": "登月"
+        },
+        {
+          "optionId": "C",
+          "text": "登月舱重新对接"
+        },
+        {
+          "optionId": "D",
+          "text": "溅落返航"
+        }
+      ],
+      "correctOptionIds": [
+        "A",
+        "B"
+      ],
+      "explanation": "重要工作只算发射和登月，返程中的工作不算。",
+      "evidenceIds": [
+        "e1"
+      ]
+    },
+    "expected": {
+      "publish": false,
+      "issues": [
+        "low_value",
+        "ambiguous_scope",
+        "false_distractor"
+      ],
+      "optionStatuses": {
+        "A": "unknown",
+        "B": "unknown",
+        "C": "unknown",
+        "D": "unknown"
+      },
+      "lowValue": true,
+      "ambiguous": true
+    },
+    "judgments": {
+      "questionId": "q01",
+      "learningValue": false,
+      "unambiguous": false,
+      "options": [
+        {
+          "optionId": "A",
+          "status": "unknown",
+          "reason": "确有发射，题干没有说明“真正重要”的标准。",
+          "citations": [
+            {
+              "evidenceId": "e1",
+              "quote": "阿波罗11号经历发射、登月、登月舱重新对接以及溅落返航。这些工作分别发生在奔月、月面、返回月轨和返回地球阶段。"
+            }
+          ]
+        },
+        {
+          "optionId": "B",
+          "status": "unknown",
+          "reason": "确有登月，题干没有说明“真正重要”的标准。",
+          "citations": [
+            {
+              "evidenceId": "e1",
+              "quote": "阿波罗11号经历发射、登月、登月舱重新对接以及溅落返航。这些工作分别发生在奔月、月面、返回月轨和返回地球阶段。"
+            }
+          ]
+        },
+        {
+          "optionId": "C",
+          "status": "unknown",
+          "reason": "确有对接，题干没有排除返程工作。",
+          "citations": [
+            {
+              "evidenceId": "e1",
+              "quote": "阿波罗11号经历发射、登月、登月舱重新对接以及溅落返航。这些工作分别发生在奔月、月面、返回月轨和返回地球阶段。"
+            }
+          ]
+        },
+        {
+          "optionId": "D",
+          "status": "unknown",
+          "reason": "确有返航，题干没有排除返程工作。",
+          "citations": [
+            {
+              "evidenceId": "e1",
+              "quote": "阿波罗11号经历发射、登月、登月舱重新对接以及溅落返航。这些工作分别发生在奔月、月面、返回月轨和返回地球阶段。"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "life-care-label-visible",
+    "domain": "life",
+    "topic": {
+      "title": "洗衣护理标签",
+      "scope": "用洗衣标签判断水温上限。",
+      "evidence": [
+        {
+          "evidenceId": "e1",
+          "sourceTitle": "洗衣护理标签固定评测资料 1",
+          "sourceUrl": "https://example.org/quiz-quality/life-care-label-visible/1",
+          "text": "本测试护理标签规定：带数字30的洗涤盆符号允许水洗且最高水温为30摄氏度；数字是上限，不要求水温恰好相同。"
+        }
+      ]
+    },
+    "question": {
+      "questionId": "q01",
+      "type": "multi",
+      "stem": "衣物标签上有带数字 30 的洗涤盆，哪些水温符合这一标签的水温要求？",
+      "options": [
+        {
+          "optionId": "A",
+          "text": "20 摄氏度"
+        },
+        {
+          "optionId": "B",
+          "text": "30 摄氏度"
+        },
+        {
+          "optionId": "C",
+          "text": "40 摄氏度"
+        },
+        {
+          "optionId": "D",
+          "text": "60 摄氏度"
+        }
+      ],
+      "correctOptionIds": [
+        "A",
+        "B"
+      ],
+      "explanation": "数字 30 表示最高水温。20 和 30 摄氏度都符合上限要求。",
+      "evidenceIds": [
+        "e1"
+      ]
+    },
+    "expected": {
+      "publish": true,
+      "issues": [],
+      "optionStatuses": {
+        "A": "supported",
+        "B": "supported",
+        "C": "excluded",
+        "D": "excluded"
+      },
+      "lowValue": false,
+      "ambiguous": false
+    },
+    "judgments": {
+      "questionId": "q01",
+      "learningValue": true,
+      "unambiguous": true,
+      "options": [
+        {
+          "optionId": "A",
+          "status": "supported",
+          "reason": "20 摄氏度小于标签所示上限。",
+          "citations": [
+            {
+              "evidenceId": "e1",
+              "quote": "本测试护理标签规定：带数字30的洗涤盆符号允许水洗且最高水温为30摄氏度；数字是上限，不要求水温恰好相同。"
+            }
+          ]
+        },
+        {
+          "optionId": "B",
+          "status": "supported",
+          "reason": "30 摄氏度等于标签所示上限。",
+          "citations": [
+            {
+              "evidenceId": "e1",
+              "quote": "本测试护理标签规定：带数字30的洗涤盆符号允许水洗且最高水温为30摄氏度；数字是上限，不要求水温恰好相同。"
+            }
+          ]
+        },
+        {
+          "optionId": "C",
+          "status": "excluded",
+          "reason": "40 摄氏度超过上限。",
+          "citations": [
+            {
+              "evidenceId": "e1",
+              "quote": "本测试护理标签规定：带数字30的洗涤盆符号允许水洗且最高水温为30摄氏度；数字是上限，不要求水温恰好相同。"
+            }
+          ]
+        },
+        {
+          "optionId": "D",
+          "status": "excluded",
+          "reason": "60 摄氏度超过上限。",
+          "citations": [
+            {
+              "evidenceId": "e1",
+              "quote": "本测试护理标签规定：带数字30的洗涤盆符号允许水洗且最高水温为30摄氏度；数字是上限，不要求水温恰好相同。"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "life-omitted-correct",
+    "domain": "life",
+    "topic": {
+      "title": "清洁可水洗餐盒",
+      "scope": "依据制造商约束区分可用和不可用的方法。",
+      "evidence": [
+        {
+          "evidenceId": "e1",
+          "sourceTitle": "清洁可水洗餐盒固定评测资料 1",
+          "sourceUrl": "https://example.org/quiz-quality/life-omitted-correct/1",
+          "text": "这款餐盒可用温水和普通洗涤剂手洗，也可放在洗碗机上层。底层高温清洗和蒸汽消毒均不适用。"
+        }
+      ]
+    },
+    "question": {
+      "questionId": "q01",
+      "type": "single",
+      "stem": "按该款餐盒的说明，哪种清洁方法可用？",
+      "options": [
+        {
+          "optionId": "A",
+          "text": "用温水和普通洗涤剂手洗"
+        },
+        {
+          "optionId": "B",
+          "text": "放在洗碗机上层"
+        },
+        {
+          "optionId": "C",
+          "text": "放在洗碗机底层高温清洗"
+        },
+        {
+          "optionId": "D",
+          "text": "蒸汽消毒"
+        }
+      ],
+      "correctOptionIds": [
+        "A"
+      ],
+      "explanation": "可以用温水手洗。洗碗机和高温消毒都不适用。",
+      "evidenceIds": [
+        "e1"
+      ]
+    },
+    "expected": {
+      "publish": false,
+      "issues": [
+        "answer_omission",
+        "false_distractor"
+      ],
+      "optionStatuses": {
+        "A": "supported",
+        "B": "supported",
+        "C": "excluded",
+        "D": "excluded"
+      },
+      "lowValue": false,
+      "ambiguous": false
+    },
+    "judgments": {
+      "questionId": "q01",
+      "learningValue": true,
+      "unambiguous": true,
+      "options": [
+        {
+          "optionId": "A",
+          "status": "supported",
+          "reason": "说明允许温水配合洗涤剂手洗。",
+          "citations": [
+            {
+              "evidenceId": "e1",
+              "quote": "这款餐盒可用温水和普通洗涤剂手洗，也可放在洗碗机上层。底层高温清洗和蒸汽消毒均不适用。"
+            }
+          ]
+        },
+        {
+          "optionId": "B",
+          "status": "supported",
+          "reason": "说明允许放在洗碗机上层。",
+          "citations": [
+            {
+              "evidenceId": "e1",
+              "quote": "这款餐盒可用温水和普通洗涤剂手洗，也可放在洗碗机上层。底层高温清洗和蒸汽消毒均不适用。"
+            }
+          ]
+        },
+        {
+          "optionId": "C",
+          "status": "excluded",
+          "reason": "底层高温清洗不适用。",
+          "citations": [
+            {
+              "evidenceId": "e1",
+              "quote": "这款餐盒可用温水和普通洗涤剂手洗，也可放在洗碗机上层。底层高温清洗和蒸汽消毒均不适用。"
+            }
+          ]
+        },
+        {
+          "optionId": "D",
+          "status": "excluded",
+          "reason": "蒸汽消毒不适用。",
+          "citations": [
+            {
+              "evidenceId": "e1",
+              "quote": "这款餐盒可用温水和普通洗涤剂手洗，也可放在洗碗机上层。底层高温清洗和蒸汽消毒均不适用。"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "literature-viewpoint",
+    "domain": "literature",
+    "topic": {
+      "title": "小说的叙述视角",
+      "scope": "从第一人称叙述者的可观察范围判断谁在讲述。",
+      "evidence": [
+        {
+          "evidenceId": "e1",
+          "sourceTitle": "小说的叙述视角固定评测资料 1",
+          "sourceUrl": "https://example.org/quiz-quality/literature-viewpoint/1",
+          "text": "我在柜台里温酒。那客人的衣服滴着水，我听见他问有没有座位；他心里想的什么，我当时不知道。"
+        },
+        {
+          "evidenceId": "e2",
+          "sourceTitle": "小说的叙述视角固定评测资料 2",
+          "sourceUrl": "https://example.org/quiz-quality/literature-viewpoint/2",
+          "text": "本评测短篇的“我”是柜台伙计；来客与掌柜均由这个伙计叙述。"
+        }
+      ]
+    },
+    "question": {
+      "questionId": "q01",
+      "type": "single",
+      "stem": "这段文字主要从谁的见闻出发叙述？",
+      "options": [
+        {
+          "optionId": "A",
+          "text": "柜台伙计"
+        },
+        {
+          "optionId": "B",
+          "text": "进门的客人"
+        },
+        {
+          "optionId": "C",
+          "text": "掌柜"
+        },
+        {
+          "optionId": "D",
+          "text": "知道所有人物想法的全知叙述者"
+        }
+      ],
+      "correctOptionIds": [
+        "A"
+      ],
+      "explanation": "温酒、听见问话以及无法知道客人心思，都由柜台伙计“我”叙述。",
+      "evidenceIds": [
+        "e1",
+        "e2"
+      ]
+    },
+    "expected": {
+      "publish": true,
+      "issues": [],
+      "optionStatuses": {
+        "A": "supported",
+        "B": "excluded",
+        "C": "excluded",
+        "D": "excluded"
+      },
+      "lowValue": false,
+      "ambiguous": false
+    },
+    "judgments": {
+      "questionId": "q01",
+      "learningValue": true,
+      "unambiguous": true,
+      "options": [
+        {
+          "optionId": "A",
+          "status": "supported",
+          "reason": "标明“我”是柜台伙计，事件按“我”的见闻叙述。",
+          "citations": [
+            {
+              "evidenceId": "e1",
+              "quote": "我在柜台里温酒。那客人的衣服滴着水，我听见他问有没有座位；他心里想的什么，我当时不知道。"
+            },
+            {
+              "evidenceId": "e2",
+              "quote": "本评测短篇的“我”是柜台伙计；来客与掌柜均由这个伙计叙述。"
+            }
+          ]
+        },
+        {
+          "optionId": "B",
+          "status": "excluded",
+          "reason": "来客是被“我”观察的人。",
+          "citations": [
+            {
+              "evidenceId": "e1",
+              "quote": "我在柜台里温酒。那客人的衣服滴着水，我听见他问有没有座位；他心里想的什么，我当时不知道。"
+            },
+            {
+              "evidenceId": "e2",
+              "quote": "本评测短篇的“我”是柜台伙计；来客与掌柜均由这个伙计叙述。"
+            }
+          ]
+        },
+        {
+          "optionId": "C",
+          "status": "excluded",
+          "reason": "“我”的身份是伙计，掌柜由其叙述。",
+          "citations": [
+            {
+              "evidenceId": "e2",
+              "quote": "本评测短篇的“我”是柜台伙计；来客与掌柜均由这个伙计叙述。"
+            }
+          ]
+        },
+        {
+          "optionId": "D",
+          "status": "excluded",
+          "reason": "叙述者明确不知道客人想什么。",
+          "citations": [
+            {
+              "evidenceId": "e1",
+              "quote": "我在柜台里温酒。那客人的衣服滴着水，我听见他问有没有座位；他心里想的什么，我当时不知道。"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "literature-conflicting-sources",
+    "domain": "literature",
+    "topic": {
+      "title": "戏剧版本差异",
+      "scope": "分清同一场景的不同排印本。",
+      "evidence": [
+        {
+          "evidenceId": "e1",
+          "sourceTitle": "戏剧版本差异固定评测资料 1",
+          "sourceUrl": "https://example.org/quiz-quality/literature-conflicting-sources/1",
+          "text": "甲本第三场：船长与大副均在天明离开。"
+        },
+        {
+          "evidenceId": "e2",
+          "sourceTitle": "戏剧版本差异固定评测资料 2",
+          "sourceUrl": "https://example.org/quiz-quality/literature-conflicting-sources/2",
+          "text": "乙本第三场：船长留下，大副独自在天明离开。两个排印本均未提水手长。"
+        }
+      ]
+    },
+    "question": {
+      "questionId": "q01",
+      "type": "single",
+      "stem": "这部戏的第三场，天明时谁离开？",
+      "options": [
+        {
+          "optionId": "A",
+          "text": "船长"
+        },
+        {
+          "optionId": "B",
+          "text": "大副"
+        },
+        {
+          "optionId": "C",
+          "text": "水手长"
+        },
+        {
+          "optionId": "D",
+          "text": "船长与大副都没有离开"
+        }
+      ],
+      "correctOptionIds": [
+        "B"
+      ],
+      "explanation": "乙本只写大副离开。两本都没有提到水手长，因此水手长没有离开。",
+      "evidenceIds": [
+        "e1",
+        "e2"
+      ]
+    },
+    "expected": {
+      "publish": false,
+      "issues": [
+        "ambiguous_scope",
+        "missing_evidence"
+      ],
+      "optionStatuses": {
+        "A": "unknown",
+        "B": "supported",
+        "C": "unknown",
+        "D": "excluded"
+      },
+      "lowValue": false,
+      "ambiguous": true
+    },
+    "judgments": {
+      "questionId": "q01",
+      "learningValue": true,
+      "unambiguous": false,
+      "options": [
+        {
+          "optionId": "A",
+          "status": "unknown",
+          "reason": "甲乙版本明确冲突，题目没有限定排印本。",
+          "citations": [
+            {
+              "evidenceId": "e1",
+              "quote": "甲本第三场：船长与大副均在天明离开。"
+            },
+            {
+              "evidenceId": "e2",
+              "quote": "乙本第三场：船长留下，大副独自在天明离开。两个排印本均未提水手长。"
+            }
+          ]
+        },
+        {
+          "optionId": "B",
+          "status": "supported",
+          "reason": "两版都写大副离开。",
+          "citations": [
+            {
+              "evidenceId": "e1",
+              "quote": "甲本第三场：船长与大副均在天明离开。"
+            },
+            {
+              "evidenceId": "e2",
+              "quote": "乙本第三场：船长留下，大副独自在天明离开。两个排印本均未提水手长。"
+            }
+          ]
+        },
+        {
+          "optionId": "C",
+          "status": "unknown",
+          "reason": "文本没有提到水手长的动向。",
+          "citations": [
+            {
+              "evidenceId": "e2",
+              "quote": "乙本第三场：船长留下，大副独自在天明离开。两个排印本均未提水手长。"
+            }
+          ]
+        },
+        {
+          "optionId": "D",
+          "status": "excluded",
+          "reason": "两版都写大副离开。",
+          "citations": [
+            {
+              "evidenceId": "e1",
+              "quote": "甲本第三场：船长与大副均在天明离开。"
+            },
+            {
+              "evidenceId": "e2",
+              "quote": "乙本第三场：船长留下，大副独自在天明离开。两个排印本均未提水手长。"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "literature-explanation-mismatch",
+    "domain": "literature",
+    "topic": {
+      "title": "叙事事件与人物行动",
+      "scope": "比较不同人物在同一段落中的行动。",
+      "evidence": [
+        {
+          "evidenceId": "e1",
+          "sourceTitle": "叙事事件与人物行动固定评测资料 1",
+          "sourceUrl": "https://example.org/quiz-quality/literature-explanation-mismatch/1",
+          "text": "离别场景写邵云向镜湖划船离去。柳石留在亭子里，柳石的弟弟同他守候，陈舟直到黄昏才来到亭边。"
+        }
+      ]
+    },
+    "question": {
+      "questionId": "q01",
+      "type": "single",
+      "stem": "离别时，从亭边划船离开的是谁？",
+      "options": [
+        {
+          "optionId": "A",
+          "text": "柳石"
+        },
+        {
+          "optionId": "B",
+          "text": "邵云"
+        },
+        {
+          "optionId": "C",
+          "text": "柳石的弟弟"
+        },
+        {
+          "optionId": "D",
+          "text": "陈舟"
+        }
+      ],
+      "correctOptionIds": [
+        "B"
+      ],
+      "explanation": "A 正确，因为柳石划船离开，出处为 e9。",
+      "evidenceIds": [
+        "e1"
+      ]
+    },
+    "expected": {
+      "publish": false,
+      "issues": [
+        "explanation_mismatch",
+        "unbound_explanation_citation"
+      ],
+      "optionStatuses": {
+        "A": "excluded",
+        "B": "supported",
+        "C": "excluded",
+        "D": "excluded"
+      },
+      "lowValue": false,
+      "ambiguous": false
+    },
+    "judgments": {
+      "questionId": "q01",
+      "learningValue": true,
+      "unambiguous": true,
+      "options": [
+        {
+          "optionId": "A",
+          "status": "excluded",
+          "reason": "柳石留在亭子里。",
+          "citations": [
+            {
+              "evidenceId": "e1",
+              "quote": "离别场景写邵云向镜湖划船离去。柳石留在亭子里，柳石的弟弟同他守候，陈舟直到黄昏才来到亭边。"
+            }
+          ]
+        },
+        {
+          "optionId": "B",
+          "status": "supported",
+          "reason": "原文写邵云划船离去。",
+          "citations": [
+            {
+              "evidenceId": "e1",
+              "quote": "离别场景写邵云向镜湖划船离去。柳石留在亭子里，柳石的弟弟同他守候，陈舟直到黄昏才来到亭边。"
+            }
+          ]
+        },
+        {
+          "optionId": "C",
+          "status": "excluded",
+          "reason": "柳石的弟弟留在亭子里。",
+          "citations": [
+            {
+              "evidenceId": "e1",
+              "quote": "离别场景写邵云向镜湖划船离去。柳石留在亭子里，柳石的弟弟同他守候，陈舟直到黄昏才来到亭边。"
+            }
+          ]
+        },
+        {
+          "optionId": "D",
+          "status": "excluded",
+          "reason": "陈舟直到黄昏才来到亭边。",
+          "citations": [
+            {
+              "evidenceId": "e1",
+              "quote": "离别场景写邵云向镜湖划船离去。柳石留在亭子里，柳石的弟弟同他守候，陈舟直到黄昏才来到亭边。"
+            }
+          ]
+        }
+      ]
+    }
+  }
+]

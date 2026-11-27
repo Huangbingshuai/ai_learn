@@ -1,0 +1,254 @@
+"""Contracts and local checks for blind question review."""
+
+import re
+from dataclasses import dataclass
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+
+from app.domain.quizzes import TOTAL_QUESTIONS, Identifier
+
+ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+SearchQuery = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=120)]
+
+
+class ReviewModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
+class Citation(ReviewModel):
+    evidenceId: Identifier
+    excerptId: Identifier | None = None
+    quote: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=240)]
+        | None
+    ) = None
+
+    @model_validator(mode="after")
+    def requires_excerpt_or_quote(self):
+        if self.excerptId is None and self.quote is None:
+            raise ValueError("A citation must select a source excerpt or include an exact quote")
+        return self
+
+
+class OptionReview(ReviewModel):
+    optionId: Identifier
+    status: Literal["supported", "excluded", "unknown"]
+    reason: ShortText
+    citations: list[Citation] = Field(max_length=8)
+    searchQuery: SearchQuery | None = None
+
+
+class QuestionReview(ReviewModel):
+    questionId: Identifier
+    learningValue: bool
+    unambiguous: bool
+    options: list[OptionReview] = Field(max_length=6)
+    duplicateOf: Identifier | None = None
+
+
+class TakeawayReview(ReviewModel):
+    index: int = Field(ge=0, lt=8)
+    citations: list[Citation] = Field(max_length=8)
+
+
+class GroundedReview(ReviewModel):
+    questions: list[QuestionReview] = Field(max_length=TOTAL_QUESTIONS)
+    takeaways: list[TakeawayReview] = Field(max_length=8)
+    coverageIssue: ShortText | bool | None = None
+
+
+@dataclass(frozen=True)
+class ReviewResult:
+    quiz: dict | None
+    issues: list[str]
+    queries: list[str]
+
+
+def evidence_excerpts(text: str) -> dict[str, str]:
+    normalized = " ".join(text.split())
+    excerpts = {}
+    start = 0
+    while start < len(normalized):
+        limit = min(start + 240, len(normalized))
+        end = limit
+        if limit < len(normalized):
+            ends = [
+                match.end() + start
+                for match in re.finditer(r"[。！？；]|[.!?;](?=\s)", normalized[start:limit])
+                if match.end() >= 100
+            ]
+            if ends:
+                end = ends[-1]
+        excerpts[f"s{len(excerpts) + 1}"] = normalized[start:end].strip()
+        start = end - 24 if end == limit and limit < len(normalized) else end
+    return excerpts
+
+
+def _review_evidence(item: dict) -> dict:
+    return {
+        **{
+            key: item[key]
+            for key in ("evidenceId", "sourceTitle", "sourcePublishedAt")
+            if item.get(key)
+        },
+        "excerpts": [
+            {"excerptId": key, "text": text}
+            for key, text in evidence_excerpts(item["text"]).items()
+        ],
+    }
+
+
+def review_input(topic: dict, quiz: dict) -> dict:
+    return {
+        "topic": {
+            "title": topic["title"],
+            "scope": topic.get("scope", ""),
+            "evidence": [_review_evidence(e) for e in topic["evidence"]],
+        },
+        "questions": [
+            {key: question[key] for key in ("questionId", "type", "stem", "options")}
+            for question in quiz["questions"]
+        ],
+        "takeaways": [
+            {"index": index, "text": item["text"]} for index, item in enumerate(quiz["takeaways"])
+        ],
+    }
+
+
+def _citation_ids(
+    citations: list[Citation], sources: dict[str, tuple[str, dict[str, str]]]
+) -> list[str]:
+    if not citations:
+        return []
+    ids = []
+    for citation in citations:
+        material = sources.get(citation.evidenceId)
+        if material is None:
+            return []
+        text, excerpts = material
+        if citation.excerptId is not None:
+            if citation.excerptId not in excerpts:
+                return []
+            text = excerpts[citation.excerptId]
+        if citation.quote is not None and " ".join(citation.quote.split()) not in text:
+            return []
+        ids.append(citation.evidenceId)
+    return list(dict.fromkeys(ids))
+
+
+def _exact_items(actual: list, expected: list) -> bool:
+    return len(actual) == len(expected) and set(actual) == set(expected)
+
+
+def _question_review(
+    question: dict,
+    verdict: QuestionReview,
+    sources: dict[str, tuple[str, dict[str, str]]],
+    question_ids: list[str],
+) -> tuple[dict | None, list[str], list[str]]:
+    question_id = question["questionId"]
+    if not verdict.learningValue:
+        return None, [f"{question_id} 请换成与学习目标相关且值得掌握的考点。"], []
+    if not verdict.unambiguous:
+        return None, [f"{question_id} 存在会改变答案的歧义，请重写题干或选项。"], []
+    if verdict.duplicateOf is not None:
+        message = "重复考点，请更换。" if verdict.duplicateOf in question_ids else "重复题号无效。"
+        return None, [f"{question_id} {message}"], []
+
+    options = {item.optionId: item for item in verdict.options}
+    if not _exact_items(
+        [item.optionId for item in verdict.options],
+        [item["optionId"] for item in question["options"]],
+    ):
+        return None, [f"{question_id} 核验未逐一覆盖全部选项。"], []
+
+    issues, queries, ids, lines = [], [], [], []
+    supported, excluded = set(), set()
+    binary_evidence = []
+    if (
+        question["type"] == "judge"
+        and [option["text"] for option in question["options"]] == ["正确", "错误"]
+        and {row.status for row in verdict.options} == {"supported", "excluded"}
+    ):
+        binary_evidence = next(
+            (refs for row in verdict.options if (refs := _citation_ids(row.citations, sources))),
+            [],
+        )
+    for index, option in enumerate(question["options"]):
+        option_id = option["optionId"]
+        decision = options[option_id]
+        label = option["text"] if question["type"] == "judge" else chr(65 + index)
+        if decision.status == "unknown":
+            issues.append(f"{question_id} {label} 依据不足或不能可靠判定。")
+            if decision.searchQuery:
+                queries.append(decision.searchQuery)
+            continue
+        citations = _citation_ids(decision.citations, sources)
+        if not decision.citations and binary_evidence:
+            citations = binary_evidence
+        if not citations:
+            issues.append(f"{question_id} {label} 缺少有效的原文引用。")
+            continue
+        if re.search(r"\bweb-\d+\b|(?:选项\s*[A-F]|\b[A-F]\s*项)", decision.reason):
+            issues.append(f"{question_id} {label} 的解释包含不确定的编号引用。")
+            continue
+        ids.extend(citations)
+        if decision.status == "supported":
+            supported.add(option_id)
+            lines.append(f"{label} 符合。{decision.reason}")
+        else:
+            excluded.add(option_id)
+            lines.append(f"{label} 不符合。{decision.reason}")
+
+    answer = set(question["correctOptionIds"])
+    if supported - answer or excluded & answer:
+        issues.append(f"{question_id} 独立核验结果与拟定答案不一致，请修正题目。")
+    if question["type"] == "multi" and supported == set(options):
+        issues.append(f"{question_id} 全部选项都符合题意，请替换干扰项。")
+    if issues:
+        return None, issues, queries
+
+    ids = list(dict.fromkeys(ids))
+    explanation = " ".join(lines)
+    if len(ids) > 8 or len(explanation) > 500:
+        return None, [f"{question_id} 核验所需讲解或出处超出长度要求。"], []
+    return {**question, "explanation": explanation, "evidenceIds": ids}, [], []
+
+
+def evaluate_review(topic: dict, quiz: dict, verdict: GroundedReview) -> ReviewResult:
+    question_ids = [question["questionId"] for question in quiz["questions"]]
+    if not _exact_items([row.questionId for row in verdict.questions], question_ids):
+        return ReviewResult(None, ["核验未逐一覆盖全部题目。"], [])
+    indexes = list(range(len(quiz["takeaways"])))
+    if not _exact_items([row.index for row in verdict.takeaways], indexes):
+        return ReviewResult(None, ["知识要点核验未完整覆盖。"], [])
+    rows = {item.questionId: item for item in verdict.questions}
+    sources = {
+        item["evidenceId"]: (" ".join(item["text"].split()), evidence_excerpts(item["text"]))
+        for item in topic["evidence"]
+    }
+    issues = ["题组考点覆盖存在缺陷。"] if verdict.coverageIssue else []
+    queries = []
+    questions = []
+    for question in quiz["questions"]:
+        reviewed, defects, missing = _question_review(
+            question, rows[question["questionId"]], sources, question_ids
+        )
+        issues.extend(defects)
+        queries.extend(missing)
+        if reviewed is not None:
+            questions.append(reviewed)
+
+    takeaways = []
+    takeaways_by_index = {item.index: item for item in verdict.takeaways}
+    for index, takeaway in enumerate(quiz["takeaways"]):
+        ids = _citation_ids(takeaways_by_index[index].citations, sources)
+        if ids:
+            takeaways.append({**takeaway, "evidenceIds": ids})
+        else:
+            issues.append("知识要点缺少有效的原文引用。")
+
+    if issues:
+        return ReviewResult(None, issues, list(dict.fromkeys(queries))[:2])
+    return ReviewResult({**quiz, "questions": questions, "takeaways": takeaways}, [], [])

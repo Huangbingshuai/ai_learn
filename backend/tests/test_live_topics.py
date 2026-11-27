@@ -173,6 +173,100 @@ def test_insufficient_sources_does_not_create_saved_topic(client, login, databas
         assert db.scalar(select(func.count()).select_from(SavedTopic)) == 0
 
 
+def test_quiz_v2_persists_partial_search_and_resumes_only_failed_query(
+    client, login, database, settings
+):
+    settings = settings.model_copy(update={"generation_graph_enabled": False})
+    headers = login()
+    job_id = client.post(
+        "/v1/generation-jobs",
+        json={"topic": "了解地轴倾斜"},
+        headers={**headers, "Idempotency-Key": "partial-search-resume"},
+    ).json()["jobId"]
+    calls = []
+    second_query_attempts = 0
+
+    def respond(request):
+        nonlocal second_query_attempts
+        query = json.loads(request.content)["query"]
+        calls.append(query)
+        if query == "季节形成":
+            second_query_attempts += 1
+            if second_query_attempts == 1:
+                return httpx.Response(503, json={"detail": "temporary"})
+            result_rows = [
+                (
+                    "https://science.example.org/seasons",
+                    "Seasonal sunlight changes with Earth's axial tilt.",
+                ),
+            ]
+        else:
+            result_rows = [
+                (
+                    "https://science.example.org/axis",
+                    "Earth's axis remains tilted relative to its orbital plane.",
+                ),
+                (
+                    "https://education.example.org/seasons",
+                    "The changing angle of sunlight contributes to seasonal variation.",
+                ),
+            ]
+        return httpx.Response(
+            200,
+            json={
+                "results": [
+                    {"url": url, "title": "Earth science", "content": text, "raw_content": text}
+                    for url, text in result_rows
+                ],
+                "usage": {"credits": 2},
+            },
+        )
+
+    search = TavilySearch("test-token", 1, httpx.MockTransport(respond))
+
+    class Model:
+        def resolve_topic(self, _value):
+            return {
+                "title": "地轴倾斜",
+                "scope": "地轴倾斜与季节",
+                "queries": ["地轴倾斜", "季节形成"],
+                "needsClarification": False,
+            }
+
+        def select_sources(self, _intent, passages):
+            assert len(passages) >= 2
+            return {"evidenceIds": [item["evidenceId"] for item in passages]}
+
+        def generate(self, topic):
+            quiz = deepcopy(load_fixed_quiz())
+            reference = topic["evidence"][0]["evidenceId"]
+            for item in [*quiz["questions"], *quiz["takeaways"]]:
+                item["evidenceIds"] = [reference]
+            return quiz
+
+        def repair(self, _topic, quiz, _issues):
+            return quiz
+
+        def review(self, _topic, _quiz):
+            return {"accepted": True, "issues": []}
+
+    worker = Worker(settings, database, Model(), search)
+    assert worker.process_once()
+    with database.begin() as session:
+        job = session.get(GenerationJob, job_id)
+        assert job.status == "QUEUED"
+        batch = job.checkpoint["searchBatches"]["initial"]
+        assert set(batch["results"]) == {"地轴倾斜"}
+        assert batch["errors"]["季节形成"]["status"] == 503
+        job.next_run_at = utcnow()
+
+    assert worker.process_once()
+    with database() as session:
+        job = session.get(GenerationJob, job_id)
+        assert job.status == "SUCCEEDED"
+    assert calls == ["地轴倾斜", "季节形成", "季节形成"]
+
+
 def test_two_distinct_sources_can_reach_quiz_review(client, login, database, settings):
     headers = login()
     job = client.post(

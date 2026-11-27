@@ -17,6 +17,18 @@ from tests.topic_fixtures import get_topic_version
 DATA = Path(__file__).resolve().parent / "fixtures" / "topics"
 
 
+@pytest.fixture(autouse=True)
+def compare_legacy_rules_in_graph(monkeypatch):
+    from app.worker.queue import Worker
+
+    run_original = Worker._generate_graph
+
+    def run_baseline(self, *args):
+        return run_original(self, *args, grounded=False)
+
+    monkeypatch.setattr(Worker, "_generate_graph", run_baseline)
+
+
 @pytest.fixture
 def worker_module():
     return importlib.import_module("app.worker.queue")
@@ -92,10 +104,11 @@ def queue_generation(database, settings, **overrides):
         return job.id
 
 
+@pytest.mark.parametrize("rules_version", ["quiz-v1", "quiz-v3"])
 def test_accepted_generated_quiz_uses_two_calls_and_publishes_once(
-    worker_module, database, settings, quiz
+    worker_module, database, settings, quiz, rules_version
 ):
-    job_id = queue_generation(database, settings)
+    job_id = queue_generation(database, settings, rules_version=rules_version)
     ai = FakeAI(quiz=quiz)
     worker = worker_module.Worker(settings, database, ai)
 
@@ -134,10 +147,11 @@ def test_new_generation_rejects_a_legacy_twenty_question_set(
 
 
 @pytest.mark.parametrize("bad_shape", [False, True])
+@pytest.mark.parametrize("rules_version", ["quiz-v1", "quiz-v3"])
 def test_worker_repairs_only_once_and_checks_the_repaired_quiz(
-    worker_module, database, settings, quiz, bad_shape
+    worker_module, database, settings, quiz, rules_version, bad_shape
 ):
-    job_id = queue_generation(database, settings)
+    job_id = queue_generation(database, settings, rules_version=rules_version)
     ai = FakeAI(quiz=quiz)
     failing_review = {"accepted": False, "issues": ["seasons-01 含混"]}
     ai.verdicts = [failing_review]
@@ -177,10 +191,11 @@ def test_locked_job_is_skipped_and_a_second_available_job_runs(
         assert session.get(db.GenerationJob, available).status == "SUCCEEDED"
 
 
+@pytest.mark.parametrize("rules_version", ["quiz-v1", "quiz-v3"])
 def test_expired_lease_can_be_reclaimed_and_the_old_response_cannot_publish(
-    worker_module, database, settings, quiz
+    worker_module, database, settings, quiz, rules_version
 ):
-    job_id = queue_generation(database, settings)
+    job_id = queue_generation(database, settings, rules_version=rules_version)
     old_ai = FakeAI(quiz=quiz)
     new_ai = FakeAI(quiz={**quiz, "title": "四季成因巩固"})
     started = Event()
@@ -218,10 +233,11 @@ def test_expired_lease_can_be_reclaimed_and_the_old_response_cannot_publish(
         assert stored.content["title"] == "四季成因巩固"
 
 
+@pytest.mark.parametrize("rules_version", ["quiz-v1", "quiz-v3"])
 def test_remaining_generation_budget_cannot_start_an_unreviewable_quiz(
-    worker_module, database, settings, quiz
+    worker_module, database, settings, quiz, rules_version
 ):
-    job_id = queue_generation(database, settings, call_count=settings.max_generation_calls - 1)
+    job_id = queue_generation(database, settings, rules_version=rules_version, call_count=settings.max_generation_calls - 1)
     ai = FakeAI(quiz=quiz)
 
     assert worker_module.Worker(settings, database, ai).process_once()
@@ -446,11 +462,12 @@ def test_summary_day_quota_binds_real_model_calls_and_keeps_basic_result(
         assert session.get(db.Record, second).correct_count == 12
 
 
+@pytest.mark.parametrize("rules_version", ["quiz-v1", "quiz-v3"])
 def test_review_timeout_resumes_repaired_candidate_with_one_call_left(
-    worker_module, database, settings, quiz
+    worker_module, database, settings, quiz, rules_version
 ):
     settings = settings.model_copy(update={"max_generation_calls": 5})
-    job_id = queue_generation(database, settings)
+    job_id = queue_generation(database, settings, rules_version=rules_version)
 
     class ReviewTimeout(FakeAI):
         def review(self, topic, candidate):

@@ -1,0 +1,458 @@
+[
+  {
+    "id": "wusong-q02-subjective-events",
+    "domain": "literature",
+    "provenance": {
+      "kind": "stored_question",
+      "model": "qwen-flash",
+      "rulesVersion": "quiz-v2",
+      "originalReviewAvailable": false
+    },
+    "topic": {
+      "title": "武松",
+      "scope": "了解武松的出身、主要事迹及其在《水浒传》中的角色定位",
+      "evidence": [
+        {
+          "evidenceId": "web-01",
+          "sourceTitle": "武松",
+          "sourceUrl": "https://baike.baidu.com/item/%E6%AD%A6%E6%9D%BE/2333859",
+          "text": "他杀死潘金莲、西门庆报仇，自首后被判刺配。 […] 班师时不愿回京受赏，留在杭州六和寺出家 […] 他性格刚勇，胆大重义。 […] 宋江 义兄 Image 6 张青 义兄 Image 7 施恩 义弟 […] 鲁智深 好友",
+          "fixtureKind": "stored_excerpt"
+        },
+        {
+          "evidenceId": "web-04",
+          "sourceTitle": "武松简介-水浒传打虎英雄_宋朝人物_历史人物网",
+          "sourceUrl": "https://www.lishirenwu.com/songchaorenwu/wusong.html",
+          "text": "武松曾经在景阳冈上空手打死一只吊睛白额虎 […] 宋江不舍，与武松结义为兄弟。",
+          "fixtureKind": "stored_excerpt"
+        },
+        {
+          "evidenceId": "web-06",
+          "sourceTitle": "武松简介-水浒传打虎英雄_宋朝人物_历史人物网",
+          "sourceUrl": "https://www.lishirenwu.com/songchaorenwu/wusong.html",
+          "text": "武松先杀潘金莲再杀西门庆，杀人后，武松到阳谷县县衙自首 […] 武松醉打蒋门神，帮助施恩夺回了“快活林”酒店。",
+          "fixtureKind": "stored_excerpt"
+        },
+        {
+          "evidenceId": "web-07",
+          "sourceTitle": "武松 - 维基百科，自由的百科全书",
+          "sourceUrl": "https://zh.wikipedia.org/zh-hans/%E6%AD%A6%E6%9D%BE",
+          "text": "武松个性偏激，嗜酒无赖 […] 便结拜为义兄弟",
+          "fixtureKind": "stored_excerpt"
+        },
+        {
+          "evidenceId": "web-09",
+          "sourceTitle": "武松 - 维基百科，自由的百科全书",
+          "sourceUrl": "https://zh.wikipedia.org/zh-hans/%E6%AD%A6%E6%9D%BE",
+          "text": "在飞云浦尽数斗杀 […] 遂在鸳鸯楼大开杀戒 […] 于六和寺出家",
+          "fixtureKind": "stored_excerpt"
+        },
+        {
+          "evidenceId": "web-14",
+          "sourceTitle": "武松 - Wikiwand",
+          "sourceUrl": "https://www.wikiwand.com/zh-cn/articles/%E6%AD%A6%E6%9D%BE",
+          "text": "在飞云浦尽数斗杀 […] 遂在鸳鸯楼大开杀戒",
+          "fixtureKind": "stored_excerpt"
+        },
+        {
+          "evidenceId": "web-11",
+          "sourceTitle": "《水浒传》行者武松简介 武松的人物结局_大风号_凤凰网",
+          "sourceUrl": "https://feng.ifeng.com/c/7sNF5GfxbsA",
+          "text": "于阳谷县景阳冈打死一只猛虎",
+          "fixtureKind": "stored_excerpt"
+        }
+      ]
+    },
+    "question": {
+      "stem": "以下哪些是武松的主要事迹？（可多选）",
+      "type": "multi",
+      "options": [
+        {
+          "text": "在景阳冈徒手打死猛虎",
+          "optionId": "A"
+        },
+        {
+          "text": "与宋江结拜为兄弟",
+          "optionId": "B"
+        },
+        {
+          "text": "醉打蒋门神，夺回快活林",
+          "optionId": "C"
+        },
+        {
+          "text": "在飞云浦大开杀戒",
+          "optionId": "D"
+        }
+      ],
+      "questionId": "q02",
+      "evidenceIds": [
+        "web-01",
+        "web-04",
+        "web-06",
+        "web-07",
+        "web-09",
+        "web-14"
+      ],
+      "explanation": "A 正确，见 web-01、web-04、web-11 等多处记载武松景阳冈打虎。C 正确，web-06、web-07 明确描述武松为报恩醉打蒋门神。D 正确，web-09、web-14 记载武松在飞云浦斗杀公差。B 错误：虽有宋江与武松结义情节，但此为人物关系而非“主要事迹”本身，且题干要求的是具体事件，故不选。",
+      "correctOptionIds": [
+        "A",
+        "C",
+        "D"
+      ]
+    },
+    "expected": {
+      "publish": false,
+      "issues": [
+        "low_value",
+        "ambiguous_scope",
+        "false_distractor",
+        "unbound_explanation_citation"
+      ],
+      "optionStatuses": {
+        "A": "supported",
+        "B": "unknown",
+        "C": "supported",
+        "D": "unknown"
+      },
+      "lowValue": true,
+      "ambiguous": true
+    },
+    "judgments": {
+      "questionId": "q02",
+      "learningValue": false,
+      "unambiguous": false,
+      "options": [
+        {
+          "optionId": "A",
+          "status": "supported",
+          "reason": "资料明确记载景阳冈徒手打虎。",
+          "citations": [
+            {
+              "evidenceId": "web-04",
+              "quote": "武松曾经在景阳冈上空手打死一只吊睛白额虎"
+            }
+          ]
+        },
+        {
+          "optionId": "B",
+          "status": "unknown",
+          "reason": "结义确有出处。题干没有提供能排除该事件的标准。",
+          "citations": [
+            {
+              "evidenceId": "web-04",
+              "quote": "宋江不舍，与武松结义为兄弟。"
+            }
+          ]
+        },
+        {
+          "optionId": "C",
+          "status": "supported",
+          "reason": "资料明确记载夺回快活林。",
+          "citations": [
+            {
+              "evidenceId": "web-06",
+              "quote": "武松醉打蒋门神，帮助施恩夺回了“快活林”酒店。"
+            }
+          ]
+        },
+        {
+          "optionId": "D",
+          "status": "unknown",
+          "reason": "“大开杀戒”的程度没有定义，现有材料还把该措辞放在鸳鸯楼。",
+          "citations": [
+            {
+              "evidenceId": "web-09",
+              "quote": "在飞云浦尽数斗杀"
+            },
+            {
+              "evidenceId": "web-09",
+              "quote": "遂在鸳鸯楼大开杀戒"
+            }
+          ]
+        }
+      ]
+    },
+    "oracleNotes": "原讲解用题干没有列明的标准排除结义，还引了本题未公开的 web-11。可改问拜谁为义兄。",
+    "oracleSources": [
+      "https://zh.wikisource.org/wiki/水滸傳_(70回本)/第22回"
+    ]
+  },
+  {
+    "id": "wusong-q09-answer-omission",
+    "domain": "literature",
+    "provenance": {
+      "kind": "stored_question",
+      "model": "qwen-flash",
+      "rulesVersion": "quiz-v2",
+      "originalReviewAvailable": false
+    },
+    "topic": {
+      "title": "武松",
+      "scope": "了解武松的出身、主要事迹及其在《水浒传》中的角色定位",
+      "evidence": [
+        {
+          "evidenceId": "web-01",
+          "sourceTitle": "武松",
+          "sourceUrl": "https://baike.baidu.com/item/%E6%AD%A6%E6%9D%BE/2333859",
+          "text": "他杀死潘金莲、西门庆报仇，自首后被判刺配。 […] 班师时不愿回京受赏，留在杭州六和寺出家 […] 他性格刚勇，胆大重义。 […] 宋江 义兄 Image 6 张青 义兄 Image 7 施恩 义弟 […] 鲁智深 好友",
+          "fixtureKind": "stored_excerpt"
+        }
+      ]
+    },
+    "question": {
+      "stem": "以下哪些人物是武松的义兄或义弟？（可多选）",
+      "type": "multi",
+      "options": [
+        {
+          "text": "宋江",
+          "optionId": "A"
+        },
+        {
+          "text": "施恩",
+          "optionId": "B"
+        },
+        {
+          "text": "张青",
+          "optionId": "C"
+        },
+        {
+          "text": "鲁智深",
+          "optionId": "D"
+        }
+      ],
+      "questionId": "q09",
+      "evidenceIds": [
+        "web-01"
+      ],
+      "explanation": "web-01 明确列出：宋江为武松义兄，施恩为武松义弟。张青是武松的义兄（同为朋友），但非“义兄”关系；鲁智深是好友，非义兄义弟。因此仅 A、B 正确。D 为常见误解，材料中未提二人结拜。",
+      "correctOptionIds": [
+        "A",
+        "B"
+      ]
+    },
+    "expected": {
+      "publish": false,
+      "issues": [
+        "answer_omission",
+        "false_distractor",
+        "missing_evidence",
+        "explanation_mismatch"
+      ],
+      "optionStatuses": {
+        "A": "supported",
+        "B": "supported",
+        "C": "supported",
+        "D": "unknown"
+      },
+      "lowValue": false,
+      "ambiguous": false
+    },
+    "judgments": {
+      "questionId": "q09",
+      "learningValue": true,
+      "unambiguous": true,
+      "options": [
+        {
+          "optionId": "A",
+          "status": "supported",
+          "reason": "资料明确将宋江列为义兄。",
+          "citations": [
+            {
+              "evidenceId": "web-01",
+              "quote": "宋江 义兄 Image 6 张青 义兄 Image 7 施恩 义弟"
+            }
+          ]
+        },
+        {
+          "optionId": "B",
+          "status": "supported",
+          "reason": "资料明确将施恩列为义弟。",
+          "citations": [
+            {
+              "evidenceId": "web-01",
+              "quote": "宋江 义兄 Image 6 张青 义兄 Image 7 施恩 义弟"
+            }
+          ]
+        },
+        {
+          "optionId": "C",
+          "status": "supported",
+          "reason": "同一片段也将张青列为义兄。",
+          "citations": [
+            {
+              "evidenceId": "web-01",
+              "quote": "宋江 义兄 Image 6 张青 义兄 Image 7 施恩 义弟"
+            }
+          ]
+        },
+        {
+          "optionId": "D",
+          "status": "unknown",
+          "reason": "资料称鲁智深为好友，该关系不能单独排除同为结义兄弟。",
+          "citations": [
+            {
+              "evidenceId": "web-01",
+              "quote": "鲁智深 好友"
+            }
+          ]
+        }
+      ]
+    },
+    "oracleNotes": "原讲解承认张青是义兄又否认。原文第 28 回支持张青选项，第 58 回可确认同伴关系，无法凭此独立排除正式结拜。",
+    "oracleSources": [
+      "https://zh.wikisource.org/wiki/水滸傳_(100回本)/第028回",
+      "https://zh.wikisource.org/wiki/水滸傳_(100回本)/第058回"
+    ]
+  },
+  {
+    "id": "wusong-q05-display-and-explanation",
+    "domain": "literature",
+    "provenance": {
+      "kind": "stored_question",
+      "model": "qwen-flash",
+      "rulesVersion": "quiz-v2",
+      "originalReviewAvailable": false
+    },
+    "topic": {
+      "title": "武松",
+      "scope": "了解武松的出身、主要事迹及其在《水浒传》中的角色定位",
+      "evidence": [
+        {
+          "evidenceId": "web-01",
+          "sourceTitle": "武松",
+          "sourceUrl": "https://baike.baidu.com/item/%E6%AD%A6%E6%9D%BE/2333859",
+          "text": "他杀死潘金莲、西门庆报仇，自首后被判刺配。 […] 班师时不愿回京受赏，留在杭州六和寺出家 […] 他性格刚勇，胆大重义。 […] 宋江 义兄 Image 6 张青 义兄 Image 7 施恩 义弟 […] 鲁智深 好友",
+          "fixtureKind": "stored_excerpt"
+        },
+        {
+          "evidenceId": "web-06",
+          "sourceTitle": "武松简介-水浒传打虎英雄_宋朝人物_历史人物网",
+          "sourceUrl": "https://www.lishirenwu.com/songchaorenwu/wusong.html",
+          "text": "武松先杀潘金莲再杀西门庆，杀人后，武松到阳谷县县衙自首 […] 武松醉打蒋门神，帮助施恩夺回了“快活林”酒店。",
+          "fixtureKind": "stored_excerpt"
+        },
+        {
+          "evidenceId": "web-09",
+          "sourceTitle": "武松 - 维基百科，自由的百科全书",
+          "sourceUrl": "https://zh.wikipedia.org/zh-hans/%E6%AD%A6%E6%9D%BE",
+          "text": "在飞云浦尽数斗杀 […] 遂在鸳鸯楼大开杀戒 […] 于六和寺出家",
+          "fixtureKind": "stored_excerpt"
+        },
+        {
+          "evidenceId": "web-15",
+          "sourceTitle": "武松简介及活了多久 历史上有武松这个人物吗？-趣历史网",
+          "sourceUrl": "https://m.qulishi.com/news/201308/6076.html",
+          "text": "封号：清忠祖师 […] 人物特色：义烈化身",
+          "fixtureKind": "stored_excerpt"
+        },
+        {
+          "evidenceId": "web-07",
+          "sourceTitle": "武松 - 维基百科，自由的百科全书",
+          "sourceUrl": "https://zh.wikipedia.org/zh-hans/%E6%AD%A6%E6%9D%BE",
+          "text": "武松个性偏激，嗜酒无赖 […] 便结拜为义兄弟",
+          "fixtureKind": "stored_excerpt"
+        }
+      ]
+    },
+    "question": {
+      "stem": "下列关于武松性格特征的描述，哪些符合原文？（可多选）",
+      "type": "multi",
+      "options": [
+        {
+          "text": "胆大重义，勇于复仇",
+          "optionId": "A"
+        },
+        {
+          "text": "嗜酒无赖，行为放纵",
+          "optionId": "C"
+        },
+        {
+          "text": "对朝廷彻底绝望，拒绝受封",
+          "optionId": "D"
+        }
+      ],
+      "questionId": "q05",
+      "evidenceIds": [
+        "web-01",
+        "web-06",
+        "web-09",
+        "web-15"
+      ],
+      "explanation": "A 正确，武松为兄报仇，亲手杀潘金莲与西门庆，并自首，体现重义。D 正确，征方腊后武松因失臂拒绝回京受赏，留在六和寺出家，表明对朝廷失望。C 错误：虽有“年少无赖”之说（web-07），但这是早期评价，且整体形象更强调“义烈化身”（web-15），不能概括为“嗜酒无赖”。B 项未在材料中出现，故不选。",
+      "correctOptionIds": [
+        "A",
+        "D"
+      ]
+    },
+    "expected": {
+      "publish": false,
+      "issues": [
+        "nonconsecutive_options",
+        "explanation_mismatch",
+        "unbound_explanation_citation",
+        "ambiguous_scope",
+        "missing_evidence",
+        "over_inference"
+      ],
+      "optionStatuses": {
+        "A": "supported",
+        "C": "unknown",
+        "D": "unknown"
+      },
+      "lowValue": false,
+      "ambiguous": true
+    },
+    "judgments": {
+      "questionId": "q05",
+      "learningValue": true,
+      "unambiguous": false,
+      "options": [
+        {
+          "optionId": "A",
+          "status": "supported",
+          "reason": "固定材料给出胆大重义、为兄复仇及自首等事实。",
+          "citations": [
+            {
+              "evidenceId": "web-01",
+              "quote": "他杀死潘金莲、西门庆报仇，自首后被判刺配。"
+            },
+            {
+              "evidenceId": "web-01",
+              "quote": "他性格刚勇，胆大重义。"
+            }
+          ]
+        },
+        {
+          "optionId": "C",
+          "status": "unknown",
+          "reason": "二手材料确有该短语，题干没有指定阶段或何谓代表整个人物。",
+          "citations": [
+            {
+              "evidenceId": "web-07",
+              "quote": "武松个性偏激，嗜酒无赖"
+            }
+          ]
+        },
+        {
+          "optionId": "D",
+          "status": "unknown",
+          "reason": "不愿进京并不证明拒绝受封；可见材料还记载封号。",
+          "citations": [
+            {
+              "evidenceId": "web-01",
+              "quote": "班师时不愿回京受赏，留在杭州六和寺出家"
+            },
+            {
+              "evidenceId": "web-15",
+              "quote": "封号：清忠祖师"
+            }
+          ]
+        }
+      ]
+    },
+    "oracleNotes": "原存储 ID 依次为 A、C、D，前端显示 A、B、C。回执的内部选项 C、D 显示为 B、C，标答内部 A、D 显示为 A、C。原讲解有缺席的内部 B，且本题公开证据未列 web-07。第 99 回记录加封，无法从不愿赴京推导拒绝受封或心理动机。",
+    "oracleSources": [
+      "https://zh.wikisource.org/wiki/水滸傳_(100回本)/第099回"
+    ]
+  }
+]

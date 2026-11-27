@@ -7,6 +7,7 @@ from app.domain.topics import normalize
 TOTAL_QUESTIONS = 12
 LEGACY_QUESTION_COUNTS = frozenset({12, 20})
 RULES_VERSION = "quiz-v2"
+GRAPH_RULES_VERSION = "quiz-v3"
 Identifier = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
 QuestionType = Literal["single", "multi", "judge"]
 
@@ -58,8 +59,12 @@ class QuizSpec(QuizModel):
     questions: list[Question] = Field(min_length=TOTAL_QUESTIONS, max_length=20)
 
 
-def validate_quiz(raw: dict, topic: dict) -> QuizSpec:
+def validate_quiz(raw: dict, topic: dict, *, strict_options: bool = False) -> QuizSpec:
     spec = QuizSpec.model_validate(raw)
+    for question in spec.questions:
+        ids = [option.optionId for option in question.options]
+        if strict_options and question.type in {"single", "multi"} and ids != list("ABCD"):
+            raise ValueError(f"{question.questionId} must have choices A, B, C and D")
     if {q.type for q in spec.questions} != {"single", "multi", "judge"}:
         raise ValueError("Include single, multi and judge questions")
     stems = {normalize(q.stem) for q in spec.questions}

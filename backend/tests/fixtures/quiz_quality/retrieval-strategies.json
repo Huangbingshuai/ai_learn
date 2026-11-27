@@ -1,0 +1,48 @@
+[
+  {
+    "id": "legacy",
+    "adapter": "legacy",
+    "depth": "advanced",
+    "depthByScenario": {},
+    "cache": "24h",
+    "extract": false
+  },
+  {
+    "id": "advanced-fixed",
+    "adapter": "per_query",
+    "depth": "advanced",
+    "depthByScenario": {},
+    "cache": "24h",
+    "extract": false
+  },
+  {
+    "id": "advanced-intent",
+    "adapter": "per_query",
+    "depth": "advanced",
+    "depthByScenario": {},
+    "cache": "fresh_only",
+    "extract": false
+  },
+  {
+    "id": "tiered",
+    "adapter": "per_query",
+    "depth": "basic",
+    "depthByScenario": {
+      "sparse": "advanced",
+      "version": "advanced"
+    },
+    "cache": "fresh_only",
+    "extract": false
+  },
+  {
+    "id": "tiered-extract",
+    "adapter": "per_query",
+    "depth": "basic",
+    "depthByScenario": {
+      "sparse": "advanced",
+      "version": "advanced"
+    },
+    "cache": "fresh_only",
+    "extract": true
+  }
+]

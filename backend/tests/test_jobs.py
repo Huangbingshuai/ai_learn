@@ -75,6 +75,42 @@ def test_new_topic_enqueues_without_catalog_match(client, login, database):
         assert row.topic_key is None and row.topic_version is None
 
 
+def test_graph_job_freezes_effective_model_policy_for_its_lifetime(client, login, database, settings):
+    first_settings = type(settings).model_validate({
+        **settings.model_dump(),
+        "generation_graph_enabled": True,
+        "dashscope_api_key": "test-key",
+        "quiz_stage_models": {
+            "generation": {"provider": "qwen", "model": "qwen-test-a", "timeout": 45}
+        },
+    })
+    client.app.state.settings = first_settings
+    headers = login()
+    first_response = submit(client, headers, "四季变化", "policy-frozen")
+    assert first_response.status_code == 202, first_response.text
+    first = first_response.json()
+    with database() as session:
+        old = session.get(GenerationJob, first["jobId"])
+        snapshot = old.model_policy
+        assert snapshot["version"] == 1
+        assert snapshot["stages"]["generation"]["model"] == "qwen-test-a"
+        assert snapshot["stages"]["review"]["model"] == settings.qwen_model
+
+    second_settings = type(settings).model_validate({
+        **first_settings.model_dump(),
+        "quiz_stage_models": {
+            "generation": {"provider": "qwen", "model": "qwen-test-b", "timeout": 45}
+        },
+    })
+    client.app.state.settings = second_settings
+    with database.begin() as session:
+        session.get(GenerationJob, first["jobId"]).status = "FAILED"
+    second = submit(client, login("device-next-123"), "月相变化", "policy-next").json()
+    with database() as session:
+        assert session.get(GenerationJob, first["jobId"]).model_policy == snapshot
+        assert session.get(GenerationJob, second["jobId"]).model_policy["stages"]["generation"]["model"] == "qwen-test-b"
+
+
 def test_builtin_like_topic_is_treated_as_user_input_and_only_one_job_runs(client, login, database):
     headers = login()
     first = submit(client, headers, "四季成因", "user-topic").json()

@@ -1,7 +1,16 @@
 from typing import Literal
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class StageModelConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    provider: Literal["qwen", "deepseek"]
+    model: str = Field(min_length=1, max_length=128, pattern=r"\S")
+    thinking: Literal["disabled"] = "disabled"
+    timeout: float = Field(gt=0)
 
 
 class Settings(BaseSettings):
@@ -20,8 +29,12 @@ class Settings(BaseSettings):
     deepseek_api_key: SecretStr = SecretStr("")
     deepseek_model: str = "deepseek-flash"
     tavily_api_key: SecretStr = SecretStr("")
+    generation_graph_enabled: bool = False
     search_timeout: float = Field(default=15, gt=0, le=40)
     model_timeout: float = Field(default=100, gt=0)
+    quiz_stage_models: dict[
+        Literal["planning", "sources", "generation", "review", "repair"], StageModelConfig
+    ] = Field(default_factory=dict)
     user_daily_generation_limit: int = Field(default=8, ge=0)
     global_daily_generation_limit: int = Field(default=500, ge=0)
     user_daily_attempt_limit: int = Field(default=200, ge=0)
@@ -32,6 +45,8 @@ class Settings(BaseSettings):
     worker_poll_seconds: float = Field(default=1, gt=0)
     max_generation_calls: int = Field(default=7, ge=4)
     max_summary_calls: int = Field(default=4, ge=2)
+    max_search_requests_per_job: int = Field(default=4, ge=1, le=4)
+    max_search_credits_per_job: int = Field(default=8, ge=1, le=8)
 
     @field_validator("dashscope_base_url")
     @classmethod
@@ -45,3 +60,25 @@ class Settings(BaseSettings):
     def ai_model(self) -> str:
         """The model recorded with generated jobs and summaries."""
         return self.qwen_model if self.ai_provider == "qwen" else self.deepseek_model
+
+    def quiz_model_policy(self) -> dict:
+        # Keep the same explicit global-provider fallback as build_ai. Per-stage
+        # overrides never fall back: a missing key is a configuration error.
+        provider = self.ai_provider
+        if provider == "qwen" and not self.dashscope_api_key.get_secret_value() and self.deepseek_api_key.get_secret_value():
+            provider = "deepseek"
+        elif provider == "deepseek" and not self.deepseek_api_key.get_secret_value() and self.dashscope_api_key.get_secret_value():
+            provider = "qwen"
+        global_model = self.qwen_model if provider == "qwen" else self.deepseek_model
+        default = StageModelConfig(
+            provider=provider, model=global_model, timeout=self.model_timeout
+        )
+        stages = {}
+        for stage in ("planning", "sources", "generation", "review", "repair"):
+            selected = self.quiz_stage_models.get(stage, default)
+            if stage in self.quiz_stage_models:
+                key = self.dashscope_api_key if selected.provider == "qwen" else self.deepseek_api_key
+                if not key.get_secret_value():
+                    raise ValueError(f"Missing API key for configured {stage} model")
+            stages[stage] = selected.model_dump()
+        return {"version": 1, "stages": stages}

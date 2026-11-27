@@ -1,0 +1,74 @@
+{
+  "runCount": 18,
+  "seed": 20261127,
+  "attemptedCallCount": 54,
+  "arms": {
+    "baseline_qwen_flash": {
+      "modelPolicy": {
+        "planning": "qwen-flash",
+        "sources": "qwen-flash",
+        "generation": "qwen-flash",
+        "review": "qwen-flash",
+        "repair": "qwen-flash"
+      },
+      "topics": 6,
+      "publishedGroups": 0,
+      "failureCodes": {
+        "GENERATION_QUALITY_FAILED": 5,
+        "PROVIDER_INVALID_OUTPUT": 1
+      },
+      "latencyP95Ms": 107269,
+      "latencyMedianMs": 94562,
+      "repairAttempts": 6,
+      "inputTokensKnown": 148636,
+      "outputTokensKnown": 68512,
+      "callsWithoutCacheSplit": 23,
+      "estimatedCostYuan": null
+    },
+    "qwen37_flash_all": {
+      "modelPolicy": {
+        "planning": "qwen3.7-flash-2026-07-15",
+        "sources": "qwen3.7-flash-2026-07-15",
+        "generation": "qwen3.7-flash-2026-07-15",
+        "review": "qwen3.7-flash-2026-07-15",
+        "repair": "qwen3.7-flash-2026-07-15"
+      },
+      "topics": 6,
+      "publishedGroups": 2,
+      "failureCodes": {
+        "GENERATION_QUALITY_FAILED": 1,
+        "PROVIDER_INVALID_OUTPUT": 3
+      },
+      "latencyP95Ms": 101090,
+      "latencyMedianMs": 53230,
+      "repairAttempts": 4,
+      "inputTokensKnown": 107132,
+      "outputTokensKnown": 48737,
+      "callsWithoutCacheSplit": 16,
+      "estimatedCostYuan": null
+    },
+    "qwen_plus_generation_repair": {
+      "modelPolicy": {
+        "planning": "qwen-flash",
+        "sources": "qwen-flash",
+        "review": "qwen-flash",
+        "generation": "qwen-plus-2025-12-01",
+        "repair": "qwen-plus-2025-12-01"
+      },
+      "topics": 6,
+      "publishedGroups": 0,
+      "failureCodes": {
+        "PROVIDER_INVALID_OUTPUT": 4,
+        "GENERATION_QUALITY_FAILED": 1,
+        "PROVIDER_TIMEOUT": 1
+      },
+      "latencyP95Ms": 179936,
+      "latencyMedianMs": 144016,
+      "repairAttempts": 4,
+      "inputTokensKnown": 100509,
+      "outputTokensKnown": 44225,
+      "callsWithoutCacheSplit": 15,
+      "estimatedCostYuan": null
+    }
+  }
+}
