@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { characterDialogue, currentUserOutfit, redemptionKey, shouldRetainRedemption } from '../src/features/shop-state'
+import { backpackItems, characterDialogue, currentUserOutfit, redemptionKey, shouldRetainRedemption } from '../src/features/shop-state'
 
 test('reuses a pending request key only for the same account, item and price', () => {
   const pending = { userId: 'a', itemId: 'lin', price: 80, key: 'original' }
@@ -26,4 +26,13 @@ test('switching users never displays the previous account character', () => {
   assert.equal(currentUserOutfit({ userId: 'a', itemId: 'lin' }, 'a'), 'lin')
   assert.equal(currentUserOutfit({ userId: 'a', itemId: 'lin' }, 'b'), null)
   assert.equal(currentUserOutfit(undefined, undefined), null)
+})
+
+test('the backpack contains only characters owned by the current shop account', () => {
+  const items = [
+    { id: 'lin', owned: true },
+    { id: 'chen', owned: false },
+    { id: 'yue', owned: true },
+  ]
+  assert.deepEqual(backpackItems(items).map(item => item.id), ['lin', 'yue'])
 })
