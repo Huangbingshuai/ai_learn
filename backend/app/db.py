@@ -40,6 +40,27 @@ class User(Base):
     openid: Mapped[str] = mapped_column(String(128))
     nickname: Mapped[str | None] = mapped_column(String(30))
     coin_balance: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    equipped_outfit: Mapped[str | None] = mapped_column(String(64))
+
+
+class OwnedOutfit(Base):
+    __tablename__ = "owned_outfits"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    item_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class OutfitRedemption(Base):
+    __tablename__ = "outfit_redemptions"
+    __table_args__ = (UniqueConstraint("user_id", "idempotency_key", name="uq_outfit_redemption_key"),)
+    id: Mapped[str] = mapped_column(Uuid(as_uuid=False), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    item_id: Mapped[str] = mapped_column(String(64))
+    item_name: Mapped[str] = mapped_column(String(80))
+    price: Mapped[int] = mapped_column(Integer)
+    balance_after: Mapped[int] = mapped_column(Integer)
+    idempotency_key: Mapped[str] = mapped_column(String(128))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class CoinSettlement(Base):
@@ -64,7 +85,9 @@ class MistakeStatus(StrEnum):
 
 class FavoriteItem(Base):
     __tablename__ = "favorite_items"
-    __table_args__ = (UniqueConstraint("user_id", "fingerprint", name="uq_favorite_user_fingerprint"),)
+    __table_args__ = (
+        UniqueConstraint("user_id", "fingerprint", name="uq_favorite_user_fingerprint"),
+    )
 
     id: Mapped[str] = mapped_column(Uuid(as_uuid=False), primary_key=True, default=new_id)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
@@ -185,6 +208,7 @@ class GenerationJob(Base):
     lease_count: Mapped[int] = mapped_column(Integer, default=0)
     repaired: Mapped[bool] = mapped_column(Boolean, default=False)
     checkpoint: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
+    model_policy: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     error_code: Mapped[str | None] = mapped_column(String(48))
     error_message: Mapped[str | None] = mapped_column(String(512))
     error_retryable: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -192,6 +216,27 @@ class GenerationJob(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     model_name: Mapped[str] = mapped_column(String(128))
     rules_version: Mapped[str] = mapped_column(String(32))
+
+
+class GenerationModelCall(Base):
+    __tablename__ = "generation_model_calls"
+
+    id: Mapped[str] = mapped_column(Uuid(as_uuid=False), primary_key=True, default=new_id)
+    job_id: Mapped[str] = mapped_column(
+        ForeignKey("generation_jobs.id", ondelete="CASCADE"), index=True
+    )
+    call_number: Mapped[int] = mapped_column(Integer)
+    stage: Mapped[str] = mapped_column(String(32))
+    provider: Mapped[str] = mapped_column(String(32))
+    model: Mapped[str] = mapped_column(String(128))
+    status: Mapped[str] = mapped_column(String(24))
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    duration_ms: Mapped[int | None] = mapped_column(Integer)
+    input_tokens: Mapped[int | None] = mapped_column(Integer)
+    cached_input_tokens: Mapped[int | None] = mapped_column(Integer)
+    output_tokens: Mapped[int | None] = mapped_column(Integer)
+
+    __table_args__ = (UniqueConstraint("job_id", "call_number", name="uq_generation_model_call"),)
 
 
 class Quiz(Base):
@@ -224,6 +269,7 @@ class SavedTopic(Base):
     original_input: Mapped[str | None] = mapped_column(String(80))
     scope: Mapped[str] = mapped_column(String(240))
     evidence: Mapped[list] = mapped_column(JSONB)
+    retrieval_plan: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     evidence_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
@@ -248,7 +294,9 @@ class Attempt(Base):
     status: Mapped[str] = mapped_column(String(12), default="ACTIVE")
     answered_count: Mapped[int] = mapped_column(Integer, default=0)
     correct_count: Mapped[int] = mapped_column(Integer, default=0)
-    draft_option_ids: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default=text("'[]'::jsonb"))
+    draft_option_ids: Mapped[list[str]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'::jsonb")
+    )
     purpose: Mapped[str] = mapped_column(String(12), default="LEARNING", server_default="LEARNING")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     rules_version: Mapped[str] = mapped_column(String(32))
