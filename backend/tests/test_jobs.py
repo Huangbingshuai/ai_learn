@@ -78,7 +78,6 @@ def test_new_topic_enqueues_without_catalog_match(client, login, database):
 def test_graph_job_freezes_effective_model_policy_for_its_lifetime(client, login, database, settings):
     first_settings = type(settings).model_validate({
         **settings.model_dump(),
-        "generation_graph_enabled": True,
         "dashscope_api_key": "test-key",
         "quiz_stage_models": {
             "generation": {"provider": "qwen", "model": "qwen-test-a", "timeout": 45}
@@ -180,47 +179,6 @@ def test_large_request_is_rejected_without_logging_input(client, login):
     assert result.status_code == 413
     assert result.json()["code"] == "REQUEST_TOO_LARGE"
     assert data[0:20] not in result.text
-
-
-def test_job_poll_serves_only_successfully_published_quizzes(client, database, login, settings):
-    from app.worker.queue import Worker
-    from tests.topic_fixtures import get_topic_version, load_fixed_quiz
-
-    class Model:
-        def generate(self, _topic):
-            return load_fixed_quiz()
-
-        def review(self, _topic, _quiz):
-            return {"accepted": True, "issues": []}
-
-    headers = login()
-    job = submit(client, headers, "四季", "generate").json()
-    topic = get_topic_version("seasons", "v1")
-    topic.update({"scope": "测试范围", "originalInput": "四季", "version": "web-v1", "evidenceAt": utcnow().isoformat()})
-    with database.begin() as db:
-        row = db.get(GenerationJob, job["jobId"])
-        row.topic_input = None
-        row.topic_key = topic["topicKey"]
-        row.checkpoint = {"topic": topic}
-    path = f"/v1/generation-jobs/{job['jobId']}"
-    assert Worker(settings, database, Model()).process_once()
-    result = client.get(path, headers=headers).json()
-    assert result["status"] == "SUCCEEDED"
-    assert result["quizExpiresAt"]
-    start = client.post(
-        "/v1/attempts",
-        headers={**headers, "Idempotency-Key": "generated-attempt"},
-        json={"quizId": result["quizId"]},
-    ).json()
-    assert start["question"]["aiGenerated"]
-    assert "correctOptionIds" not in start["question"]
-    from app.db import Quiz
-
-    with database.begin() as db:
-        db.get(Quiz, result["quizId"]).expires_at = utcnow() - timedelta(seconds=1)
-    unavailable = client.get(path, headers=headers).json()
-    assert unavailable["quizId"] is None
-    assert unavailable["error"]["code"] == "QUIZ_EXPIRED"
 
 
 def test_job_poll_returns_only_public_provider_failure(client, database, login):

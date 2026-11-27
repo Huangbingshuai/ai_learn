@@ -153,7 +153,6 @@ def enqueue(client, payload, key):
 
 @pytest.mark.parametrize("mode", ["normal", "partial", "extract", "review"])
 def test_current_api_routes_publish_only_grounded_quizzes(database, settings, mode):
-    settings = settings.model_copy(update={"generation_graph_enabled": True})
     model = GraphModel(pending_review=mode == "review")
     search = GraphSearch(mode=mode)
     worker = Worker(settings, database, model, search)
@@ -192,7 +191,6 @@ def test_current_api_routes_publish_only_grounded_quizzes(database, settings, mo
 
 
 def test_rate_limit_requeues_before_expiry_and_resumes_in_budget(database, settings):
-    settings = settings.model_copy(update={"generation_graph_enabled": True})
     model = GraphModel()
     search = GraphSearch(mode="retry")
     worker = Worker(settings, database, model, search)
@@ -213,7 +211,6 @@ def test_rate_limit_requeues_before_expiry_and_resumes_in_budget(database, setti
 
 
 def test_graph_resume_skips_checkpointed_success_and_retries_only_failed_query(database, settings):
-    settings = settings.model_copy(update={"generation_graph_enabled": True})
     model = GraphModel()
     search = GraphSearch(mode="resume")
     worker = Worker(settings, database, model, search)
@@ -238,7 +235,7 @@ def test_graph_resume_skips_checkpointed_success_and_retries_only_failed_query(d
 
 def test_job_request_budget_stops_search_before_the_next_http_call(database, settings):
     settings = settings.model_copy(
-        update={"generation_graph_enabled": True, "max_search_requests_per_job": 1}
+        update={"max_search_requests_per_job": 1}
     )
     search = GraphSearch()
     with TestClient(create_app(settings, database)) as client:
@@ -253,7 +250,7 @@ def test_job_request_budget_stops_search_before_the_next_http_call(database, set
 
 def test_credit_budget_prevents_an_unaffordable_advanced_search(database, settings):
     settings = settings.model_copy(
-        update={"generation_graph_enabled": True, "max_search_credits_per_job": 1}
+        update={"max_search_credits_per_job": 1}
     )
 
     class SpecialtyModel(GraphModel):
@@ -274,7 +271,6 @@ def test_credit_budget_prevents_an_unaffordable_advanced_search(database, settin
 
 
 def test_active_freshness_cannot_use_stale_evidence(database, settings):
-    settings = settings.model_copy(update={"generation_graph_enabled": True})
     model = GraphModel()
     search = GraphSearch(mode="stale")
     with TestClient(create_app(settings, database)) as client:
@@ -288,7 +284,6 @@ def test_active_freshness_cannot_use_stale_evidence(database, settings):
 
 
 def test_rejected_after_repair_never_saves_partial_topic(database, settings):
-    settings = settings.model_copy(update={"generation_graph_enabled": True})
     search = GraphSearch()
 
     class Model(GraphModel):
@@ -316,7 +311,6 @@ def test_rejected_after_repair_never_saves_partial_topic(database, settings):
 
 
 def test_new_facet_searches_instead_of_extracting_unrelated_candidate(database, settings):
-    settings = settings.model_copy(update={"generation_graph_enabled": True})
 
     class Model(GraphModel):
         def assess_sources(self, plan, passages):

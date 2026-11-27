@@ -6,8 +6,16 @@ from datetime import date, timedelta
 from email.utils import parsedate_to_datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
+from app.domain.quizzes import validate_chinese_prose
 from app.domain.topics import normalize
 
 Short = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=120)]
@@ -31,6 +39,11 @@ class TopicPlan(BaseModel):
     endDate: CalendarDay | None = None
     preferredDomains: list[Short] = Field(default_factory=list, max_length=3)
     specialty: bool = False
+
+    @field_validator("scope")
+    @classmethod
+    def chinese_text_only(cls, value: str) -> str:
+        return validate_chinese_prose(value)
 
     @model_validator(mode="after")
     def check_plan(self):

@@ -326,12 +326,12 @@ class TavilySearch:
         batch: dict | None = None,
         urls: Sequence[SearchURL] = (),
         persist=None,
-        phase: str = "quiz-v2:initial",
+        phase: str = "initial",
         extract_depth: str = "basic",
         task_id: str | int | None = None,
         batch_name: str | None = None,
     ):
-        """Run the shared bounded batch policy for either generation path."""
+        """Run the bounded Tavily batch policy used by the LangGraph workflow."""
         from app.worker.retrieval import search_terms
         from app.worker.search_policy import SearchBatchResult, execute_search_batch
 

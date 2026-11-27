@@ -1,32 +1,17 @@
 import importlib
 import json
-from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from datetime import timedelta
 from pathlib import Path
-from threading import Event
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import select
 
 from app import db
 from app.worker.ai import AIError
 from tests.topic_fixtures import get_topic_version
 
 DATA = Path(__file__).resolve().parent / "fixtures" / "topics"
-
-
-@pytest.fixture(autouse=True)
-def compare_legacy_rules_in_graph(monkeypatch):
-    from app.worker.queue import Worker
-
-    run_original = Worker._generate_graph
-
-    def run_baseline(self, *args):
-        return run_original(self, *args, grounded=False)
-
-    monkeypatch.setattr(Worker, "_generate_graph", run_baseline)
 
 
 @pytest.fixture
@@ -48,22 +33,6 @@ class FakeAI:
         self.verdicts = []
         self.generation = None
         self.summary = None
-
-    def generate(self, topic):
-        self.calls.append("generate")
-        assert topic["topicKey"] == "live-test"
-        return self.generation() if self.generation else self.quiz
-
-    def review(self, topic, quiz):
-        self.calls.append("review")
-        if self.verdicts:
-            return self.verdicts.pop(0)
-        return {"accepted": True, "issues": []}
-
-    def repair(self, topic, quiz, issues):
-        self.calls.append("repair")
-        assert issues
-        return self.quiz
 
     def summarize(self, record):
         self.calls.append("summarize")
@@ -102,191 +71,6 @@ def queue_generation(database, settings, **overrides):
         session.add(job)
         session.flush()
         return job.id
-
-
-@pytest.mark.parametrize("rules_version", ["quiz-v1", "quiz-v3"])
-def test_accepted_generated_quiz_uses_two_calls_and_publishes_once(
-    worker_module, database, settings, quiz, rules_version
-):
-    job_id = queue_generation(database, settings, rules_version=rules_version)
-    ai = FakeAI(quiz=quiz)
-    worker = worker_module.Worker(settings, database, ai)
-
-    assert worker.process_once()
-    assert not worker.process_once()
-    assert ai.calls == ["generate", "review"]
-    with database() as session:
-        job = session.get(db.GenerationJob, job_id)
-        stored = session.scalars(select(db.Quiz).where(db.Quiz.job_id == job_id)).one()
-        assert (job.status, job.call_count, job.lease_count) == ("SUCCEEDED", 2, 1)
-        assert job.lease_token is None
-        assert stored.ai_generated
-        assert len(stored.content["questions"]) == 12
-        assert {item["evidenceId"] for item in stored.evidence} >= {"earth-tilt"}
-
-
-def test_new_generation_rejects_a_legacy_twenty_question_set(
-    worker_module, database, settings, quiz
-):
-    legacy = deepcopy(quiz)
-    for index in range(8):
-        question = deepcopy(quiz["questions"][index])
-        question["questionId"] = f"legacy-{index + 1}"
-        question["stem"] += f"（旧题组 {index + 1}）"
-        legacy["questions"].append(question)
-    job_id = queue_generation(database, settings)
-    ai = FakeAI(quiz=legacy)
-
-    assert worker_module.Worker(settings, database, ai).process_once()
-
-    with database() as session:
-        job = session.get(db.GenerationJob, job_id)
-        assert job.status == "FAILED"
-        assert job.error_code == "GENERATION_QUALITY_FAILED"
-        assert session.scalar(select(db.Quiz).where(db.Quiz.job_id == job_id)) is None
-
-
-@pytest.mark.parametrize("bad_shape", [False, True])
-@pytest.mark.parametrize("rules_version", ["quiz-v1", "quiz-v3"])
-def test_worker_repairs_only_once_and_checks_the_repaired_quiz(
-    worker_module, database, settings, quiz, rules_version, bad_shape
-):
-    job_id = queue_generation(database, settings, rules_version=rules_version)
-    ai = FakeAI(quiz=quiz)
-    failing_review = {"accepted": False, "issues": ["seasons-01 含混"]}
-    ai.verdicts = [failing_review]
-    if not bad_shape:
-        ai.verdicts.append(failing_review)
-    else:
-        ai.generation = lambda: {**quiz, "questions": quiz["questions"][:11]}
-
-    worker_module.Worker(settings, database, ai).process_once()
-
-    assert ai.calls == (
-        ["generate", "repair", "review"]
-        if bad_shape
-        else ["generate", "review", "repair", "review"]
-    )
-    with database() as session:
-        job = session.get(db.GenerationJob, job_id)
-        assert job.repaired
-        assert job.status == "FAILED"
-        assert job.error_code == "GENERATION_QUALITY_FAILED"
-        assert session.scalar(select(db.Quiz).where(db.Quiz.job_id == job_id)) is None
-
-
-def test_locked_job_is_skipped_and_a_second_available_job_runs(
-    worker_module, database, settings, quiz
-):
-    locked = queue_generation(database, settings)
-    available = queue_generation(database, settings)
-    ai = FakeAI(quiz=quiz)
-
-    with database.begin() as locking:
-        locking.get(db.GenerationJob, locked, with_for_update=True)
-        assert worker_module.Worker(settings, database, ai).process_once()
-
-    with database() as session:
-        assert session.get(db.GenerationJob, locked).status == "QUEUED"
-        assert session.get(db.GenerationJob, available).status == "SUCCEEDED"
-
-
-@pytest.mark.parametrize("rules_version", ["quiz-v1", "quiz-v3"])
-def test_expired_lease_can_be_reclaimed_and_the_old_response_cannot_publish(
-    worker_module, database, settings, quiz, rules_version
-):
-    job_id = queue_generation(database, settings, rules_version=rules_version)
-    old_ai = FakeAI(quiz=quiz)
-    new_ai = FakeAI(quiz={**quiz, "title": "四季成因巩固"})
-    started = Event()
-    release = Event()
-
-    def delayed_generation():
-        started.set()
-        assert release.wait(5)
-        return quiz
-
-    old_ai.generation = delayed_generation
-
-    def run_old():
-        return worker_module.Worker(settings, database, old_ai).process_once()
-
-    with ThreadPoolExecutor(max_workers=1) as executor:
-        pending = executor.submit(run_old)
-        try:
-            assert started.wait(5)
-            with database.begin() as session:
-                job = session.get(db.GenerationJob, job_id, with_for_update=True)
-                assert job.call_count == 1
-                job.lease_until = db.utcnow() - timedelta(seconds=1)
-            assert worker_module.Worker(settings, database, new_ai).process_once()
-        finally:
-            release.set()
-        assert pending.result(timeout=5)
-
-    assert old_ai.calls == ["generate"]
-    assert new_ai.calls == ["generate", "review"]
-    with database() as session:
-        job = session.get(db.GenerationJob, job_id)
-        stored = session.scalars(select(db.Quiz).where(db.Quiz.job_id == job_id)).one()
-        assert (job.status, job.call_count, job.lease_count) == ("SUCCEEDED", 4, 2)
-        assert stored.content["title"] == "四季成因巩固"
-
-
-@pytest.mark.parametrize("rules_version", ["quiz-v1", "quiz-v3"])
-def test_remaining_generation_budget_cannot_start_an_unreviewable_quiz(
-    worker_module, database, settings, quiz, rules_version
-):
-    job_id = queue_generation(database, settings, rules_version=rules_version, call_count=settings.max_generation_calls - 1)
-    ai = FakeAI(quiz=quiz)
-
-    assert worker_module.Worker(settings, database, ai).process_once()
-    assert ai.calls == []
-    with database() as session:
-        job = session.get(db.GenerationJob, job_id)
-        assert job.status == "FAILED"
-        assert job.call_count == settings.max_generation_calls - 1
-        assert job.error_code == "GENERATION_QUALITY_FAILED"
-
-
-def test_transient_failure_requeues_and_reuses_the_same_budget(
-    worker_module, database, settings, quiz
-):
-    job_id = queue_generation(database, settings)
-    ai = FakeAI(quiz=quiz)
-
-    def unavailable():
-        raise AIError("PROVIDER_UNAVAILABLE", "模型服务暂时不可用。", True)
-
-    ai.generation = unavailable
-    worker = worker_module.Worker(settings, database, ai)
-    assert worker.process_once()
-    assert not worker.process_once()
-    with database.begin() as session:
-        job = session.get(db.GenerationJob, job_id)
-        assert (job.status, job.call_count, job.error_code) == ("QUEUED", 1, "PROVIDER_UNAVAILABLE")
-        assert job.next_run_at > db.utcnow()
-        assert job.lease_token is None
-        job.next_run_at = db.utcnow() - timedelta(seconds=1)
-
-    ai.generation = None
-    assert worker.process_once()
-    with database() as session:
-        job = session.get(db.GenerationJob, job_id)
-        assert (job.status, job.call_count, job.lease_count) == ("SUCCEEDED", 3, 2)
-
-
-def test_worker_fails_if_the_bound_source_version_is_missing(
-    worker_module, database, settings, quiz
-):
-    job_id = queue_generation(database, settings, checkpoint={}, topic_input=None)
-    ai = FakeAI(quiz=quiz)
-
-    assert worker_module.Worker(settings, database, ai).process_once()
-    assert ai.calls == []
-    with database() as session:
-        job = session.get(db.GenerationJob, job_id)
-        assert (job.status, job.call_count, job.error_code) == ("FAILED", 0, "SOURCE_INSUFFICIENT")
 
 
 def queue_summary(database, settings, quiz, *, retry_count=0, call_count=0):
@@ -460,47 +244,3 @@ def test_summary_day_quota_binds_real_model_calls_and_keeps_basic_result(
         )
         assert blocked.error_retryable
         assert session.get(db.Record, second).correct_count == 12
-
-
-@pytest.mark.parametrize("rules_version", ["quiz-v1", "quiz-v3"])
-def test_review_timeout_resumes_repaired_candidate_with_one_call_left(
-    worker_module, database, settings, quiz, rules_version
-):
-    settings = settings.model_copy(update={"max_generation_calls": 5})
-    job_id = queue_generation(database, settings, rules_version=rules_version)
-
-    class ReviewTimeout(FakeAI):
-        def review(self, topic, candidate):
-            self.calls.append(("review", candidate["title"]))
-            if candidate["title"] != "修正题组":
-                return {"accepted": False, "issues": ["需要修正"]}
-            if self.calls.count(("review", "修正题组")) == 1:
-                raise AIError("PROVIDER_TIMEOUT", "核验超时", retryable=True)
-            return {"accepted": True, "issues": []}
-
-        def repair(self, topic, candidate, issues):
-            self.calls.append("repair")
-            return {**quiz, "title": "修正题组"}
-
-    model = ReviewTimeout(quiz=quiz)
-    assert worker_module.Worker(settings, database, model).process_once()
-    with database.begin() as session:
-        job = session.get(db.GenerationJob, job_id)
-        assert job.status == "QUEUED"
-        assert job.call_count == 4
-        job.next_run_at = db.utcnow()
-
-    assert worker_module.Worker(settings, database, model).process_once()
-    with database() as session:
-        job = session.get(db.GenerationJob, job_id)
-        assert (job.status, job.call_count, job.repaired) == ("SUCCEEDED", 5, True)
-        assert job.checkpoint is None
-        stored = session.scalar(select(db.Quiz).where(db.Quiz.job_id == job_id))
-        assert stored.content["title"] == "修正题组"
-    assert model.calls == [
-        "generate",
-        ("review", quiz["title"]),
-        "repair",
-        ("review", "修正题组"),
-        ("review", "修正题组"),
-    ]

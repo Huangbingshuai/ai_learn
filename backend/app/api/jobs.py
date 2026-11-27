@@ -11,7 +11,7 @@ from app.api.attempts import key_conflict
 from app.api.dependencies import DB, CurrentUser, IdempotencyKey, digest
 from app.api.errors import ApiError, ErrorView, not_found
 from app.db import GenerationJob, Quiz, SavedTopic, User, utcnow
-from app.domain.quizzes import GRAPH_RULES_VERSION, RULES_VERSION
+from app.domain.quizzes import GRAPH_RULES_VERSION
 from app.domain.topics import (
     SAVED_SOURCE_MAX_AGE,
     normalize,
@@ -117,7 +117,6 @@ def create_job(
     input_digest = digest(normalized if normalized is not None else f"saved:{body.topicKey}")
     same_job = _job_statement(user_id).where(GenerationJob.idempotency_key == idempotency_key)
     settings = request.app.state.settings
-    grounded = settings.generation_graph_enabled
 
     with db.begin():
         # Serialize generation creation per account; a second device sees the first job.
@@ -155,8 +154,7 @@ def create_job(
         checkpoint = None
         if saved:
             reusable = now - saved.evidence_at <= SAVED_SOURCE_MAX_AGE
-            if grounded:
-                reusable = reusable and (saved.retrieval_plan or {}).get("freshness") == "stable"
+            reusable = reusable and (saved.retrieval_plan or {}).get("freshness") == "stable"
             if reusable:
                 checkpoint = {
                     "topic": {
@@ -169,19 +167,17 @@ def create_job(
                         "evidenceAt": saved.evidence_at.isoformat(),
                     }
                 }
-                if grounded:
-                    checkpoint["topic"]["retrievalPlan"] = saved.retrieval_plan
+                checkpoint["topic"]["retrievalPlan"] = saved.retrieval_plan
                 topic_input = None
             else:
                 checkpoint = {"savedScope": saved.scope}
                 topic_input = saved.original_input or saved.title[:80]
-        if grounded:
-            checkpoint = {
-                **(checkpoint or {}),
-                "inputSource": "saved_topic" if saved else "question",
-            }
+        checkpoint = {
+            **(checkpoint or {}),
+            "inputSource": "saved_topic" if saved else "question",
+        }
         try:
-            model_policy = settings.quiz_model_policy() if grounded else None
+            model_policy = settings.quiz_model_policy()
         except ValueError:
             raise ApiError(503, "MODEL_CONFIGURATION_INVALID", "生成服务暂时不可用，请稍后重试。", True) from None
         job_id = db.scalar(
@@ -203,7 +199,7 @@ def create_job(
                 expires_at=now + timedelta(minutes=settings.job_minutes),
                 model_name=settings.ai_model,
                 model_policy=model_policy,
-                rules_version=GRAPH_RULES_VERSION if grounded else RULES_VERSION,
+                rules_version=GRAPH_RULES_VERSION,
             )
             .on_conflict_do_nothing(constraint="uq_generation_idempotency")
             .returning(GenerationJob.id)

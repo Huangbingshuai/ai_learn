@@ -6,10 +6,26 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-from app.domain.quizzes import TOTAL_QUESTIONS, Identifier
+from app.domain.quizzes import TOTAL_QUESTIONS, Identifier, validate_chinese_prose
 
 ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 SearchQuery = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=120)]
+ABSENCE_BASED_EXCLUSION = re.compile(
+    r"(?:资料|材料|原文|文中|证据)(?:中|里)?(?:并没有|没有|未曾|未|并未)(?:明确)?"
+    r"(?:提及|提到|列出|说明|描述|出现|涵盖)|"
+    r"(?:资料|材料|原文|文中|证据)(?:中|里)?(?:没有|未|并未)(?:任何|明确)?"
+    r"(?:相关)?(?:信息|依据|记载|内容)|"
+    r"(?:没有|未|并未)被(?:资料|材料|原文|文中)?(?:提及|提到|列出|说明)|"
+    r"(?:资料|材料|原文|文中)(?:中|里)?没有(?:出现|提及|提到)|"
+    r"未见(?:于|在)(?:资料|材料|原文|文中|证据)|"
+    r"(?:资料|材料|原文|文中|证据)(?:中|里)?找不到|"
+    r"(?:资料|材料|原文|文中|证据)(?:中|里)?(?:无法|不足以|不能)(?:直接)?"
+    r"(?:证明|支持|推出|确认)|"
+    r"没有(?:可靠)?证据(?:表明|证明|支持|显示|说明)|"
+    r"not (?:mentioned|listed|supported|found|covered|included) in "
+    r"(?:the )?(?:source|material|evidence)",
+    re.IGNORECASE,
+)
 
 
 class ReviewModel(BaseModel):
@@ -37,6 +53,11 @@ class OptionReview(ReviewModel):
     reason: ShortText
     citations: list[Citation] = Field(max_length=8)
     searchQuery: SearchQuery | None = None
+
+    @model_validator(mode="after")
+    def reason_is_chinese(self):
+        validate_chinese_prose(self.reason)
+        return self
 
 
 class QuestionReview(ReviewModel):
@@ -178,7 +199,19 @@ def _question_review(
     for index, option in enumerate(question["options"]):
         option_id = option["optionId"]
         decision = options[option_id]
+        try:
+            validate_chinese_prose(decision.reason)
+        except ValueError:
+            issues.append(f"{question_id} {option_id} 的判定理由必须使用简体中文。")
+            continue
         label = option["text"] if question["type"] == "judge" else chr(65 + index)
+        if decision.status == "excluded" and ABSENCE_BASED_EXCLUSION.search(decision.reason):
+            issues.append(
+                f"{question_id} {label} 不能仅因资料未提及而判错；需要正面反证，否则应补查或换题。"
+            )
+            if decision.searchQuery:
+                queries.append(decision.searchQuery)
+            continue
         if decision.status == "unknown":
             issues.append(f"{question_id} {label} 依据不足或不能可靠判定。")
             if decision.searchQuery:

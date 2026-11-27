@@ -1,5 +1,6 @@
 """Deterministic quiz generation graph. The worker owns durable job operations."""
 
+import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict
 
@@ -19,6 +20,7 @@ if TYPE_CHECKING:
     from app.worker.queue import Worker, _Claim
 
 Source = Literal["question", "saved_topic"]
+logger = logging.getLogger(__name__)
 
 
 class GenerationInput(TypedDict):
@@ -55,7 +57,6 @@ class GenerationState(GenerationInput):
 class GenerationContext:
     worker: "Worker"
     claim: "_Claim"
-    grounded: bool
 
 
 def prepare_input(state: GenerationState) -> dict:
@@ -64,13 +65,18 @@ def prepare_input(state: GenerationState) -> dict:
         raise AIError("PROVIDER_TIMEOUT", "任务处理超时。", True)
     if "topic" not in checkpoint and not state["topic_input"]:
         raise AIError("SOURCE_INSUFFICIENT", "当前主题的资料无法支持出题。", False)
+    cached_topic = checkpoint.get("topic")
+    needs_replan = (
+        isinstance(cached_topic, dict)
+        and not isinstance(cached_topic.get("retrievalPlan"), dict)
+    )
     state_updates = {
         "supplement_mode": checkpoint.get("supplementPurpose"),
         "supplement_done": checkpoint.get("supplementDone", False),
     }
-    if "candidate" in checkpoint:
+    if "candidate" in checkpoint and not needs_replan:
         state_updates["candidate"] = checkpoint["candidate"]
-    if checkpoint.get("approvedQuiz") is not None:
+    if checkpoint.get("approvedQuiz") is not None and not needs_replan:
         state_updates.update(quiz=checkpoint["approvedQuiz"], topic=checkpoint["topic"])
     return state_updates
 
@@ -78,7 +84,8 @@ def prepare_input(state: GenerationState) -> dict:
 def input_route(state: GenerationState) -> str:
     if state["checkpoint"].get("approvedQuiz") is not None:
         return "finalize_quiz"
-    if "topic" in state["checkpoint"]:
+    topic = state["checkpoint"].get("topic")
+    if isinstance(topic, dict) and isinstance(topic.get("retrievalPlan"), dict):
         return "load_saved_evidence"
     return "resolve_topic"
 
@@ -90,23 +97,17 @@ def load_saved_evidence(state: GenerationState) -> dict:
 def resolve_topic(state: GenerationState, runtime: Runtime[GenerationContext]) -> dict:
     worker, claim = runtime.context.worker, runtime.context.claim
     assert state["topic_input"] is not None
-    saved_key = state["topic_key"] if state["source"] == "saved_topic" else None
     return {
         "intent": worker._resolve_intent(
             claim,
             state["topic_input"],
             state["checkpoint"],
-            saved_key,
-            grounded=runtime.context.grounded,
         )
     }
 
 
 def search_sources(state: GenerationState, runtime: Runtime[GenerationContext]) -> dict:
     worker, claim = runtime.context.worker, runtime.context.claim
-    if not runtime.context.grounded:
-        passages, timestamp = worker._search_topic(claim, state["intent"], state["checkpoint"])
-        return {"passages": passages, "evidence_at": timestamp}
     if "selectedPassages" in state["checkpoint"]:
         return {
             "passages": state["checkpoint"]["selectedPassages"],
@@ -124,20 +125,17 @@ def search_sources(state: GenerationState, runtime: Runtime[GenerationContext]) 
 
 def assess_evidence(state: GenerationState, runtime: Runtime[GenerationContext]) -> dict:
     if "topic" in state:
-        return {}
-    worker, claim = runtime.context.worker, runtime.context.claim
-    if runtime.context.grounded:
-        return assess_grounded_evidence(state, runtime)
-    return {
-        "topic": worker._select_topic(
-            claim,
-            state["intent"],
-            state["passages"],
-            state["evidence_at"],
-            state["topic_input"],
-            state["topic_key"],
-        )
-    }
+        topic = state["topic"]
+        plan = topic.get("retrievalPlan")
+        if not isinstance(plan, dict):
+            raise AIError("TOPIC_NEEDS_CLARIFICATION", "请重新选择或输入学习主题。", False)
+        state = {
+            **state,
+            "intent": plan,
+            "passages": state.get("passages") or topic["evidence"],
+            "evidence_at": state.get("evidence_at") or topic["evidenceAt"],
+        }
+    return assess_grounded_evidence(state, runtime)
 
 
 def _insufficient_evidence() -> AIError:
@@ -297,16 +295,13 @@ def after_supplement(state: GenerationState) -> str:
 
 def generate_candidate(state: GenerationState, runtime: Runtime[GenerationContext]) -> dict:
     worker, claim = runtime.context.worker, runtime.context.claim
-    operation = worker.ai.generate_grounded if runtime.context.grounded else worker.ai.generate
-    raw = worker._model_call(claim, operation, state["topic"], slots_needed=2)
+    raw = worker._model_call(claim, worker.ai.generate_grounded, state["topic"], slots_needed=2)
     worker._save_candidate(claim, raw, corrected=False)
     return {"candidate": raw}
 
 
 def validate_structure(state: GenerationState, runtime: Runtime[GenerationContext]) -> dict:
-    quiz, issues = runtime.context.worker._validate_structure(
-        state["topic"], state["candidate"], grounded=runtime.context.grounded
-    )
+    quiz, issues = runtime.context.worker._validate_structure(state["topic"], state["candidate"])
     return {"quiz": quiz, "issues": issues}
 
 
@@ -317,8 +312,6 @@ def after_structure(state: GenerationState) -> str:
 def review_candidate(state: GenerationState, runtime: Runtime[GenerationContext]) -> dict:
     worker, claim = runtime.context.worker, runtime.context.claim
     assert state["quiz"] is not None
-    if not runtime.context.grounded:
-        return {"issues": worker._review_candidate(claim, state["topic"], state["quiz"])}
     previous = state["checkpoint"].get("reviewResult")
     if previous is None:
         raw = worker._model_call(
@@ -326,6 +319,32 @@ def review_candidate(state: GenerationState, runtime: Runtime[GenerationContext]
         )
         verdict = evaluate_review(state["topic"], state["quiz"], raw)
         issues, queries, quiz = verdict.issues, search_terms(verdict.queries), verdict.quiz
+        issue_codes = set()
+        for issue in issues:
+            if "不能仅因资料未提及" in issue:
+                issue_codes.add("absence_based_exclusion")
+            elif "依据不足" in issue:
+                issue_codes.add("unknown_option")
+            elif "缺少有效的原文引用" in issue:
+                issue_codes.add("citation_missing")
+            elif "答案不一致" in issue:
+                issue_codes.add("answer_mismatch")
+            elif "歧义" in issue:
+                issue_codes.add("ambiguous_question")
+            elif "值得掌握" in issue:
+                issue_codes.add("low_learning_value")
+            elif "重复" in issue:
+                issue_codes.add("duplicate_question")
+            else:
+                issue_codes.add("other")
+        logger.info(
+            "Quiz review task=%s passed=%s issue_count=%d issue_codes=%s query_count=%d",
+            claim.row_id,
+            quiz is not None,
+            len(issues),
+            sorted(issue_codes),
+            len(queries),
+        )
         worker._update_checkpoint(
             claim,
             reviewResult={"issues": issues, "queries": queries},
@@ -359,7 +378,7 @@ def repair_candidate(state: GenerationState, runtime: Runtime[GenerationContext]
         )
     raw = worker._model_call(
         claim,
-        worker.ai.repair_grounded if runtime.context.grounded else worker.ai.repair,
+        worker.ai.repair_grounded,
         state["topic"],
         state["quiz"] if state["quiz"] is not None else state["candidate"],
         state["issues"],

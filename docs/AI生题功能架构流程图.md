@@ -1,6 +1,6 @@
 # AI 生题功能架构与流程图
 
-> 本文描述当前代码中的生题实现，并标明尚未接入的扩展点。LangGraph 是当前可选的生题执行路径；配置项 `GENERATION_GRAPH_ENABLED` 默认值为 `false`，因此默认仍走兼容的 quiz-v2 路径。两条路径共用异步作业队列、模型请求封装、题目结构校验和结果持久化。
+> 当前生产环境只有一条生题执行路径：LangGraph。`GENERATION_GRAPH_ENABLED` 开关和 quiz-v2 线性 Worker 路由已移除；所有新任务固定图规则版本并快照化阶段模型策略。领取到的旧版未完成任务会在 Worker 中迁移为图流程，清理不兼容 checkpoint 后重新规划与检索。历史已完成题目及评测基线保留原记录。
 
 ## 1. 系统组件总览
 
@@ -9,41 +9,24 @@ flowchart LR
     U[用户] --> FE[小程序生题界面\n输入主题或选择已保存主题]
     FE -->|POST /v1/generation-jobs\nIdempotency-Key| API[FastAPI 生题 API]
     FE -->|GET /v1/generation-jobs/{id}\n轮询状态和阶段| API
-
     API --> AUTH[登录态、输入格式、幂等、并发和配额校验]
-    AUTH -->|创建 QUEUED 作业| DB[(PostgreSQL)]
-    AUTH -->|读取开关| MODE{GENERATION_GRAPH_ENABLED?}
-    MODE -->|false：默认| V2[记录 quiz-v2 规则版本]
-    MODE -->|true：启用| SNAP[生成阶段模型策略快照\nquiz-v3 规则版本]
-    V2 --> JOB[GenerationJob]
-    SNAP --> JOB
-    JOB --> DB
-
+    AUTH -->|创建 QUEUED 作业 + 阶段模型快照| DB[(PostgreSQL)]
     WORKER[后台 Worker\n轮询并领取到期作业] --> DB
     DB -->|FOR UPDATE SKIP LOCKED\n租约与 lease token| WORKER
-    WORKER --> ROUTE{按作业 rules_version 路由}
-    ROUTE -->|quiz-v2| LEGACY[兼容线性生题路径]
-    ROUTE -->|quiz-v3| GRAPH[LangGraph 工作流]
-
+    WORKER --> GRAPH[LangGraph 生题工作流]
     GRAPH --> STAGE[阶段模型选择器]
-    LEGACY --> AI[ChatAI 模型客户端]
-    STAGE --> AI
+    STAGE --> AI[LangChain 模型客户端]
     AI --> QWEN[Qwen]
     AI --> DS[DeepSeek]
     GRAPH --> SEARCH[检索适配器]
-    LEGACY --> SEARCH
     SEARCH --> TAVILY[Tavily Search / Extract]
     SEARCH --> DB
     GRAPH --> DB
-    LEGACY --> DB
-
     WORKER -->|通过门禁后原子写入| QUIZ[(Quiz + 展示所需引用证据)]
-    QUIZ --> API
-    API --> FE
+    QUIZ --> API --> FE
     FE --> ATTEMPT[自动开始练习]
     ATTEMPT --> PRACTICE[答题、判分和讲解]
-
-    WORKER -. 每次模型调用预留额度、状态和 token .-> CALLS[(GenerationModelCall)]
+    WORKER -. 每次模型调用记录阶段、额度与 token .-> CALLS[(GenerationModelCall)]
     CALLS --> DB
 ```
 
@@ -52,9 +35,9 @@ flowchart LR
 | 组件 | 当前职责 |
 | --- | --- |
 | 小程序 | 发送主题/问题或已保存主题 key，轮询异步作业，成功后进入练习。 |
-| `POST /v1/generation-jobs` | 校验输入、用户、幂等键、并发作业和每日配额；创建 `QUEUED` 作业。 |
-| `GenerationJob` | 保存状态、处理阶段、失败信息、过期时间、租约、调用计数、规则版本、策略快照和 JSON checkpoint。 |
-| Worker | 领取作业、运行 quiz-v2 或 LangGraph、处理重试/失败、保护租约、保存通过门禁的题组。 |
+| `POST /v1/generation-jobs` | 校验输入、用户、幂等键、并发作业和每日配额；为所有新作业快照模型策略并创建 `QUEUED` 作业。 |
+| `GenerationJob` | 保存状态、处理阶段、失败信息、过期时间、租约、调用计数、图规则版本、策略快照和 JSON checkpoint。 |
+| Worker | 领取作业、统一调用 LangGraph、处理重试/失败、保护租约、保存通过门禁的题组；旧未完成任务领取时迁移到图规则。 |
 | LangGraph | 把规划、检索、证据评估、生成、结构校验、独立核验、补查/修题编排成显式状态流。 |
 | 阶段模型选择器 | 根据作业入队时固定的策略，为规划、选材、生成、核验、修题分别创建/复用模型客户端。 |
 | Tavily 适配器 | 搜索、按 URL 提取原文段落，规范来源字段，保留错误和 credits。 |
@@ -63,19 +46,7 @@ flowchart LR
 
 ## 2. 用户请求到异步作业的流程
 
-### 当前两条生题执行路径
-
-| 对比项 | 默认兼容路径 `quiz-v2` | 可选 LangGraph 路径 `quiz-v3` |
-| --- | --- | --- |
-| 开关 | `GENERATION_GRAPH_ENABLED=false` | 显式启用后只影响新作业 |
-| 主题规划 | `resolve_topic` | `plan_topic`，增加焦点、freshness、发布日期窗口和域名偏好 |
-| 检索/选材 | 两条查询检索后由 `select_sources` 选 evidence | Search 结果先经过来源/覆盖评估，必要时补查 |
-| 出题/修题 | `generate` / `repair` | `generate_grounded` / `repair_grounded` |
-| 质量核验 | 模型返回整组 `accepted/issues` | 逐题逐选项、逐要点绑定原文片段核验，并由程序校验判断结果和引文 |
-| 模型配置 | 读取全局 provider/model | 每阶段策略可覆盖全局配置，入队时存快照 |
-| 恢复 | Worker job checkpoint | 同一 GenerationJob checkpoint；图本身未配置 LangGraph checkpointer |
-
-Worker 根据作业创建时保存的 `rules_version` 选择路径；部署时新 Worker 可继续处理旧作业。
+所有入队作业都走同一套 LangGraph 规则，不存在生题模式开关或按旧规则版本分流。Worker 领取历史遗留的未完成 quiz-v2 作业时，会废弃不兼容的中间候选与旧主题 checkpoint，保留原始输入后重新执行图流程；已完成题目不回溯改写。
 
 ```mermaid
 sequenceDiagram
@@ -85,34 +56,23 @@ sequenceDiagram
     participant API as FastAPI
     participant DB as PostgreSQL
     participant Worker as Worker
+    participant Graph as LangGraph
 
-    User->>Mini: 输入一个主题/问题，或选择已保存主题
+    User->>Mini: 输入主题/问题，或选择已保存主题
     Mini->>API: POST /v1/generation-jobs + Idempotency-Key
-    API->>API: 认证、Pydantic 格式校验、主题 normalize
-    API->>DB: 锁定用户行，检查重复请求、进行中作业与配额
-    alt 幂等键对应相同请求
-        DB-->>API: 返回原作业
-    else 配置了已保存主题
-        API->>DB: 读取 SavedTopic
-        API->>API: 判断证据是否仍可复用
-    else 新文字主题
-        API->>API: 创建新任务上下文
-    end
-    API->>API: 读取 generation_graph_enabled
-    alt 图路径启用
-        API->>API: 解析并固定五阶段模型策略快照
-        API->>DB: 保存 quiz-v3 + model_policy + checkpoint
-    else 默认兼容路径
-        API->>DB: 保存 quiz-v2，不创建阶段模型快照
-    end
+    API->>API: 认证、输入校验、幂等、并发与配额检查
+    API->>DB: 保存图规则版本、阶段模型快照和 checkpoint
     API-->>Mini: 202 + jobId + QUEUED
     Worker->>DB: 领取作业并创建带 token 的短期租约
+    Worker->>Worker: 将旧规则未完成任务迁移为图规则
+    Worker->>Graph: invoke(state, GenerationContext)
     loop 直到成功、不可重试失败或过期
         Mini->>API: GET /v1/generation-jobs/{jobId}
         API->>DB: 查询当前状态、phase、结果或失败
         API-->>Mini: QUEUED / RUNNING / SUCCEEDED / FAILED
     end
-    Worker->>DB: 通过全部门禁后写入 Quiz 并置 SUCCEEDED
+    Graph-->>Worker: 通过门禁的题组和引用证据
+    Worker->>DB: 同一事务写入 Quiz 并置 SUCCEEDED
     API-->>Mini: SUCCEEDED + quizId + quizExpiresAt
     Mini->>API: POST /v1/attempts
     API-->>Mini: 打开正式练习
@@ -122,8 +82,8 @@ sequenceDiagram
 
 - 当前 API 输入是 `topic`（最多 80 字）或 `topicKey`，二者必须且只能有一个。
 - API 执行账户认证、主题格式检查、幂等校验、账户级并发保护和每日配额预留。
-- 图模式创建时，阶段策略配置会被快照化。之后改环境配置不会改变已排队任务的模型路由。
-- 对尚新鲜且符合复用规则的 `SavedTopic` 可直接复用主题和证据；需要更新时回到检索流程。
+- 每个新作业都固定五阶段模型策略快照。之后改环境配置不会改变已排队任务的模型路由。
+- 对尚新鲜且符合复用规则的 `SavedTopic` 可载入资料，但仍需经过图中的证据评估；需要更新时回到规划与检索流程。
 - 页面用 jobId 轮询；生成成功后自动创建答题 attempt。用户输入不会同步等待模型完成。
 
 ## 3. 当前 LangGraph 主流程

@@ -29,7 +29,6 @@ class Settings(BaseSettings):
     deepseek_api_key: SecretStr = SecretStr("")
     deepseek_model: str = "deepseek-flash"
     tavily_api_key: SecretStr = SecretStr("")
-    generation_graph_enabled: bool = False
     search_timeout: float = Field(default=15, gt=0, le=40)
     model_timeout: float = Field(default=100, gt=0)
     quiz_stage_models: dict[
