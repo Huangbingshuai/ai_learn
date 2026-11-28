@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { PendingGeneration } from '../src/api/client'
 import {
-  advanceGenerationProgress, formatElapsed, generationPhases, nextPollDelay, optionAppearance, pendingIdentity,
+  advanceGenerationProgress, formatElapsed, generationPhaseLabel, generationPhases, nextPollDelay, optionAppearance, pendingIdentity,
   prunePendingGenerations, selectOption, restartAvailable, topicInputError,
 } from '../src/features/flow'
 
@@ -31,6 +31,8 @@ test('requires fresh generation with thirty minutes of validity or less', () => 
 
 test('uses the trimmed code point count for the topic limit', () => {
   assert.match(topicInputError('  ') ?? '', /请输入/)
+  assert.equal(topicInputError('  ', { hasDocument: true }), undefined)
+  assert.match(topicInputError('  ', { hasDocument: false }) ?? '', /请输入/)
   assert.match(topicInputError(' 月 ') ?? '', /2–80/)
   assert.equal(topicInputError('  月相  '), undefined)
   assert.equal(topicInputError('月'.repeat(79) + '🌙'), undefined)
@@ -40,6 +42,8 @@ test('uses the trimmed code point count for the topic limit', () => {
 test('displays the server generation phase and caps polling delay at eight seconds', () => {
   assert.equal(generationPhases.RESOLVING_TOPIC, '理解主题')
   assert.equal(generationPhases.VERIFYING, '核验答案与讲解')
+  assert.equal(generationPhaseLabel('READING_SOURCES', true), '阅读整份资料并整理考点')
+  assert.equal(generationPhaseLabel('READING_SOURCES', false), '查找和核对资料')
   assert.equal(formatElapsed(1000, 0), '0 秒')
   assert.equal(formatElapsed(1000, 66000), '1 分 5 秒')
   assert.deepEqual([2000, 3000, 4500, 6750, 8000].map(nextPollDelay), [3000, 4500, 6750, 8000, 8000])
@@ -50,6 +54,13 @@ test('generation progress never moves backward when verification returns to repa
   assert.equal(verified, 81)
   assert.equal(advanceGenerationProgress(verified, 'GENERATING', 30_000), 81)
   assert.equal(advanceGenerationProgress(verified, 'VERIFYING', 25_000), 83)
+})
+
+test('whole-document reading progress follows completed planning batches', () => {
+  assert.equal(advanceGenerationProgress(22, 'READING_SOURCES', 50_000, null), 22)
+  assert.equal(advanceGenerationProgress(22, 'READING_SOURCES', 0, { completedBatches: 2, totalBatches: 4 }), 35)
+  assert.equal(advanceGenerationProgress(40, 'READING_SOURCES', 0, { completedBatches: 2, totalBatches: 4 }), 40)
+  assert.equal(advanceGenerationProgress(35, 'READING_SOURCES', 0, { completedBatches: 4, totalBatches: 4 }), 48)
 })
 
 test('drops stale, failed and duplicate pending generations', () => {

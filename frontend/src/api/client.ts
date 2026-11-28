@@ -45,15 +45,56 @@ async function transport({ path, method = 'GET', data, idempotencyKey }: Request
   }
 }
 
+function uploadTransport(path: string, filePath: string, originalFilename: string, token: string, onProgress?: (value: number) => void) {
+  return new Promise<{ statusCode: number; data: unknown }>((resolve, reject) => {
+    if (!__QINGZHI_API_BASE_URL__) {
+      reject(new RequestError('CONFIGURATION', '学习服务暂未配置，请稍后再试。', 0))
+      return
+    }
+    const task = Taro.uploadFile({
+      url: `${__QINGZHI_API_BASE_URL__}${path}?original_filename=${encodeURIComponent(originalFilename)}`,
+      filePath,
+      name: 'file',
+      formData: { original_filename: originalFilename },
+      header: { Authorization: `Bearer ${token}` },
+      success(response) {
+        let data: unknown = response.data
+        if (typeof data === 'string') {
+          try { data = JSON.parse(data) as unknown } catch { data = {} }
+        }
+        resolve({ statusCode: response.statusCode, data })
+      },
+      fail() {
+        reject(new RequestError('NETWORK', '上传中断了，检查网络后再试。', 0, true))
+      },
+    })
+    task.onProgressUpdate(({ progress }) => onProgress?.(progress))
+  })
+}
+
 let businessSession = readSaved<Session>(SESSION_KEY)
 let activeUserId: string | undefined = businessSession?.userId
+let knowledgeDocumentCache: { userId: string; items: KnowledgeDocument[] } | undefined
+let knowledgeDocumentRequest: { userId: string; promise: Promise<{ items: KnowledgeDocument[] }> } | undefined
+
+function cacheKnowledgeDocument(document: KnowledgeDocument) {
+  if (!activeUserId || knowledgeDocumentCache?.userId !== activeUserId) return
+  knowledgeDocumentCache = {
+    userId: activeUserId,
+    items: [document, ...knowledgeDocumentCache.items.filter((item) => item.documentId !== document.documentId)],
+  }
+}
 
 const request = createRequestClient({
   transport,
   readSession: () => businessSession,
   saveSession(session) {
     businessSession = session
-    if (session) activeUserId = session.userId
+    if (activeUserId !== session?.userId) {
+      knowledgeDocumentCache = undefined
+      knowledgeDocumentRequest = undefined
+    }
+    activeUserId = session?.userId
     save(SESSION_KEY, session)
   },
   async login() {
@@ -76,6 +117,61 @@ const request = createRequestClient({
 })
 
 export const api = {
+  cachedKnowledgeDocuments: () => knowledgeDocumentCache && knowledgeDocumentCache.userId === activeUserId
+    ? [...knowledgeDocumentCache.items]
+    : undefined,
+  knowledgeDocuments: async () => {
+    const session = await request.session()
+    const userId = session.userId
+    if (knowledgeDocumentRequest?.userId === userId) return knowledgeDocumentRequest.promise
+    const promise = request<{ items: KnowledgeDocument[] }>({ path: '/v1/knowledge-documents' })
+      .then((page) => {
+        if (activeUserId === userId) knowledgeDocumentCache = { userId, items: page.items }
+        return page
+      })
+      .finally(() => {
+        if (knowledgeDocumentRequest?.promise === promise) knowledgeDocumentRequest = undefined
+      })
+    knowledgeDocumentRequest = { userId, promise }
+    return promise
+  },
+  knowledgeDocument: (id: string) => request<KnowledgeDocument>({ path: `/v1/knowledge-documents/${encodeURIComponent(id)}` }),
+  knowledgeDocumentContent: (id: string) => request<{ documentId: string; filename: string; content: string }>({ path: `/v1/knowledge-documents/${encodeURIComponent(id)}/content` }),
+  renameKnowledgeDocument: async (id: string, filename: string) => {
+    const document = await request<KnowledgeDocument>({
+      path: `/v1/knowledge-documents/${encodeURIComponent(id)}`,
+      method: 'PATCH',
+      data: { filename },
+    })
+    cacheKnowledgeDocument(document)
+    return document
+  },
+  uploadKnowledgeDocument: async (filePath: string, originalFilename: string, onProgress?: (value: number) => void) => {
+    let current = await request.session()
+    let response = await uploadTransport('/v1/knowledge-documents', filePath, originalFilename, current.accessToken, onProgress)
+    if (response.statusCode === 401) {
+      request.clearSession()
+      current = await request.session()
+      response = await uploadTransport('/v1/knowledge-documents', filePath, originalFilename, current.accessToken, onProgress)
+    }
+    const document = readResponse<KnowledgeDocument>(response)
+    cacheKnowledgeDocument(document)
+    return document
+  },
+  retryKnowledgeDocument: async (id: string) => {
+    const document = await request<KnowledgeDocument>({ path: `/v1/knowledge-documents/${encodeURIComponent(id)}/retry`, method: 'POST' })
+    cacheKnowledgeDocument(document)
+    return document
+  },
+  deleteKnowledgeDocument: async (id: string) => {
+    await request<void>({ path: `/v1/knowledge-documents/${encodeURIComponent(id)}`, method: 'DELETE' })
+    if (activeUserId && knowledgeDocumentCache?.userId === activeUserId) {
+      knowledgeDocumentCache = {
+        userId: activeUserId,
+        items: knowledgeDocumentCache.items.filter((document) => document.documentId !== id),
+      }
+    }
+  },
   shop: () => request<ShopView>({ path: '/v1/shop' }),
   redeemOutfit: (itemId: string, expectedPrice: number, idempotencyKey: string) => request<RedemptionView>({
     path: '/v1/shop/redemptions', method: 'POST', data: { itemId, expectedPrice }, idempotencyKey,
@@ -89,7 +185,7 @@ export const api = {
   equipBackground: (itemId: string | null) => request<{ equippedBackgroundId: string | null }>({
     path: '/v1/me/equipped-background', method: 'PUT', data: { itemId },
   }),
-  favorites: () => request<{ items: { fingerprint: string; topicKey: string; topicTitle: string }[] }>({ path: '/v1/favorites' }),
+  favorites: () => request<{ items: { fingerprint: string; topicKey: string; topicTitle: string; questionCreatedAt: string | null }[] }>({ path: '/v1/favorites' }),
   favoriteStatus: (attemptId: string, questionId: string) => request<{ fingerprint: string; favorited: boolean }>({ path: `/v1/attempts/${encodeURIComponent(attemptId)}/favorites/${encodeURIComponent(questionId)}` }),
   addFavorite: (attemptId: string, questionId: string) => request<{ fingerprint: string }>({ path: `/v1/attempts/${encodeURIComponent(attemptId)}/favorites/${encodeURIComponent(questionId)}`, method: 'PUT' }),
   removeFavorite: (fingerprint: string) => request<void>({ path: `/v1/favorites/${encodeURIComponent(fingerprint)}`, method: 'DELETE' }),
@@ -109,11 +205,11 @@ export const api = {
   deleteTopic: (topicKey: string) => request<void>({
     path: `/v1/topics/${encodeURIComponent(topicKey)}`, method: 'DELETE',
   }),
-  savedQuiz: (topicKey: string) => request<QuizGroup>({
-    path: `/v1/topics/${encodeURIComponent(topicKey)}/quiz`, method: 'POST',
+  savedQuiz: (topicKey: string, quizId?: string) => request<QuizGroup>({
+    path: `/v1/topics/${encodeURIComponent(topicKey)}/quiz${quizId ? `?quizId=${encodeURIComponent(quizId)}` : ''}`, method: 'POST',
   }),
   generate: (data: TopicInput, idempotencyKey: string) => request<GenerationJob>({
-    path: '/v1/generation-jobs', method: 'POST', data: data satisfies BodyFor<'/v1/generation-jobs', 'post'>, idempotencyKey,
+    path: '/v1/generation-jobs', method: 'POST', data: { ...data, source: data.source ?? 'TOPIC' } satisfies BodyFor<'/v1/generation-jobs', 'post'>, idempotencyKey,
   }),
   job: (id: string) => request<GenerationJob>({ path: `/v1/generation-jobs/${encodeURIComponent(id)}` }),
   currentJob: () => request<GenerationJob | null>({ path: '/v1/generation-jobs/current' }),
@@ -166,7 +262,26 @@ export const api = {
   }),
 }
 
-export type TopicInput = { topic: string } | { topicKey: string }
+export type KnowledgeDocument = {
+  documentId: string
+  filename: string
+  mediaType: string
+  sizeBytes: number
+  status: 'QUEUED' | 'EXTRACTING' | 'CHUNKING' | 'EMBEDDING' | 'READY' | 'FAILED'
+  stage?: string | null
+  progress: number
+  processedUnits: number
+  totalUnits?: number | null
+  errorCode?: string | null
+  errorMessage?: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export type TopicInput =
+  | { topic: string; source?: 'TOPIC'; documentId?: never }
+  | { topic: string; source: 'RAG'; documentId: string }
+  | { topicKey: string; source?: 'TOPIC'; documentId?: never }
 export type ShopView = import('./schema').components['schemas']['ShopView']
 export type ShopItem = import('./schema').components['schemas']['ShopItem']
 export type ShopBackgroundItem = import('./schema').components['schemas']['ShopBackgroundItem']

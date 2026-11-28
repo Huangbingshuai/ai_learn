@@ -1,26 +1,29 @@
 import { Button, Image, Input, Text, View } from '@tarojs/components'
 import { useContext, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { api } from '../api/client'
+import { api, type KnowledgeDocument } from '../api/client'
+import { messageForError } from '../api/request'
 import { BackgroundContext, OutfitContext, OutfitImage, type OutfitPose } from './outfits'
 import { homeBackground, homeCharacter } from './home-cover'
 import { coverExpressionAt, homeCharacterDialogue, type CoverExpression } from './home-cover-key'
-import { Action, ErrorNote } from '../components/comic'
+import { Action, ComicRow, ErrorNote, Sheet } from '../components/comic'
 import { topicInputError } from './flow'
 import { topicIdeas } from './topic-ideas'
 
 export function HomeScreen({
-  input, error, generating, generationProgress, currentAttemptId, onEdit, onError, onGenerate, onNavigate,
+  input, error, generating, generationProgress, currentAttemptId, selectedDocument, onEdit, onError, onGenerate, onNavigate, onSelectDocument,
 }: {
   input: string
   error: string
   generating: boolean
   generationProgress?: ReactNode
   currentAttemptId?: string
+  selectedDocument?: KnowledgeDocument
   onEdit: (input: string) => void
   onError: (message: string) => void
-  onGenerate: (topic: string) => void
-  onNavigate: (destination: 'questionBank' | 'mistakeBook' | 'favorites' | 'answer') => void
+  onGenerate: (topic: string, documentId?: string) => void
+  onSelectDocument: (document?: KnowledgeDocument) => void
+  onNavigate: (destination: 'questionBank' | 'knowledgeLibrary' | 'mistakeBook' | 'favorites' | 'answer') => void
 }) {
   const [ideaPage, setIdeaPage] = useState(0)
   const outfit = useContext(OutfitContext)
@@ -44,6 +47,25 @@ export function HomeScreen({
   const [pendingMistakes, setPendingMistakes] = useState<number>()
   const [favoriteCount, setFavoriteCount] = useState<number>()
   const [answerInfo, setAnswerInfo] = useState<{ title: string; progress: string }>()
+  const [citationPickerOpen, setCitationPickerOpen] = useState(false)
+  const [documents, setDocuments] = useState<KnowledgeDocument[]>([])
+  const [documentsLoading, setDocumentsLoading] = useState(false)
+  const [documentError, setDocumentError] = useState('')
+
+  useEffect(() => {
+    if (!citationPickerOpen) return
+    let active = true
+    const cached = api.cachedKnowledgeDocuments()
+    if (cached) setDocuments(cached)
+    setDocumentsLoading(!cached)
+    setDocumentError('')
+    api.knowledgeDocuments().then((page) => {
+      if (active) { setDocuments(page.items); setDocumentError('') }
+    }).catch((problem) => {
+      if (active && !cached) setDocumentError(messageForError(problem))
+    }).finally(() => { if (active) setDocumentsLoading(false) })
+    return () => { active = false }
+  }, [citationPickerOpen])
 
   useEffect(() => {
     let active = true
@@ -56,6 +78,7 @@ export function HomeScreen({
     api.favorites().then((page) => {
       if (active) setFavoriteCount(page.items.length)
     }).catch(() => {})
+    void api.knowledgeDocuments().catch(() => {})
     async function loadAnswerProgress() {
       const current = currentAttemptId ? await api.attempt(currentAttemptId).catch(() => undefined) : undefined
       if (current?.purpose === 'LEARNING'
@@ -83,9 +106,9 @@ export function HomeScreen({
 
   function submitTopic() {
     if (generating) return
-    const problem = topicInputError(input)
+    const problem = topicInputError(input, { hasDocument: Boolean(selectedDocument) })
     if (problem) onError(problem)
-    else onGenerate(input.trim())
+    else onGenerate(input.trim(), selectedDocument?.documentId)
   }
 
   return <>
@@ -113,10 +136,21 @@ export function HomeScreen({
     <View className='topic-form'>
       {generationProgress}
       <View className='topic-field'>
-        <Input className={`topic-input${error ? ' invalid' : ''}`} type='text' value={input} maxlength={-1}
-          confirmType='go' placeholder='输入你想弄懂的问题'
-          placeholderStyle='color: #60566c' aria-label='学习主题' disabled={generating}
-          onInput={(event) => { if (!generating) onEdit(event.detail.value) }} onConfirm={submitTopic} />
+        <View className='topic-input-row'>
+          <Input className={`topic-input${error ? ' invalid' : ''}`} type='text' value={input} maxlength={-1}
+            confirmType='go' placeholder='输入你想弄懂的问题'
+            placeholderStyle='color: #60566c' aria-label='学习主题' disabled={generating}
+            onInput={(event) => { if (!generating) onEdit(event.detail.value) }} onConfirm={submitTopic} />
+          <Button className={`citation-picker-button ui-button${selectedDocument ? ' has-document' : ''}`}
+            hoverClass='row-press' disabled={generating} aria-label='选择知识库资料'
+            onClick={() => setCitationPickerOpen(true)}>＋</Button>
+        </View>
+        {selectedDocument && <View className='citation-selected'>
+          <Text className='citation-selected-mark'>✓</Text>
+          <Text className='citation-selected-name'>{selectedDocument.filename}</Text>
+          <Button className='citation-clear ui-button' hoverClass='row-press' disabled={generating}
+            aria-label='移除已选资料' onClick={() => onSelectDocument()}>×</Button>
+        </View>}
       </View>
       {error && <ErrorNote>{error}</ErrorNote>}
       {!generating && <Action onClick={submitTopic}>生成练习</Action>}
@@ -150,5 +184,22 @@ export function HomeScreen({
         {answerInfo && <View className='home-shortcut-meta home-shortcut-answer-meta'><Text className='home-shortcut-answer-progress'>{answerInfo.title}</Text><Text className='home-shortcut-answer-count'>{answerInfo.progress}</Text></View>}
       </Button>
     </View>
+    {citationPickerOpen && <Sheet title='选择知识库资料' onClose={() => setCitationPickerOpen(false)}>
+      {documentsLoading && <Text className='body-copy'>正在加载资料…</Text>}
+      {documentError && <ErrorNote>{documentError}</ErrorNote>}
+      {!documentsLoading && !documents.some((document) => document.status === 'READY')
+        && <View className='citation-empty'><Text className='body-copy'>还没有处理完成的资料。</Text>
+          <Button className='citation-library-link ui-button' hoverClass='none' onClick={() => {
+            setCitationPickerOpen(false); onNavigate('knowledgeLibrary')
+          }}>前往知识库上传 ›</Button>
+        </View>}
+      {documents.filter((document) => document.status === 'READY').map((document) => <ComicRow
+        key={document.documentId} onClick={() => {
+          onSelectDocument(document); setCitationPickerOpen(false)
+        }} secondary='引用后，题目只根据这份资料生成'>
+        {document.filename}
+      </ComicRow>)}
+      {documents.some((document) => document.status !== 'READY') && <Text className='citation-processing-note'>处理中或失败的资料暂不可引用。</Text>}
+    </Sheet>}
   </>
 }

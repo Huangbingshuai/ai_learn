@@ -2,7 +2,7 @@ import { ScrollView, Text, View } from '@tarojs/components'
 import Taro, { useDidHide, useDidShow } from '@tarojs/taro'
 import { useEffect, useRef, useState } from 'react'
 import {
-  api, readPendingGenerations, savePendingGenerations, type PendingGeneration, type TopicInput,
+  api, readPendingGenerations, savePendingGenerations, type KnowledgeDocument, type PendingGeneration, type TopicInput,
 } from '../../api/client'
 import { messageForError, RequestError } from '../../api/request'
 import type { AnswerReceipt, Attempt, Evidence, LearningRecord, Topic, UserProfile } from '../../api/types'
@@ -19,13 +19,14 @@ import { AnswerWorkspace, FeedbackScreen, QuizScreen, type ActiveAttempt } from 
 import { HistoryScreen, RecordScreen } from '../../features/records'
 import { FavoritesScreen } from '../../features/favorites'
 import { MistakeBookScreen } from '../../features/mistake-book'
+import { KnowledgeLibraryScreen } from '../../features/knowledge-library'
 import { createMistakeBookState, removeMistakeFromBook, type MistakeBookState } from '../../features/mistakes'
 import './index.css'
 
 type ResultScreen = { name: 'result' | 'record'; recordId: string }
 type MistakesScreen = { name: 'mistakes'; recordId: string; from: ResultScreen }
 type Screen =
-  | { name: 'home' | 'questionBank' | 'answer' | 'history' | 'mistakeBook' | 'favorites' | 'profile' | 'shop' }
+  | { name: 'home' | 'questionBank' | 'knowledgeLibrary' | 'answer' | 'history' | 'mistakeBook' | 'favorites' | 'profile' | 'shop' }
   | { name: 'backpack'; from: 'profile' | 'shop' }
   | { name: 'generation'; intent: GenerationIntent }
   | { name: 'quiz' | 'mistakeQuiz'; attempt: ActiveAttempt; practiceFingerprint?: string }
@@ -44,6 +45,7 @@ const titles: Record<Screen['name'], string> = {
   result: '本次结果',
   history: '学习记录',
   questionBank: '我的题库',
+  knowledgeLibrary: '知识库',
   answer: '答题',
   profile: '我的',
   shop: '金币小铺',
@@ -80,6 +82,7 @@ export default function Index() {
   const screenRef = useRef(screen)
   screenRef.current = screen
   const [input, setInput] = useState('')
+  const [selectedDocument, setSelectedDocument] = useState<KnowledgeDocument>()
   const [topicError, setTopicError] = useState('')
   const [pending, setPending] = useState(readPendingGenerations)
   const pendingRef = useRef(pending)
@@ -151,7 +154,7 @@ export default function Index() {
     setScreen({ name: 'history' })
   }
 
-  async function navigateTab(next: 'home' | 'questionBank' | 'answer' | 'mistakeBook' | 'favorites' | 'profile') {
+  async function navigateTab(next: 'home' | 'questionBank' | 'knowledgeLibrary' | 'answer' | 'mistakeBook' | 'favorites' | 'profile') {
     setScreen({ name: next })
   }
 
@@ -176,8 +179,8 @@ export default function Index() {
     saveCurrentAttemptId()
   }
 
-  async function startNewAttemptForTopic(topic: Topic) {
-    const quiz = await api.savedQuiz(topic.topicKey)
+  async function startNewAttemptForTopic(topic: Topic, quizId?: string) {
+    const quiz = await api.savedQuiz(topic.topicKey, quizId ?? topic.quizId)
     const attempt = await api.startAttempt(quiz.quizId, makeKey())
     openAttempt(attempt)
   }
@@ -352,8 +355,11 @@ export default function Index() {
     return () => clearInterval(timer)
   }, [screen.name])
 
-  function launchGeneration(topic: string, topicInput: TopicInput = { topic }) {
-    setInput(topic)
+  function launchGeneration(topic: string, topicInput: TopicInput = { topic, source: 'TOPIC' }) {
+    const requestTopic = 'topic' in topicInput ? topicInput.topic : topic
+    const title = requestTopic.trim() ? requestTopic
+      : topicInput.source === 'RAG' ? `整份《${selectedDocument?.filename ?? '知识库资料'}》` : topic
+    setInput(requestTopic)
     setTopicError('')
     if (pendingRef.current.some((entry) => !entry.status || entry.status === 'QUEUED'
       || entry.status === 'RUNNING')) {
@@ -361,7 +367,7 @@ export default function Index() {
       return
     }
     const intent: PendingGeneration = {
-      kind: 'generate', input: topicInput, title: topic, key: makeKey(), requestedAt: Date.now(), status: 'QUEUED',
+      kind: 'generate', input: topicInput, title, key: makeKey(), requestedAt: Date.now(), status: 'QUEUED',
     }
     updatePending(() => [intent])
   }
@@ -425,10 +431,12 @@ export default function Index() {
             forgetPending(activeGeneration.key)
             launchGeneration(activeGeneration.title, activeGeneration.input)
           }} />
-        return <HomeScreen input={input} error={topicError} generating={Boolean(activeGeneration)} generationProgress={generationProgress} currentAttemptId={currentAttemptId.current}
+        return <HomeScreen input={input} error={topicError} generating={Boolean(activeGeneration)} generationProgress={generationProgress} currentAttemptId={currentAttemptId.current} selectedDocument={selectedDocument} onSelectDocument={setSelectedDocument}
           onNavigate={(destination) => setScreen({ name: destination })}
           onEdit={(next) => { setInput(next); setTopicError('') }} onError={setTopicError}
-          onGenerate={launchGeneration} />
+          onGenerate={(topic, documentId) => launchGeneration(topic, documentId
+            ? { topic, source: 'RAG', documentId }
+            : { topic })} />
       }
       case 'questionBank':
         return <QuestionBankScreen onHome={openHome} onRedo={(topic) => {
@@ -445,6 +453,8 @@ export default function Index() {
           }
           void startNewAttemptForTopic(topic).catch(showTopicError)
         }} />
+      case 'knowledgeLibrary':
+        return <KnowledgeLibraryScreen />
       case 'answer':
         return <AnswerWorkspace attemptId={currentAttemptId.current} onOpen={openAttempt}
           onResult={(recordId) => setScreen({ name: 'result', recordId })}
@@ -470,7 +480,7 @@ export default function Index() {
             entries.map((entry) => entry.key === intent.key ? { ...entry, jobId } : entry))}
           onFailed={() => { if (intent.kind === 'generate') forgetPending(intent.key) }}
           onStartAgain={() => {
-            if (intent.kind === 'saved') launchGeneration(intent.title, { topicKey: intent.topicKey })
+            if (intent.kind === 'saved') launchGeneration(intent.title, { topicKey: intent.topicKey, source: 'TOPIC' })
             else {
               forgetPending(intent.key)
               launchGeneration(intent.title, intent.input)
@@ -576,7 +586,7 @@ export default function Index() {
   const tab = screen.name === 'mistakeQuiz' || screen.name === 'mistakeFeedback' ? (mistakeQueue.current?.kind === 'favorites' ? 'favorites' : 'mistakeBook')
     : screen.name === 'quiz' || screen.name === 'feedback' ? 'answer'
     : screen.name === 'result' || (screen.name === 'review' && screen.from.name === 'result') ? 'answer'
-    : screen.name === 'home' || screen.name === 'questionBank' || screen.name === 'answer' || screen.name === 'mistakeBook' || screen.name === 'favorites' || screen.name === 'profile'
+    : screen.name === 'home' || screen.name === 'questionBank' || screen.name === 'knowledgeLibrary' || screen.name === 'answer' || screen.name === 'mistakeBook' || screen.name === 'favorites' || screen.name === 'profile'
     ? screen.name
     : undefined
   const bodyHeight = Math.max(0, layout.windowHeight - layout.headerHeight - (tab ? layout.tabHeight + layout.safeBottom : 0))
@@ -590,7 +600,7 @@ export default function Index() {
     <Header title={(screen.name === 'mistakeQuiz' || screen.name === 'mistakeFeedback') && mistakeQueue.current?.kind === 'favorites' ? '收藏练习' : titles[screen.name]} layout={layout} onBack={tab ? undefined : onBack} />
     <ScrollView className='app-scroll' key={routeKey} style={{ height: `${bodyHeight}px` }}
       enhanced showScrollbar={false} bounces={false} refresherEnabled={false}
-      scrollY={screen.name !== 'home' && !evidence && !confirmExit}
+      scrollY={!evidence && !confirmExit}
       scrollTop={screen.name === 'mistakeBook' ? mistakeBook.scrollTop : undefined}
       onScroll={(event) => {
         if (screen.name === 'mistakeBook') mistakeScrollTop.current = event.detail.scrollTop

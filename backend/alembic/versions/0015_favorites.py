@@ -1,6 +1,8 @@
 """Add user-owned favorite questions."""
+
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
+
 from alembic import op
 
 revision = "0015_favorites"
@@ -13,7 +15,9 @@ def upgrade():
     op.create_table(
         "favorite_items",
         sa.Column("id", sa.Uuid(), primary_key=True),
-        sa.Column("user_id", sa.Uuid(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+        sa.Column(
+            "user_id", sa.Uuid(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+        ),
         sa.Column("fingerprint", sa.String(64), nullable=False),
         sa.Column("question_snapshot", postgresql.JSONB(), nullable=False),
         sa.Column("evidence", postgresql.JSONB(), nullable=False),

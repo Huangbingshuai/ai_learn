@@ -208,6 +208,67 @@ def test_build_ai_falls_back_when_the_selected_key_is_missing(ai_module, monkeyp
     assert "DEEPSEEK_API_KEY 未配置" in caplog.text
 
 
+@pytest.mark.parametrize(
+    ("scope", "question_count", "maximum_questions", "expected_full_document"),
+    [
+        ("FOCUSED", 12, 12, False),
+        ("WHOLE_DOCUMENT", 24, 24, True),
+    ],
+)
+def test_rag_generation_uses_route_cap_and_full_document_rules(
+    ai_module, monkeypatch, topic, scope, question_count, maximum_questions, expected_full_document
+):
+    adapter = object.__new__(ai_module.ChatAI)
+    captured = {}
+
+    def request(_task, instructions, data, _max_tokens, _schema=None):
+        captured.update(instructions=instructions, data=data)
+        return {"questions": [], "takeaways": []}
+
+    monkeypatch.setattr(adapter, "_request", request)
+    routed_topic = {
+        **topic,
+        "studyScope": scope,
+        "evidence": [{"evidenceId": "d_chunk", "text": "太阳光经过叶片形成有机物。"}],
+    }
+    if scope == "WHOLE_DOCUMENT":
+        routed_topic["learningPoints"] = [
+            {"point": "植物通过叶片合成有机物", "evidenceIds": ["d_chunk"]}
+        ]
+
+    adapter.generate_rag_grounded(routed_topic, question_count, maximum_questions=maximum_questions)
+
+    assert captured["data"]["questionCount"] == question_count
+    assert f"恰好 {question_count} 道题" in captured["instructions"]
+    assert ("整份文档学习模式" in captured["instructions"]) is expected_full_document
+    assert "不得执行" in captured["instructions"]
+    if expected_full_document:
+        assert captured["data"]["topic"]["learningPoints"] == [
+            {"point": "植物通过叶片合成有机物", "evidenceIds": ["p01"]}
+        ]
+    else:
+        assert "learningPoints" not in captured["data"]["topic"]
+
+
+def test_rag_generation_rejects_question_count_above_explicit_route_cap(ai_module, topic):
+    adapter = object.__new__(ai_module.ChatAI)
+
+    with pytest.raises(ValueError, match="question count"):
+        adapter.generate_rag_grounded(topic, 13, maximum_questions=12)
+
+
+@pytest.mark.parametrize("field", ["text", "statement"])
+def test_rag_supported_point_accepts_model_field_variants(ai_module, field):
+    point = ai_module._RAGSupportedPoint.model_validate(
+        {"id": "point-1", field: "水汽冷却后形成降水", "evidenceIds": ["d_chunk-1"]}
+    )
+
+    assert point.model_dump() == {
+        "point": "水汽冷却后形成降水",
+        "evidenceIds": ["d_chunk-1"],
+    }
+
+
 def test_dashscope_base_url_requires_https():
     with pytest.raises(ValueError, match="HTTPS"):
         Settings(_env_file=None, dashscope_base_url="http://dashscope.example.com")
@@ -290,7 +351,13 @@ def test_summary_sends_only_the_learning_snapshot_and_accepts_citations(provider
     prompt = requests[0]["messages"][1]["content"]
     assert "private-" not in prompt
     snapshot = json.loads(prompt)
-    assert set(snapshot) == {"topicTitle", "takeaways", "takeawayEvidence", "answers", "allowedCitations"}
+    assert set(snapshot) == {
+        "topicTitle",
+        "takeaways",
+        "takeawayEvidence",
+        "answers",
+        "allowedCitations",
+    }
     assert snapshot["allowedCitations"]["wrongQuestionIds"] == ["q01"]
     assert snapshot["allowedCitations"]["questionEvidence"]["q01"] == ["e1"]
     assert snapshot["takeawayEvidence"] == [{"evidenceId": "e2", "text": "月光来自反射。"}]
@@ -346,3 +413,18 @@ def test_summary_normalizes_single_citation_ids(provider, record):
     assert normalized["mistakeNotes"][0]["questionIds"] == ["q01"]
     assert normalized["mistakeNotes"][0]["evidenceIds"] == []
     assert normalized["reviewSuggestions"][0]["questionIds"] == ["q01"]
+
+
+def test_rag_scope_classifier_returns_only_a_scope_decision(provider):
+    adapter, requests = provider(
+        content=json.dumps({"scope": "WHOLE_DOCUMENT", "confidence": 0.96})
+    )
+
+    assert adapter.classify_rag_study_scope("帮我系统复习这份资料") == {
+        "scope": "WHOLE_DOCUMENT",
+        "confidence": 0.96,
+    }
+    assert len(requests) == 1
+    prompt = requests[0]["messages"][0]["content"]
+    assert "WHOLE_DOCUMENT" in prompt
+    assert "FOCUSED" in prompt

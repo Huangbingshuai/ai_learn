@@ -48,6 +48,7 @@ def record_wrong_answer(
     receipt: dict,
     topic_key: str,
     topic_title: str,
+    question_created_at: datetime | None = None,
     answered_at: datetime | None = None,
     reopen_mastered: bool = True,
 ) -> bool:
@@ -83,6 +84,7 @@ def record_wrong_answer(
         latest_receipt=receipt,
         topic_key=topic_key,
         topic_title=topic_title,
+        question_created_at=question_created_at,
         wrong_count=1,
         first_wrong_at=when,
         last_wrong_at=when,
@@ -134,6 +136,13 @@ def record_wrong_answer(
                     ),
                     else_=MistakeItem.topic_title,
                 ),
+                "question_created_at": case(
+                    (
+                        statement.excluded.last_wrong_at >= MistakeItem.last_wrong_at,
+                        statement.excluded.question_created_at,
+                    ),
+                    else_=MistakeItem.question_created_at,
+                ),
                 "status": case((reopen_mastered, "TO_REVIEW"), else_=MistakeItem.status),
                 "mastered_at": case((reopen_mastered, None), else_=MistakeItem.mastered_at),
                 "updated_at": func.greatest(MistakeItem.updated_at, statement.excluded.updated_at),
@@ -143,17 +152,17 @@ def record_wrong_answer(
     return True
 
 
-def _topic_key(db: Session, attempt_id: str, fallback_title: str) -> tuple[str, str]:
+def _topic_key(db: Session, attempt_id: str, fallback_title: str) -> tuple[str, str, datetime | None]:
     quiz = db.scalar(
         select(Quiz).join(Attempt, Quiz.id == Attempt.quiz_id).where(Attempt.id == attempt_id)
     )
     if quiz is not None:
-        return quiz.topic_key, fallback_title or quiz.topic_title
-    return live_topic_key(fallback_title), fallback_title
+        return quiz.topic_key, fallback_title or quiz.topic_title, quiz.created_at
+    return live_topic_key(fallback_title), fallback_title, None
 
 
 def _backfill_record(db: Session, record: Record) -> int:
-    topic_key, topic_title = _topic_key(db, record.attempt_id, record.topic_title)
+    topic_key, topic_title, question_created_at = _topic_key(db, record.attempt_id, record.topic_title)
     imported = 0
     for receipt in record.answers:
         if not isinstance(receipt, dict):
@@ -171,6 +180,7 @@ def _backfill_record(db: Session, record: Record) -> int:
                 receipt=receipt,
                 topic_key=topic_key,
                 topic_title=topic_title,
+                question_created_at=question_created_at,
                 answered_at=record.completed_at,
                 reopen_mastered=False,
             )
@@ -216,6 +226,7 @@ def _backfill_incomplete_answers(db: Session, batch_size: int) -> int:
                     receipt=receipt,
                     topic_key=quiz.topic_key,
                     topic_title=quiz.topic_title,
+                    question_created_at=quiz.created_at,
                     answered_at=attempt.created_at,
                     reopen_mastered=False,
                 )

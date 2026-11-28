@@ -98,14 +98,19 @@ def install_errors(app):
 class RequestBodyLimit:
     """Reject oversized streaming requests before parsing JSON."""
 
-    def __init__(self, app, max_bytes: int = 32768):
+    def __init__(self, app, max_bytes: int = 32768, document_upload_max_bytes: int = 0):
         self.app = app
         self.max_bytes = max_bytes
+        self.document_upload_max_bytes = document_upload_max_bytes
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http" or scope["method"] not in {"POST", "PUT", "PATCH"}:
             await self.app(scope, receive, send)
             return
+
+        max_bytes = self.max_bytes
+        if scope.get("path") == "/v1/knowledge-documents" and scope.get("method") == "POST":
+            max_bytes = self.document_upload_max_bytes + 1024 * 1024
 
         payload = bytearray()
         while True:
@@ -113,7 +118,7 @@ class RequestBodyLimit:
             if message["type"] == "http.disconnect":
                 return
             chunk = message.get("body", b"")
-            if len(payload) + len(chunk) > self.max_bytes:
+            if len(payload) + len(chunk) > max_bytes:
                 error = ApiError(413, "REQUEST_TOO_LARGE", "请求内容过长，请缩短后再试。")
                 response = JSONResponse(
                     error.view(scope["state"]["request_id"]).model_dump(), error.status

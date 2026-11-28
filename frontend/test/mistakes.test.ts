@@ -30,9 +30,9 @@ function page(items: Mistake[], nextCursor: string | null = null): MistakePage {
   return { items, nextCursor, pendingCount: 3, topics: [{ topicKey: 'seasons', title: '四季成因' }] }
 }
 
-test('shows learning, question bank, answers, mistakes and profile in bottom navigation', () => {
-  assert.deepEqual(TAB_DESTINATIONS.map(({ key }) => key), ['home', 'questionBank', 'answer', 'mistakeBook', 'favorites', 'profile'])
-  assert.deepEqual(TAB_DESTINATIONS.map(({ label }) => label), ['学习', '题库', '答题', '错题本', '收藏夹', '我的'])
+test('shows the knowledge library alongside the existing bottom navigation', () => {
+  assert.deepEqual(TAB_DESTINATIONS.map(({ key }) => key), ['home', 'questionBank', 'knowledgeLibrary', 'answer', 'mistakeBook', 'favorites', 'profile'])
+  assert.deepEqual(TAB_DESTINATIONS.map(({ label }) => label), ['学习', '题库', '知识库', '答题', '错题本', '收藏夹', '我的'])
 })
 
 test('groups mistakes by topic while preserving question order within each topic', () => {

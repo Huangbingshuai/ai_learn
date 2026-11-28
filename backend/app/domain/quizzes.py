@@ -13,9 +13,11 @@ from pydantic import (
 from app.domain.topics import normalize
 
 TOTAL_QUESTIONS = 12
+MAX_WHOLE_DOCUMENT_QUESTIONS = 24
 LEGACY_QUESTION_COUNTS = frozenset({12, 20})
 RULES_VERSION = "quiz-v3"
 GRAPH_RULES_VERSION = RULES_VERSION
+RAG_RULES_VERSION = "rag-v2"
 Identifier = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
 QuestionType = Literal["single", "multi", "judge"]
 _LATIN_LETTER = re.compile(r"[A-Za-z]")
@@ -40,11 +42,7 @@ def validate_chinese_prose(value: str) -> str:
         raise ValueError("面向中国用户的题目文字必须以中文表达；必要的英文术语需放在中文表述中")
     if chinese_chars and (
         grammar_words >= 2
-        or (
-            len(words) >= 4
-            and not title_case_term
-            and latin_chars > max(10, chinese_chars * 2)
-        )
+        or (len(words) >= 4 and not title_case_term and latin_chars > max(10, chinese_chars * 2))
     ):
         raise ValueError("面向中国用户的题目内容必须以中文表达，不能夹带英文句子")
     return value
@@ -109,11 +107,17 @@ class Question(QuizModel):
 class QuizSpec(QuizModel):
     title: str = Field(min_length=1, max_length=100)
     takeaways: list[Takeaway] = Field(min_length=1, max_length=8)
-    questions: list[Question] = Field(min_length=1, max_length=20)
+    questions: list[Question] = Field(min_length=1, max_length=MAX_WHOLE_DOCUMENT_QUESTIONS)
 
 
 def validate_quiz(
-    raw: dict, topic: dict, *, strict_options: bool = False, allow_partial: bool = False
+    raw: dict,
+    topic: dict,
+    *,
+    strict_options: bool = False,
+    allow_partial: bool = False,
+    minimum_questions: int = 6,
+    maximum_questions: int = TOTAL_QUESTIONS,
 ) -> QuizSpec:
     spec = QuizSpec.model_validate(raw)
     for question in spec.questions:
@@ -123,10 +127,14 @@ def validate_quiz(
     stems = {normalize(q.stem) for q in spec.questions}
     question_count = len(spec.questions)
     if allow_partial:
-        if not 6 <= question_count <= TOTAL_QUESTIONS:
-            raise ValueError("A partial quiz must contain between 6 and 12 questions")
-        if question_count == TOTAL_QUESTIONS and {q.type for q in spec.questions} != {
-            "single", "multi", "judge"
+        if not minimum_questions <= question_count <= maximum_questions:
+            raise ValueError(
+                f"A partial quiz must contain between {minimum_questions} and {maximum_questions} questions"
+            )
+        if question_count == maximum_questions and {q.type for q in spec.questions} != {
+            "single",
+            "multi",
+            "judge",
         }:
             raise ValueError("A complete quiz must include single, multi and judge questions")
     elif {q.type for q in spec.questions} != {"single", "multi", "judge"}:

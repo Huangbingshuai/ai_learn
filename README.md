@@ -51,16 +51,7 @@ uv run --locked uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 本地数据库默认监听 `127.0.0.1:55432`，API 文档地址为 <http://127.0.0.1:8000/docs>。后端设置见 `backend/.env.example`；配置微信登录、模型或检索服务时，将对应凭证填入本机 `backend/.env`，不要提交密钥。
 
-### 启动 AI 工作进程
-
-另开一个终端，在仓库根目录执行：
-
-```bash
-cd backend
-uv run --locked python -m app.worker
-```
-
-出题和 AI 学习总结由工作进程处理。默认模型供应商为千问；所需 API 密钥及 DeepSeek 备选配置见 `backend/.env.example`。
+开发环境的 API 启动时会同时启动常驻工作进程，负责处理出题、学习总结和资料上传任务；保持 API 终端运行即可。默认模型供应商为千问；所需 API 密钥及 DeepSeek 备选配置见 `backend/.env.example`。生产环境仍需单独部署 `python -m app.worker` 工作进程。
 
 ### 启动小程序
 
@@ -105,3 +96,4 @@ npm --prefix frontend test
 - [方案设计文档](docs/方案设计文档.md)
 - [最终版本需求分析文档](docs/最终版本需求分析文档.md)
 - [运行与验收](docs/运行与验收.md)
+- [知识库部署与运维](docs/知识库部署与运维.md)

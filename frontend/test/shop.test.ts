@@ -62,7 +62,7 @@ test('tapping the cover character toggles pose and its matching character-specif
     assert.equal(toggleCoverExpression('greeting'), 'surprised')
     assert.equal(toggleCoverExpression('surprised'), 'greeting')
   }
-  assert.equal(homeCharacterDialogue(null, 'greeting'), '一起探索吧！')
+  assert.equal(homeCharacterDialogue(null, 'greeting'), '走吧，今天也去发现新东西！')
 })
 
 test('the backpack contains only characters owned by the current shop account', () => {

@@ -9,7 +9,7 @@ import discover from '../assets/student-discover.webp'
 import confident from '../assets/student-confident.webp'
 import celebrate from '../assets/student-celebrate.webp'
 import { Action, ComicRow, ErrorNote, StatusPanel } from '../components/comic'
-import { FIRST_POLL_DELAY, formatCompletionDate, makeKey, nextPollDelay, questionTypeLabels } from './flow'
+import { FIRST_POLL_DELAY, formatCompletionDate, formatDateDivider, formatTimeOnly, makeKey, nextPollDelay, questionTypeLabels } from './flow'
 import { ProgressMeter, ReceiptView } from './quiz'
 import { resultTier, resultTitles } from './result-style'
 import { OutfitImage, type OutfitPose } from './outfits'
@@ -116,11 +116,18 @@ export function HistoryScreen({ onHome, onQuestionBank, onRecord }: {
       void load(undefined, next)
     }} />
     <View className='comic-row-list history-list'>
-      {items.map((item, index) => <ComicRow key={item.recordId} mint={index === 0}
-        secondary={`${formatCompletionDate(item.completedAt)} · 答对 ${item.correctCount} / ${item.totalQuestions}`}
-        onClick={() => onRecord(item.recordId)}>
-        {item.topicTitle}
-      </ComicRow>)}
+      {items.map((item, index) => {
+        const date = formatDateDivider(item.completedAt)
+        const previousDate = index > 0 ? formatDateDivider(items[index - 1].completedAt) : null
+        return <View className='history-entry' key={item.recordId}>
+          {date !== previousDate && <Text className='topic-date-divider'>{date}</Text>}
+          <ComicRow mint={index === 0}
+            secondary={`${formatTimeOnly(item.completedAt)} · 答对 ${item.correctCount} / ${item.totalQuestions}`}
+            onClick={() => onRecord(item.recordId)}>
+            {item.topicTitle}
+          </ComicRow>
+        </View>
+      })}
     </View>
     {cursor && <View className='actions'>
       {error && <ErrorNote>{error}</ErrorNote>}

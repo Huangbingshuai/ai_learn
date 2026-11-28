@@ -5,7 +5,7 @@ import { api, type PendingGeneration } from '../api/client'
 import { attemptNeedsRegeneration, messageForError, RequestError } from '../api/request'
 import type { Attempt, GenerationJob, QuizGroup } from '../api/types'
 import { Action, Tape } from '../components/comic'
-import { advanceGenerationProgress, FIRST_POLL_DELAY, formatElapsed, generationPhases, nextPollDelay } from './flow'
+import { advanceGenerationProgress, FIRST_POLL_DELAY, formatElapsed, generationPhaseLabel, nextPollDelay } from './flow'
 
 export type GenerationIntent =
   | PendingGeneration
@@ -26,6 +26,9 @@ function jobFailure(job: GenerationJob): Failure {
   }
   if (issue?.code === 'SOURCE_INSUFFICIENT') {
     return { title: '这个主题的依据不足', description: '找到的资料还支撑不了足够多的有依据题目。可以缩小范围或换个主题。', retry, requestId: issue.requestId }
+  }
+  if (issue?.code === 'RAG_EVIDENCE_INSUFFICIENT') {
+    return { title: '所选资料和问题关联不足', description: issue.message, retry: 'new', requestId: issue.requestId }
   }
   if (issue?.code === 'TOPIC_NEEDS_CLARIFICATION') {
     return { title: '想了解哪一部分？', description: issue.message, retry, requestId: issue.requestId }
@@ -189,11 +192,15 @@ export function GenerationScreen({ intent, visible, inline = false, onCancel, on
   }, [attemptKey, failure, intentIdentity, retryTrigger, visible])
 
   const live = intent.kind === 'generate'
+  const wholeDocument = Boolean(live && (
+    status?.studyScope === 'WHOLE_DOCUMENT'
+    || (intent.input.source === 'RAG' && !intent.input.topic.trim())
+  ))
   const title = live ? status?.topicTitle || intent.title : intent.title
   const createdAt = status?.createdAt ? Date.parse(status.createdAt) : NaN
   const startedAt = Number.isFinite(createdAt) ? createdAt : live ? intent.requestedAt : now
   const phase = status?.status === 'SUCCEEDED' ? '正在打开练习'
-    : status?.phase ? generationPhases[status.phase]
+    : status?.phase ? generationPhaseLabel(status.phase, wholeDocument)
       : status?.status === 'QUEUED' ? '排队中'
         : status ? '准备开始处理' : jobId.current ? '读取出题进度' : '正在提交主题'
   if (generationProgress.current.phase !== status?.phase) {
@@ -202,7 +209,12 @@ export function GenerationScreen({ intent, visible, inline = false, onCancel, on
   }
   const elapsedMs = Math.max(0, now - generationProgress.current.phaseStartedAt)
   const percent = status?.status === 'SUCCEEDED' ? 100
-    : advanceGenerationProgress(generationProgress.current.percent, status?.phase, elapsedMs)
+    : advanceGenerationProgress(
+      generationProgress.current.percent,
+      status?.phase,
+      elapsedMs,
+      wholeDocument ? status?.coverageProgress ?? null : undefined,
+    )
   generationProgress.current.percent = percent
 
   if (inline) {

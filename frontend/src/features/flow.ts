@@ -45,9 +45,9 @@ export function topicLength(input: string): number {
   return Array.from(input.trim()).length
 }
 
-export function topicInputError(input: string): string | undefined {
+export function topicInputError(input: string, options: { hasDocument?: boolean } = {}): string | undefined {
   const length = topicLength(input)
-  if (length === 0) return '请输入想学的主题，或在下方选一个。'
+  if (length === 0) return options.hasDocument ? undefined : '请输入想学的主题，或在下方选一个。'
   if (length < 2 || length > 80) return '主题需要 2–80 字，请调整后再试。'
 }
 
@@ -57,6 +57,15 @@ export const generationPhases = {
   GENERATING: '生成题目',
   VERIFYING: '核验答案与讲解',
 } as const
+
+export function generationPhaseLabel(
+  phase: keyof typeof generationPhases | null | undefined,
+  wholeDocument: boolean,
+): string | undefined {
+  if (!phase) return undefined
+  if (wholeDocument && phase === 'READING_SOURCES') return '阅读整份资料并整理考点'
+  return generationPhases[phase]
+}
 
 const generationProgressRanges: Record<keyof typeof generationPhases, [number, number]> = {
   RESOLVING_TOPIC: [6, 22],
@@ -70,12 +79,22 @@ export function generationProgressPercent(phase: keyof typeof generationPhases |
   return Math.min(end, start + Math.floor(Math.max(0, elapsedMs) / 2500))
 }
 
+export type CoverageProgress = { completedBatches: number; totalBatches: number }
+
+function coveredBatchPercent(progress?: CoverageProgress | null): number | undefined {
+  if (!progress || progress.totalBatches <= 0 || progress.completedBatches < 0) return undefined
+  return Math.max(22, Math.min(48, 22 + Math.floor(26 * progress.completedBatches / progress.totalBatches)))
+}
+
 export function advanceGenerationProgress(
   previousPercent: number,
   phase: keyof typeof generationPhases | null | undefined,
   elapsedMs: number,
+  coverageProgress?: CoverageProgress | null,
 ): number {
-  return Math.max(previousPercent, generationProgressPercent(phase, elapsedMs))
+  const percent = phase === 'READING_SOURCES' && coverageProgress === null ? 22
+    : phase === 'READING_SOURCES' ? coveredBatchPercent(coverageProgress) : undefined
+  return Math.max(previousPercent, percent ?? generationProgressPercent(phase, elapsedMs))
 }
 
 export function formatElapsed(startedAt: number, now = Date.now()): string {
@@ -92,6 +111,22 @@ export function formatCompletionDate(timestamp: string): string {
   const date = new Date(timestamp)
   const pad = (value: number) => String(value).padStart(2, '0')
   return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日 ${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
+export function formatDateDivider(timestamp?: string | null): string {
+  if (!timestamp) return '创建时间未知'
+  const date = new Date(timestamp)
+  if (Number.isNaN(date.getTime())) return '创建时间未知'
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return `${date.getFullYear()}/${pad(date.getMonth() + 1)}/${pad(date.getDate())}`
+}
+
+export function formatTimeOnly(timestamp?: string | null): string {
+  if (!timestamp) return '--:--:--'
+  const date = new Date(timestamp)
+  if (Number.isNaN(date.getTime())) return '--:--:--'
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
 }
 
 export function makeKey(): string {

@@ -1,5 +1,6 @@
 """User-owned favorite questions."""
 from uuid import UUID
+from datetime import datetime
 
 from fastapi import APIRouter, Response
 from pydantic import BaseModel
@@ -18,6 +19,7 @@ class FavoriteView(BaseModel):
     fingerprint: str
     topicKey: str
     topicTitle: str
+    questionCreatedAt: datetime | None
 
 
 def _owned_question(db, user_id, attempt_id, question_id):
@@ -42,10 +44,11 @@ def add_favorite(attempt_id: UUID, question_id: str, db: DB, user_id: CurrentUse
         db.execute(insert(FavoriteItem).values(
             user_id=user_id, fingerprint=fingerprint, question_snapshot=question,
             evidence=quiz.evidence, topic_key=quiz.topic_key, topic_title=quiz.topic_title,
-            created_at=utcnow(),
+            question_created_at=quiz.created_at, created_at=utcnow(),
         ).on_conflict_do_nothing(constraint='uq_favorite_user_fingerprint'))
         item = db.scalar(select(FavoriteItem).where(FavoriteItem.user_id == user_id, FavoriteItem.fingerprint == fingerprint))
-        return FavoriteView(fingerprint=item.fingerprint, topicKey=item.topic_key, topicTitle=item.topic_title)
+        return FavoriteView(fingerprint=item.fingerprint, topicKey=item.topic_key, topicTitle=item.topic_title,
+                            questionCreatedAt=item.question_created_at)
 
 
 @router.get('/attempts/{attempt_id}/favorites/{question_id}')
@@ -61,7 +64,8 @@ def list_favorites(db: DB, user_id: CurrentUser):
     rows = db.scalars(select(FavoriteItem).where(FavoriteItem.user_id == user_id,
         exists().where(SavedTopic.user_id == user_id, SavedTopic.topic_key == FavoriteItem.topic_key),
     ).order_by(FavoriteItem.created_at.desc(), FavoriteItem.id.desc())).all()
-    return {'items': [FavoriteView(fingerprint=i.fingerprint, topicKey=i.topic_key, topicTitle=i.topic_title) for i in rows]}
+    return {'items': [FavoriteView(fingerprint=i.fingerprint, topicKey=i.topic_key, topicTitle=i.topic_title,
+                                   questionCreatedAt=i.question_created_at) for i in rows]}
 
 
 @router.delete('/favorites/{fingerprint}', status_code=204)

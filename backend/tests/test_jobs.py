@@ -5,7 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
-from app.db import GenerationJob, RateLimit, utcnow
+from app.db import GenerationJob, KnowledgeDocument, RateLimit, User, utcnow
 from app.main import create_app
 from app.worker.queue import Worker
 
@@ -60,6 +60,61 @@ def test_invalid_topic_does_not_enqueue(client, login, database, topic, code):
     assert result.json()["code"] == code
     with database() as db:
         assert db.scalar(select(func.count()).select_from(GenerationJob)) == 0
+
+
+def test_blank_question_with_ready_document_enqueues_rag_job(client, login, database):
+    headers = login()
+    now = utcnow()
+    with database.begin() as db:
+        user_id = db.scalar(select(User.id))
+        document = KnowledgeDocument(
+            user_id=user_id,
+            filename="完整资料.txt",
+            media_type="text/plain",
+            size_bytes=100,
+            storage_key="test/complete-material.txt",
+            status="READY",
+            extracted_text="资料正文",
+            created_at=now,
+            updated_at=now,
+        )
+        db.add(document)
+        db.flush()
+        document_id = document.id
+
+    result = client.post(
+        "/v1/generation-jobs",
+        json={"topic": "  ", "documentId": document_id},
+        headers={**headers, "Idempotency-Key": "blank-rag-question"},
+    )
+
+    assert result.status_code == 202, result.text
+    duplicate = client.post(
+        "/v1/generation-jobs",
+        json={"documentId": document_id},
+        headers={**headers, "Idempotency-Key": "blank-rag-question"},
+    )
+    assert duplicate.status_code == 202
+    assert duplicate.json() == result.json()
+    with database() as db:
+        job = db.get(GenerationJob, result.json()["jobId"])
+        assert job.source == "RAG"
+        assert job.source_document_id == document_id
+        assert job.topic_input is None
+        assert job.checkpoint["ragDocumentId"] == document_id
+    with database.begin() as db:
+        job = db.get(GenerationJob, result.json()["jobId"])
+        job.phase = "READING_SOURCES"
+        job.checkpoint = {
+            **job.checkpoint,
+            "ragStudyScope": "WHOLE_DOCUMENT",
+            "ragCoverageProgress": {"completedBatches": 2, "totalBatches": 5},
+        }
+    progress = client.get(
+        f"/v1/generation-jobs/{result.json()['jobId']}", headers=headers
+    ).json()
+    assert progress["studyScope"] == "WHOLE_DOCUMENT"
+    assert progress["coverageProgress"] == {"completedBatches": 2, "totalBatches": 5}
 
 
 def test_new_topic_enqueues_without_catalog_match(client, login, database):

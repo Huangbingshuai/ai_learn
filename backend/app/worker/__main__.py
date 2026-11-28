@@ -6,6 +6,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.config import Settings
 from app.db import make_session_factory
 from app.worker.ai import build_ai
+from app.worker.documents import DocumentProcessingWorker
 from app.worker.queue import Worker
 
 logger = logging.getLogger(__name__)
@@ -21,6 +22,9 @@ def main() -> None:
         raise SystemExit(str(error)) from None
 
     worker = Worker(settings, make_session_factory(settings.database_url), ai)
+    document_worker = DocumentProcessingWorker(
+        settings, make_session_factory(settings.database_url)
+    )
     next_cleanup = 0.0
     try:
         while True:
@@ -29,6 +33,8 @@ def main() -> None:
                     worker.cleanup()
                     next_cleanup = monotonic() + CLEANUP_INTERVAL_SECONDS
                 if worker.process_once():
+                    continue
+                if document_worker.process_once():
                     continue
             except SQLAlchemyError as error:
                 logger.warning(

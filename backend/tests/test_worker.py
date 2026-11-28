@@ -8,8 +8,9 @@ from uuid import uuid4
 import pytest
 
 from app import db
+from app.domain.quizzes import MAX_WHOLE_DOCUMENT_QUESTIONS, RAG_RULES_VERSION, validate_quiz
 from app.worker.ai import AIError
-from tests.topic_fixtures import get_topic_version
+from tests.topic_fixtures import get_topic_version, load_fixed_quiz
 
 DATA = Path(__file__).resolve().parent / "fixtures" / "topics"
 
@@ -244,3 +245,183 @@ def test_summary_day_quota_binds_real_model_calls_and_keeps_basic_result(
         )
         assert blocked.error_retryable
         assert session.get(db.Record, second).correct_count == 12
+
+
+def test_legacy_rag_job_upgrade_pins_focused_scope(worker_module, database, settings):
+    now = db.utcnow()
+    token = db.new_id()
+    with database.begin() as session:
+        user = db.User(app_id="test-wechat", openid=uuid4().hex)
+        session.add(user)
+        session.flush()
+        document = db.KnowledgeDocument(
+            user_id=user.id,
+            filename="资料.txt",
+            media_type="text/plain",
+            size_bytes=20,
+            storage_key=f"test/{uuid4().hex}.txt",
+            status="READY",
+            extracted_text="资料正文",
+            created_at=now,
+            updated_at=now,
+        )
+        session.add(document)
+        session.flush()
+        job = db.GenerationJob(
+            user_id=user.id,
+            source="RAG",
+            source_document_id=document.id,
+            topic_input="定向学习问题",
+            topic_title=document.filename,
+            checkpoint={"routeSource": "RAG"},
+            input_digest=uuid4().hex.ljust(64, "0"),
+            idempotency_key=uuid4().hex,
+            status="RUNNING",
+            phase=None,
+            next_run_at=now,
+            lease_until=now + timedelta(minutes=1),
+            lease_token=token,
+            created_at=now,
+            expires_at=now + timedelta(minutes=10),
+            model_name=settings.ai_model,
+            model_policy={"version": 1, "stages": {}},
+            rules_version="rag-v1",
+        )
+        session.add(job)
+        session.flush()
+        job_id, document_id = job.id, document.id
+
+    worker = worker_module.Worker(settings, database, FakeAI())
+    received = {}
+
+    def capture(_claim, checkpoint, _user_id, _document_id, _question):
+        received.update(checkpoint)
+
+    worker._generate_rag_graph = capture
+    claim = worker_module._Claim(db.GenerationJob, job_id, token)
+    worker._generate(claim)
+
+    with database() as session:
+        upgraded = session.get(db.GenerationJob, job_id)
+        assert upgraded.rules_version == RAG_RULES_VERSION
+        assert upgraded.checkpoint["ragStudyScope"] == "FOCUSED"
+        assert upgraded.checkpoint["ragDocumentId"] == document_id
+    assert received["ragStudyScope"] == "FOCUSED"
+
+
+def test_whole_document_rag_gets_its_own_model_call_budget(worker_module, settings):
+    worker = worker_module.Worker(settings, None, FakeAI(), search=object())
+    whole_document = db.GenerationJob(
+        source="RAG", checkpoint={"ragStudyScope": "WHOLE_DOCUMENT"}
+    )
+    focused = db.GenerationJob(source="RAG", checkpoint={"ragStudyScope": "FOCUSED"})
+
+    assert worker._call_limit(whole_document) == settings.max_rag_document_calls
+    assert worker._call_limit(focused) == settings.max_generation_calls
+
+
+@pytest.mark.parametrize("question_count", [1, MAX_WHOLE_DOCUMENT_QUESTIONS])
+def test_whole_document_publication_enters_question_bank_and_answer_snapshot(
+    client, login, database, settings, worker_module, question_count
+):
+    headers = login()
+    user_id = client.get("/v1/me", headers=headers).json()["userId"]
+    now = db.utcnow()
+    token = db.new_id()
+    topic_key = f"whole-document-{question_count}"
+    source = get_topic_version("seasons", "v1")
+    with database.begin() as session:
+        document = db.KnowledgeDocument(
+            user_id=user_id,
+            filename="整份资料.pdf",
+            media_type="application/pdf",
+            size_bytes=100,
+            storage_key=f"test/{uuid4().hex}.pdf",
+            status="READY",
+            extracted_text="资料正文",
+            created_at=now,
+            updated_at=now,
+        )
+        session.add(document)
+        session.flush()
+        job = db.GenerationJob(
+            user_id=user_id,
+            source="RAG",
+            source_document_id=document.id,
+            topic_input=None,
+            topic_title=topic_key,
+            input_digest=uuid4().hex.ljust(64, "0"),
+            idempotency_key=uuid4().hex,
+            status="RUNNING",
+            phase="VERIFYING",
+            next_run_at=now,
+            lease_until=now + timedelta(minutes=5),
+            lease_token=token,
+            checkpoint={"ragStudyScope": "WHOLE_DOCUMENT"},
+            created_at=now,
+            expires_at=now + timedelta(minutes=10),
+            model_name=settings.ai_model,
+            rules_version=RAG_RULES_VERSION,
+        )
+        session.add(job)
+        session.flush()
+        job_id = job.id
+
+    topic = {
+        "topicKey": topic_key,
+        "title": "整份资料",
+        "version": RAG_RULES_VERSION,
+        "scope": "系统学习整份资料",
+        "evidenceAt": now.isoformat(),
+        "evidence": source["evidence"],
+    }
+    templates = {question["type"]: question for question in load_fixed_quiz()["questions"]}
+    raw_quiz = deepcopy(load_fixed_quiz())
+    raw_quiz["questions"] = []
+    for index in range(question_count):
+        question_type = ["single", "multi", "judge"][index % 3] if question_count > 1 else "single"
+        question = deepcopy(templates[question_type])
+        question["questionId"] = f"whole-{index + 1:02d}"
+        question["stem"] += f"（第 {index + 1} 个角度）"
+        raw_quiz["questions"].append(question)
+    quiz = validate_quiz(
+        raw_quiz,
+        topic,
+        allow_partial=True,
+        minimum_questions=1,
+        maximum_questions=MAX_WHOLE_DOCUMENT_QUESTIONS,
+    ).model_dump(mode="json", by_alias=True)
+    worker = worker_module.Worker(settings, database, FakeAI(), search=object())
+    worker._publish_generation(
+        worker_module._Claim(db.GenerationJob, job_id, token), topic, quiz, source["evidence"]
+    )
+
+    bank = client.get("/v1/topics", headers=headers).json()
+    assert any(item["topicKey"] == topic_key for item in bank["items"])
+    opened = client.post(f"/v1/topics/{topic_key}/quiz", headers=headers)
+    assert opened.status_code == 200
+    attempt_response = client.post(
+        "/v1/attempts",
+        json={"quizId": opened.json()["quizId"]},
+        headers={**headers, "Idempotency-Key": f"start-{topic_key}"},
+    )
+    assert attempt_response.status_code == 201
+    attempt = attempt_response.json()
+    assert attempt["totalQuestions"] == question_count
+
+    final_answer = None
+    for question in quiz["questions"]:
+        final_answer = client.put(
+            f"/v1/attempts/{attempt['attemptId']}/answers/{question['questionId']}",
+            json={"selectedOptionIds": question["correctOptionIds"]},
+            headers=headers,
+        )
+        assert final_answer.status_code == 200
+    assert final_answer is not None and final_answer.json()["recordId"]
+    with database() as session:
+        record = session.get(db.Record, final_answer.json()["recordId"])
+        assert len(record.answers) == question_count
+        assert record.answers[-1]["question"]["questionId"] == quiz["questions"][-1]["questionId"]
+    listed = client.get("/v1/topics", headers=headers).json()
+    saved = next(item for item in listed["items"] if item["topicKey"] == topic_key)
+    assert saved["totalQuestions"] == question_count

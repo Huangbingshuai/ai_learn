@@ -642,6 +642,7 @@ def submit_answer(
                 receipt=receipt.model_dump(mode="json"),
                 topic_key=quiz.topic_key,
                 topic_title=quiz.topic_title,
+                question_created_at=quiz.created_at,
                 answered_at=utcnow(),
             )
         return receipt

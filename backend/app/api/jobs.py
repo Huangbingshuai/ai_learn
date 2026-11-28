@@ -10,8 +10,8 @@ from sqlalchemy.dialects.postgresql import insert
 from app.api.attempts import key_conflict
 from app.api.dependencies import DB, CurrentUser, IdempotencyKey, digest
 from app.api.errors import ApiError, ErrorView, not_found
-from app.db import GenerationJob, Quiz, SavedTopic, User, utcnow
-from app.domain.quizzes import GRAPH_RULES_VERSION
+from app.db import GenerationJob, KnowledgeDocument, Quiz, SavedTopic, User, utcnow
+from app.domain.quizzes import GRAPH_RULES_VERSION, RAG_RULES_VERSION
 from app.domain.topics import (
     SAVED_SOURCE_MAX_AGE,
     normalize,
@@ -33,13 +33,30 @@ router = APIRouter(
 
 class GenerateQuiz(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
-    topic: str | None = Field(default=None, min_length=2, max_length=80)
+    source: Literal["TOPIC", "RAG"] = "TOPIC"
+    topic: str | None = Field(default=None, max_length=80)
     topicKey: str | None = Field(default=None, pattern=r"^[a-z0-9_-]{1,64}$")
+    documentId: UUID | None = None
 
     @model_validator(mode="after")
     def require_one_input(self):
+        if self.documentId is not None:
+            self.source = "RAG"
+            if self.topicKey is not None:
+                raise ValueError("RAG generation requires a document, not a saved topic")
+            if self.topic == "":
+                self.topic = None
+            elif self.topic is not None and len(self.topic) < 2:
+                raise ValueError("Enter at least two characters")
+            return self
         if (self.topic is None) == (self.topicKey is None):
             raise ValueError("Choose a saved topic or enter a topic")
+        if self.topic is not None and len(self.topic) < 2:
+            raise ValueError("Enter at least two characters")
+        if (self.source == "RAG") != (self.documentId is not None):
+            raise ValueError("RAG generation requires one ready document")
+        if self.source == "RAG" and self.topicKey is not None:
+            raise ValueError("RAG generation requires a question, not a saved topic")
         return self
 
 
@@ -48,6 +65,8 @@ class GenerationView(BaseModel):
     status: Literal["QUEUED", "RUNNING", "SUCCEEDED", "FAILED"]
     topicTitle: str
     phase: Literal["RESOLVING_TOPIC", "READING_SOURCES", "GENERATING", "VERIFYING"] | None = None
+    studyScope: Literal["FOCUSED", "WHOLE_DOCUMENT"] | None = None
+    coverageProgress: dict[str, int] | None = None
     createdAt: datetime
     quizId: str | None = None
     quizExpiresAt: datetime | None = None
@@ -58,7 +77,7 @@ def _job_statement(user_id: str):
     return (
         select(GenerationJob, Quiz)
         .outerjoin(Quiz, Quiz.job_id == GenerationJob.id)
-        .where(GenerationJob.user_id == user_id, GenerationJob.source == "TOPIC")
+        .where(GenerationJob.user_id == user_id, GenerationJob.source.in_(("TOPIC", "RAG")))
     )
 
 
@@ -74,6 +93,14 @@ def _job_view(job: GenerationJob, quiz: Quiz | None, request: Request) -> Genera
         if quiz
         else (job.topic_title or job.topic_input or _topic_title(job.topic_key)),
         phase=job.phase,
+        studyScope=(job.checkpoint or {}).get("ragStudyScope")
+        if (job.checkpoint or {}).get("ragStudyScope") in {"FOCUSED", "WHOLE_DOCUMENT"}
+        else None,
+        coverageProgress=(job.checkpoint or {}).get("ragCoverageProgress")
+        if isinstance((job.checkpoint or {}).get("ragCoverageProgress"), dict)
+        and isinstance((job.checkpoint or {}).get("ragCoverageProgress", {}).get("completedBatches"), int)
+        and isinstance((job.checkpoint or {}).get("ragCoverageProgress", {}).get("totalBatches"), int)
+        else None,
         createdAt=job.created_at,
     )
     now = utcnow()
@@ -114,8 +141,20 @@ def create_job(
     normalized = normalize(body.topic) if body.topic else None
     if normalized is not None and not any(char.isalnum() for char in normalized):
         raise ApiError(422, "INVALID_INPUT", "请输入想学习的主题或问题。")
-    input_digest = digest(normalized if normalized is not None else f"saved:{body.topicKey}")
-    same_job = _job_statement(user_id).where(GenerationJob.idempotency_key == idempotency_key)
+    input_digest = (
+        digest(f"RAG|{body.documentId}|{normalized}")
+        if body.source == "RAG"
+        else digest(normalized if normalized is not None else f"saved:{body.topicKey}")
+    )
+    same_job = (
+        select(GenerationJob, Quiz)
+        .outerjoin(Quiz, Quiz.job_id == GenerationJob.id)
+        .where(
+            GenerationJob.user_id == user_id,
+            GenerationJob.source == body.source,
+            GenerationJob.idempotency_key == idempotency_key,
+        )
+    )
     settings = request.app.state.settings
 
     with db.begin():
@@ -132,7 +171,7 @@ def create_job(
             select(GenerationJob)
             .where(
                 GenerationJob.user_id == user_id,
-                GenerationJob.source == "TOPIC",
+                GenerationJob.source.in_(("TOPIC", "RAG")),
                 GenerationJob.status.in_(("QUEUED", "RUNNING")),
                 GenerationJob.expires_at > now,
             )
@@ -144,6 +183,8 @@ def create_job(
 
         saved = None
         if body.topicKey:
+            if body.source != "TOPIC":
+                raise ApiError(422, "INVALID_INPUT", "知识库出题请引用一份可用资料。")
             saved = db.get(SavedTopic, (user_id, body.topicKey))
             if saved is None:
                 raise not_found()
@@ -172,21 +213,41 @@ def create_job(
             else:
                 checkpoint = {"savedScope": saved.scope}
                 topic_input = saved.original_input or saved.title[:80]
+        source_document = None
+        if body.source == "RAG":
+            source_document = db.scalar(
+                select(KnowledgeDocument).where(
+                    KnowledgeDocument.id == str(body.documentId),
+                    KnowledgeDocument.user_id == user_id,
+                )
+            )
+            if source_document is None:
+                raise not_found()
+            if source_document.status != "READY":
+                raise ApiError(
+                    409, "DOCUMENT_NOT_READY", "所选资料仍在处理中，请完成后再生成。", True
+                )
+            topic_title = source_document.filename[:100]
         checkpoint = {
             **(checkpoint or {}),
             "inputSource": "saved_topic" if saved else "question",
         }
+        if source_document is not None:
+            checkpoint.update(ragDocumentId=source_document.id, routeSource="RAG")
         try:
             model_policy = settings.quiz_model_policy()
         except ValueError:
-            raise ApiError(503, "MODEL_CONFIGURATION_INVALID", "生成服务暂时不可用，请稍后重试。", True) from None
+            raise ApiError(
+                503, "MODEL_CONFIGURATION_INVALID", "生成服务暂时不可用，请稍后重试。", True
+            ) from None
         job_id = db.scalar(
             insert(GenerationJob)
             .values(
                 user_id=user_id,
-                source="TOPIC",
+                source=body.source,
                 topic_key=topic_key,
                 topic_version=topic_version,
+                source_document_id=source_document.id if source_document else None,
                 topic_title=topic_title,
                 topic_input=topic_input,
                 checkpoint=checkpoint,
@@ -199,7 +260,7 @@ def create_job(
                 expires_at=now + timedelta(minutes=settings.job_minutes),
                 model_name=settings.ai_model,
                 model_policy=model_policy,
-                rules_version=GRAPH_RULES_VERSION,
+                rules_version=RAG_RULES_VERSION if body.source == "RAG" else GRAPH_RULES_VERSION,
             )
             .on_conflict_do_nothing(constraint="uq_generation_idempotency")
             .returning(GenerationJob.id)
@@ -224,11 +285,18 @@ def current_job(db: DB, user_id: CurrentUser, request: Request) -> GenerationVie
     now = utcnow()
     result = db.execute(
         _job_statement(user_id)
-        .where(or_(
-            and_(GenerationJob.status.in_(("QUEUED", "RUNNING")), GenerationJob.expires_at > now),
-            and_(GenerationJob.status == "SUCCEEDED", Quiz.expires_at > now),
-            and_(GenerationJob.status == "FAILED", GenerationJob.created_at > now - timedelta(hours=24)),
-        ))
+        .where(
+            or_(
+                and_(
+                    GenerationJob.status.in_(("QUEUED", "RUNNING")), GenerationJob.expires_at > now
+                ),
+                and_(GenerationJob.status == "SUCCEEDED", Quiz.expires_at > now),
+                and_(
+                    GenerationJob.status == "FAILED",
+                    GenerationJob.created_at > now - timedelta(hours=24),
+                ),
+            )
+        )
         .order_by(
             (GenerationJob.status.in_(("QUEUED", "RUNNING"))).desc(),
             GenerationJob.created_at.desc(),

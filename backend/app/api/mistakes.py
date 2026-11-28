@@ -30,6 +30,7 @@ class MistakeView(BaseModel):
     latestReceipt: dict
     topicKey: str
     topicTitle: str
+    questionCreatedAt: datetime | None
     wrongCount: int
     firstWrongAt: datetime
     lastWrongAt: datetime
@@ -61,6 +62,7 @@ def _view(item: MistakeItem) -> MistakeView:
         latestReceipt=item.latest_receipt,
         topicKey=item.topic_key,
         topicTitle=item.topic_title,
+        questionCreatedAt=item.question_created_at,
         wrongCount=item.wrong_count,
         firstWrongAt=item.first_wrong_at,
         lastWrongAt=item.last_wrong_at,

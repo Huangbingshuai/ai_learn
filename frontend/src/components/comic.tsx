@@ -65,11 +65,11 @@ export function EvidenceSheet({ evidence, onClose }: { evidence: Evidence[]; onC
   return <Sheet title='题目依据' onClose={onClose}>
     {evidence.map((item) => <View className='evidence-item' key={item.evidenceId}>
       <Text className='h3'>{item.sourceTitle}</Text>
-      <Text className='source-caption'>来源 · {item.sourceOrganization}</Text>
+      <Text className='source-caption'>{item.location ? `资料位置 · ${item.location}` : `来源 · ${item.sourceOrganization}`}</Text>
       <Text className='source-quote' userSelect>{item.text}</Text>
-      <Button className='source-link ui-button' hoverClass='none' onClick={() => { void copyLink(item.sourceUrl) }}>
+      {item.sourceUrl && <Button className='source-link ui-button' hoverClass='none' onClick={() => { void copyLink(item.sourceUrl!) }}>
         复制出处链接 ↗
-      </Button>
+      </Button>}
     </View>)}
   </Sheet>
 }
@@ -79,15 +79,22 @@ export function Sheet({ title, onClose, children, scrollable = true }: PropsWith
   onClose: () => void
   scrollable?: boolean
 }>) {
-  return <View className='sheet-overlay'>
+  const { windowWidth, windowHeight, screenHeight, statusBarHeight = 0, safeArea } = Taro.getWindowInfo()
+  const menu = Taro.getMenuButtonBoundingClientRect()
+  const scale = windowWidth / 375
+  const safeTop = Math.max(menu.bottom + 8 * scale, statusBarHeight + 53 * scale)
+  const safeBottom = safeArea ? Math.max(0, screenHeight - safeArea.bottom) : 0
+  const maxHeight = Math.max(240, windowHeight - safeTop - safeBottom - 12 * scale)
+  const contentMaxHeight = Math.max(120, maxHeight - 108 * scale)
+  return <View className='sheet-overlay' style={{ paddingTop: `${safeTop}px`, paddingBottom: `${safeBottom + 6 * scale}px` }}>
     <View className='sheet-mask' onClick={onClose} />
-    <View className='sheet' aria-role='dialog' aria-label={title}>
+    <View className='sheet' style={{ maxHeight: `${maxHeight}px` }} aria-role='dialog' aria-label={title}>
       <View className='sheet-header'>
         <Text className='h2'>{title}</Text>
         <Button className='sheet-close ui-button' hoverClass='row-press' aria-label='关闭' onClick={onClose}>×</Button>
       </View>
       {scrollable
-        ? <ScrollView className='sheet-content' scrollY>{children}</ScrollView>
+        ? <ScrollView className='sheet-content' style={{ maxHeight: `${contentMaxHeight}px` }} scrollY>{children}</ScrollView>
         : <View className='sheet-content sheet-content-static'>{children}</View>}
     </View>
   </View>

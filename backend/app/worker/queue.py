@@ -28,11 +28,17 @@ from app.db import (
     new_id,
     utcnow,
 )
-from app.domain.quizzes import GRAPH_RULES_VERSION, validate_quiz
+from app.domain.quizzes import (
+    GRAPH_RULES_VERSION,
+    RAG_RULES_VERSION,
+    TOTAL_QUESTIONS,
+    validate_quiz,
+)
 from app.domain.summaries import validate_summary
-from app.domain.topics import normalize
+from app.domain.topics import generation_topic_key, normalize
 from app.quota import QuotaReached, reserve_summary_quota
 from app.worker.ai import AIError, ChatAI, DeepSeekAI, QwenAI, take_model_usage
+from app.worker.rag_workflow import RAG_GENERATION_GRAPH, RAGContext
 from app.worker.retrieval import CURRENT_HINT, search_terms
 from app.worker.search import SearchError, TavilySearch
 from app.worker.workflow import GENERATION_GRAPH, GenerationContext
@@ -180,8 +186,8 @@ class Worker:
             self._handle_error(claim, error)
         except SQLAlchemyError:
             raise
-        except Exception as error:  # noqa: BLE001 - contain unexpected failures to this task
-            logger.error(
+        except Exception as error:
+            logger.exception(
                 "Worker task failed task=%s exception_type=%s", claim.row_id, type(error).__name__
             )
             self._handle_error(claim, AIError("WORKER_ERROR", "任务暂时无法处理。", False))
@@ -226,6 +232,11 @@ class Worker:
 
     def _call_limit(self, row: Task) -> int:
         if isinstance(row, GenerationJob):
+            if (
+                row.source == "RAG"
+                and (row.checkpoint or {}).get("ragStudyScope") == "WHOLE_DOCUMENT"
+            ):
+                return self.settings.max_rag_document_calls
             return self.settings.max_generation_calls
         keep_manual_slot = row.retry_count == 0 and not row.pending_manual_retry
         return self.settings.max_summary_calls - int(keep_manual_slot)
@@ -278,10 +289,15 @@ class Worker:
                 row.phase = phase
                 policy = row.model_policy
                 configured_key = (
-                    self.settings.dashscope_api_key.get_secret_value()
-                    if policy and policy.get("stages", {}).get(stage, {}).get("provider") == "qwen"
-                    else self.settings.deepseek_api_key.get_secret_value()
-                ) if policy else ""
+                    (
+                        self.settings.dashscope_api_key.get_secret_value()
+                        if policy
+                        and policy.get("stages", {}).get(stage, {}).get("provider") == "qwen"
+                        else self.settings.deepseek_api_key.get_secret_value()
+                    )
+                    if policy
+                    else ""
+                )
                 # In-process test doubles can exercise existing graph behavior without
                 # provider credentials; production ChatAI instances always honor snapshots.
                 if policy is not None and (configured_key or isinstance(self.ai, ChatAI)):
@@ -300,21 +316,25 @@ class Worker:
                     row.retry_count += 1
             row.call_count += 1
             call_number = row.call_count
-            selected_operation = getattr(selected, operation.__name__) if selected is not self.ai else operation
+            selected_operation = (
+                getattr(selected, operation.__name__) if selected is not self.ai else operation
+            )
             actual_model = getattr(selected, "model", self.settings.ai_model)
             row.model_name = actual_model
             timeout = self._stage_timeout(row, stage)
             row.lease_until = min(utcnow() + timeout, row.expires_at)
             if isinstance(row, GenerationJob) and row.model_policy is not None:
-                session.add(GenerationModelCall(
-                    job_id=row.id,
-                    call_number=call_number,
-                    stage=stage,
-                    provider=getattr(selected, "provider", self.settings.ai_provider),
-                    model=actual_model,
-                    status="pending",
-                    started_at=started_at,
-                ))
+                session.add(
+                    GenerationModelCall(
+                        job_id=row.id,
+                        call_number=call_number,
+                        stage=stage,
+                        provider=getattr(selected, "provider", self.settings.ai_provider),
+                        model=actual_model,
+                        status="pending",
+                        started_at=started_at,
+                    )
+                )
         take_model_usage()
         succeeded = False
         try:
@@ -323,18 +343,26 @@ class Worker:
             return result
         finally:
             usage = take_model_usage()
-            if call_number is not None and isinstance(claim.kind, type) and claim.kind is GenerationJob:
+            if (
+                call_number is not None
+                and isinstance(claim.kind, type)
+                and claim.kind is GenerationJob
+            ):
                 with self.sessions.begin() as session:
-                    record = session.scalar(select(GenerationModelCall).where(
-                        GenerationModelCall.job_id == claim.row_id,
-                        GenerationModelCall.call_number == call_number,
-                    ))
+                    record = session.scalar(
+                        select(GenerationModelCall).where(
+                            GenerationModelCall.job_id == claim.row_id,
+                            GenerationModelCall.call_number == call_number,
+                        )
+                    )
                     if record is not None:
                         current = session.get(GenerationJob, claim.row_id)
                         owns_lease = bool(
-                            current and current.status == "RUNNING"
+                            current
+                            and current.status == "RUNNING"
                             and current.lease_token == claim.token
-                            and current.lease_until and current.lease_until > utcnow()
+                            and current.lease_until
+                            and current.lease_until > utcnow()
                         )
                         suffix = "" if owns_lease else "_late"
                         record.status = ("succeeded" if succeeded else "failed") + suffix
@@ -352,6 +380,11 @@ class Worker:
             "generate_grounded": "generation",
             "review_grounded": "review",
             "repair_grounded": "repair",
+            "rewrite_retrieval_query": "planning",
+            "classify_rag_study_scope": "planning",
+            "plan_rag_document_batch": "sources",
+            "assess_rag_evidence": "sources",
+            "generate_rag_grounded": "generation",
         }.get(getattr(operation, "__name__", ""), "summary")
 
     def _stage_client(self, policy: dict, stage: str) -> ChatAI:
@@ -362,20 +395,28 @@ class Worker:
         key = (provider, model, timeout)
         if key in self._stage_clients:
             return self._stage_clients[key]
-        secret = (self.settings.dashscope_api_key if provider == "qwen"
-                  else self.settings.deepseek_api_key).get_secret_value()
+        secret = (
+            self.settings.dashscope_api_key
+            if provider == "qwen"
+            else self.settings.deepseek_api_key
+        ).get_secret_value()
         if not secret:
             raise AIError("MODEL_CONFIGURATION_INVALID", "生成策略缺少模型凭据。", False)
-        client = (QwenAI(secret, model, timeout, self.settings.dashscope_base_url)
-                  if provider == "qwen" else DeepSeekAI(secret, model, timeout))
+        client = (
+            QwenAI(secret, model, timeout, self.settings.dashscope_base_url)
+            if provider == "qwen"
+            else DeepSeekAI(secret, model, timeout)
+        )
         self._stage_clients[key] = client
         return client
 
     def _stage_timeout(self, row: Task, stage: str) -> timedelta:
         if isinstance(row, GenerationJob) and row.model_policy is not None:
             config = row.model_policy.get("stages", {}).get(stage, {})
-            return timedelta(seconds=float(config.get("timeout", self.settings.model_timeout))
-                             + max(10, 2 * self.settings.worker_poll_seconds))
+            return timedelta(
+                seconds=float(config.get("timeout", self.settings.model_timeout))
+                + max(10, 2 * self.settings.worker_poll_seconds)
+            )
         return self.lease_duration
 
     def _generate(self, claim: _Claim) -> None:
@@ -386,7 +427,8 @@ class Worker:
             topic_key = row.topic_key
             topic_input = row.topic_input
             repair_started = row.repaired
-            if row.rules_version != GRAPH_RULES_VERSION:
+            expected_rules = RAG_RULES_VERSION if row.source == "RAG" else GRAPH_RULES_VERSION
+            if row.rules_version != expected_rules:
                 legacy_topic = checkpoint.get("topic")
                 if isinstance(legacy_topic, dict):
                     topic_input = (
@@ -397,7 +439,13 @@ class Worker:
                 checkpoint = {
                     "inputSource": "saved_topic" if topic_key else "question",
                 }
-                row.rules_version = GRAPH_RULES_VERSION
+                if row.source == "RAG" and row.source_document_id:
+                    checkpoint.update(
+                        routeSource="RAG",
+                        ragDocumentId=row.source_document_id,
+                        ragStudyScope="FOCUSED",
+                    )
+                row.rules_version = expected_rules
                 row.repaired = False
                 repair_started = False
                 row.checkpoint = checkpoint
@@ -408,21 +456,46 @@ class Worker:
                         raise AIError(
                             "MODEL_CONFIGURATION_INVALID", "生成策略配置无效。", False
                         ) from None
-        self._generate_graph(claim, checkpoint, topic_key, topic_input, repair_started)
+            source, owner_id, document_id = row.source, row.user_id, row.source_document_id
+        if source == "RAG":
+            if not document_id:
+                raise AIError("DOCUMENT_UNAVAILABLE", "所选资料已不可用，请重新选择。", False)
+            self._generate_rag_graph(claim, checkpoint, owner_id, document_id, topic_input)
+        else:
+            self._generate_graph(claim, checkpoint, topic_key, topic_input, repair_started)
+
+    def _generate_rag_graph(
+        self, claim: _Claim, checkpoint: dict, user_id: str, document_id: str, question: str | None
+    ) -> None:
+        with tracing_context(enabled=False):
+            result = RAG_GENERATION_GRAPH.invoke(
+                {
+                    "user_id": user_id,
+                    "document_id": document_id,
+                    "question": question or "",
+                    "checkpoint": checkpoint,
+                    "retrieval_round": 0,
+                    "repaired": False,
+                    "issues": [],
+                },
+                {"recursion_limit": 24},
+                context=RAGContext(self, claim),
+            )
+        self._publish_generation(claim, result["topic"], result["quiz"], result["evidence"])
 
     def _generate_graph(
-        self, claim: _Claim, checkpoint: dict, topic_key: str | None, topic_input: str | None,
+        self,
+        claim: _Claim,
+        checkpoint: dict,
+        topic_key: str | None,
+        topic_input: str | None,
         repair_started: bool,
     ) -> None:
         legacy_topic = checkpoint.get("topic")
         if isinstance(legacy_topic, dict) and "retrievalPlan" not in legacy_topic:
-            checkpoint = {
-                key: checkpoint[key] for key in ("inputSource",) if key in checkpoint
-            }
+            checkpoint = {key: checkpoint[key] for key in ("inputSource",) if key in checkpoint}
             topic_input = (
-                topic_input
-                or legacy_topic.get("originalInput")
-                or legacy_topic.get("title")
+                topic_input or legacy_topic.get("originalInput") or legacy_topic.get("title")
             )
             with self.sessions.begin() as session:
                 row = self._owned(session, claim, lock=True)
@@ -431,9 +504,8 @@ class Worker:
         with tracing_context(enabled=False):
             result = GENERATION_GRAPH.invoke(
                 {
-                    "source": checkpoint.get("inputSource") or (
-                        "saved_topic" if topic_key else "question"
-                    ),
+                    "source": checkpoint.get("inputSource")
+                    or ("saved_topic" if topic_key else "question"),
                     "topic_key": topic_key,
                     "topic_input": topic_input,
                     "checkpoint": checkpoint,
@@ -451,6 +523,7 @@ class Worker:
             row = self._owned(session, claim, lock=True)
             assert isinstance(row, GenerationJob)
             now = utcnow()
+            topic["topicKey"] = generation_topic_key(row.id)
             session.add(
                 Quiz(
                     job_id=row.id,
@@ -468,7 +541,8 @@ class Worker:
             row.topic_key = topic["topicKey"]
             row.topic_version = topic["version"]
             _set_review_dispositions(row, quiz["questions"])
-            if "scope" in topic:
+            if row.source in {"TOPIC", "RAG"} and "scope" in topic:
+                topic.setdefault("evidenceAt", now.isoformat())
                 self._save_topic(session, row.user_id, topic, now)
             _succeed(row)
 
@@ -508,7 +582,10 @@ class Worker:
             row.phase = "READING_SOURCES"
 
     def _resolve_intent(
-        self, claim: _Claim, topic_input: str, checkpoint: dict,
+        self,
+        claim: _Claim,
+        topic_input: str,
+        checkpoint: dict,
     ) -> dict:
         intent = checkpoint.get("intent")
         if intent is None:
@@ -531,7 +608,8 @@ class Worker:
                 # to the last seven days.
                 intent["freshness"] = "stable"
             if (
-                intent["needsClarification"] or not normalize(intent["title"])
+                intent["needsClarification"]
+                or not normalize(intent["title"])
                 or not intent["queries"]
             ):
                 raise AIError(
@@ -555,16 +633,18 @@ class Worker:
         """Persist bounded private findings outside the resumable checkpoint."""
         bounded_findings = []
         for finding in findings[:24]:
-            bounded_findings.append({
-                "questionId": finding.get("questionId"),
-                "stem": str(finding.get("stem") or "")[:500] or None,
-                "optionId": finding.get("optionId"),
-                "optionText": str(finding.get("optionText") or "")[:200] or None,
-                "issueCode": str(finding.get("issueCode") or "other")[:48],
-                "reason": str(finding.get("reason") or "")[:500],
-                "evidenceIds": [str(item)[:64] for item in finding.get("evidenceIds", [])[:8]],
-                "disposition": "pending",
-            })
+            bounded_findings.append(
+                {
+                    "questionId": finding.get("questionId"),
+                    "stem": str(finding.get("stem") or "")[:500] or None,
+                    "optionId": finding.get("optionId"),
+                    "optionText": str(finding.get("optionText") or "")[:200] or None,
+                    "issueCode": str(finding.get("issueCode") or "other")[:48],
+                    "reason": str(finding.get("reason") or "")[:500],
+                    "evidenceIds": [str(item)[:64] for item in finding.get("evidenceIds", [])[:8]],
+                    "disposition": "pending",
+                }
+            )
         with self.sessions.begin() as session:
             row = self._owned(session, claim, lock=True)
             assert isinstance(row, GenerationJob)
@@ -576,14 +656,28 @@ class Worker:
             row.review_diagnostics = rounds
 
     def _save_candidate(self, claim: _Claim, candidate: dict, *, corrected: bool) -> None:
-        self._update_checkpoint(claim, candidate=candidate, corrected=corrected, reviewResult=None, approvedQuiz=None)
+        self._update_checkpoint(
+            claim, candidate=candidate, corrected=corrected, reviewResult=None, approvedQuiz=None
+        )
 
     def _validate_structure(
-        self, topic: dict, raw: dict, *, allow_partial: bool = False
+        self,
+        topic: dict,
+        raw: dict,
+        *,
+        allow_partial: bool = False,
+        minimum_questions: int = 6,
+        maximum_questions: int = TOTAL_QUESTIONS,
+        strict_options: bool = True,
     ) -> tuple[dict | None, list[str]]:
         try:
             validated = validate_quiz(
-                raw, topic, strict_options=True, allow_partial=allow_partial
+                raw,
+                topic,
+                strict_options=strict_options,
+                allow_partial=allow_partial,
+                minimum_questions=minimum_questions,
+                maximum_questions=maximum_questions,
             )
             quiz = validated.model_dump(mode="json", by_alias=True)
         except ValueError as error:
@@ -608,7 +702,11 @@ class Worker:
         try:
             summary = validate_summary(raw, snapshot).model_dump(mode="json", by_alias=True)
         except ValueError as error:
-            logger.warning("Summary validation failed task=%s error_type=%s", claim.row_id, type(error).__name__)
+            logger.warning(
+                "Summary validation failed task=%s error_type=%s",
+                claim.row_id,
+                type(error).__name__,
+            )
             reasons = {
                 "Mistake notes must reflect the actual score",
                 "Invalid learning record citation",
@@ -633,8 +731,20 @@ class Worker:
                     checkpoint = row.checkpoint or {}
                     needed = 1 if "candidate" in checkpoint else 2
                     if row.repaired and not checkpoint.get("corrected"):
-                        # A dispatched correction is never sent to the provider a second time.
-                        can_resume = False
+                        # A dispatched correction is never replayed when its outcome is
+                        # uncertain (for example, a timeout). A schema error means the
+                        # provider did return a response, so allow one bounded retry.
+                        schema_retries = int(checkpoint.get("repairSchemaRetries", 0))
+                        can_retry_invalid_response = (
+                            error.code == "PROVIDER_INVALID_OUTPUT" and schema_retries < 1
+                        )
+                        can_resume = can_retry_invalid_response
+                        if can_retry_invalid_response:
+                            row.checkpoint = {
+                                **checkpoint,
+                                "corrected": True,
+                                "repairSchemaRetries": schema_retries + 1,
+                            }
                 retry_after = error.retry_after if isinstance(error, SearchError) else None
                 delay = timedelta(
                     seconds=max(2 ** min(max(row.call_count, 1), 5), retry_after or 0)

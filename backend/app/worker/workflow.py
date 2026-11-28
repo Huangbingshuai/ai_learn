@@ -78,9 +78,8 @@ def prepare_input(state: GenerationState) -> dict:
     if "topic" not in checkpoint and not state["topic_input"]:
         raise AIError("SOURCE_INSUFFICIENT", "当前主题的资料无法支持出题。", False)
     cached_topic = checkpoint.get("topic")
-    needs_replan = (
-        isinstance(cached_topic, dict)
-        and not isinstance(cached_topic.get("retrievalPlan"), dict)
+    needs_replan = isinstance(cached_topic, dict) and not isinstance(
+        cached_topic.get("retrievalPlan"), dict
     )
     state_updates = {
         "supplement_mode": checkpoint.get("supplementPurpose"),
@@ -369,9 +368,7 @@ def review_candidate(state: GenerationState, runtime: Runtime[GenerationContext]
     review_checkpoint = state["checkpoint"]
     if previous is None:
         full_quiz = state["quiz"]
-        question_by_id = {
-            question["questionId"]: question for question in full_quiz["questions"]
-        }
+        question_by_id = {question["questionId"]: question for question in full_quiz["questions"]}
         frozen = state["checkpoint"].get("frozenReview") or {}
         if not isinstance(frozen, dict):
             frozen = {}
@@ -404,13 +401,13 @@ def review_candidate(state: GenerationState, runtime: Runtime[GenerationContext]
             ):
                 targeted_review = True
                 locked_questions = {
-                    question_id: frozen_questions[question_id]
-                    for question_id in retained_ids
+                    question_id: frozen_questions[question_id] for question_id in retained_ids
                 }
                 review_quiz = {
                     **full_quiz,
                     "questions": [
-                        question for question in full_quiz["questions"]
+                        question
+                        for question in full_quiz["questions"]
                         if question["questionId"] in target_ids
                     ],
                     "takeaways": [],
@@ -618,9 +615,7 @@ def repair_candidate(state: GenerationState, runtime: Runtime[GenerationContext]
         partial = _finalize_partial_questions(state, worker, claim)
         if partial is not None:
             return partial
-        raise AIError(
-            "GENERATION_QUALITY_FAILED", _quality_failure_message(state["issues"]), True
-        )
+        raise AIError("GENERATION_QUALITY_FAILED", _quality_failure_message(state["issues"]), True)
     finding_ids = {
         finding.get("questionId")
         for finding in state.get("review_findings", [])
@@ -643,7 +638,7 @@ def repair_candidate(state: GenerationState, runtime: Runtime[GenerationContext]
             repair=True,
             operation_kwargs={"preserve_unaffected": True},
         )
-    except AIError as error:
+    except AIError:
         partial = _finalize_partial_questions(state, worker, claim)
         if partial is not None:
             return partial

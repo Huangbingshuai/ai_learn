@@ -1,6 +1,7 @@
+from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -44,9 +45,36 @@ class Settings(BaseSettings):
     job_minutes: int = Field(default=25, gt=0)
     worker_poll_seconds: float = Field(default=1, gt=0)
     max_generation_calls: int = Field(default=8, ge=4)
+    max_rag_document_calls: int = Field(default=64, ge=8, le=256)
     max_summary_calls: int = Field(default=4, ge=2)
     max_search_requests_per_job: int = Field(default=4, ge=1, le=4)
     max_search_credits_per_job: int = Field(default=8, ge=1, le=8)
+    document_max_upload_bytes: int = Field(default=15 * 1024 * 1024, gt=0, le=50 * 1024 * 1024)
+    document_max_extracted_chars: int = Field(default=500_000, ge=10_000, le=2_000_000)
+    document_max_pdf_pages: int = Field(default=200, ge=1, le=200)
+    document_storage_dir: Path = Path("var/private-documents")
+    mineru_api_base_url: str = "https://mineru.net/api/v4"
+    mineru_api_token: SecretStr = SecretStr("")
+    mineru_model_version: Literal["pipeline", "vlm"] = "vlm"
+    mineru_pdf_is_ocr: bool = True
+    mineru_parse_timeout_seconds: int = Field(default=900, ge=60, le=3600)
+    document_embedding_model: str = Field(default="text-embedding-v3", min_length=1, max_length=128)
+    document_embedding_dimensions: int = Field(default=1024, gt=0, le=4096)
+    document_chunk_chars: int = Field(default=1600, ge=200, le=8000)
+    document_chunk_overlap_chars: int = Field(default=240, ge=0, le=2000)
+    document_retrieval_top_k: int = Field(default=8, ge=1, le=32)
+    document_retrieval_max_chunks: int = Field(default=32, ge=1, le=128)
+    document_context_max_chars: int = Field(default=24000, ge=2000, le=100000)
+
+    @model_validator(mode="after")
+    def validate_document_processing_limits(self) -> "Settings":
+        if self.document_chunk_overlap_chars >= self.document_chunk_chars:
+            raise ValueError(
+                "DOCUMENT_CHUNK_OVERLAP_CHARS must be smaller than DOCUMENT_CHUNK_CHARS"
+            )
+        if self.document_retrieval_top_k > self.document_retrieval_max_chunks:
+            raise ValueError("DOCUMENT_RETRIEVAL_TOP_K cannot exceed DOCUMENT_RETRIEVAL_MAX_CHUNKS")
+        return self
 
     @field_validator("dashscope_base_url")
     @classmethod
@@ -54,6 +82,14 @@ class Settings(BaseSettings):
         value = value.strip().rstrip("/")
         if not value.startswith("https://"):
             raise ValueError("DASHSCOPE_BASE_URL must use HTTPS.")
+        return value
+
+    @field_validator("mineru_api_base_url")
+    @classmethod
+    def require_https_mineru_base(cls, value: str) -> str:
+        value = value.strip().rstrip("/")
+        if not value.startswith("https://"):
+            raise ValueError("MINERU_API_BASE_URL must use HTTPS.")
         return value
 
     @property
@@ -65,15 +101,25 @@ class Settings(BaseSettings):
         # Keep the same explicit global-provider fallback as build_ai. Per-stage
         # overrides never fall back: a missing key is a configuration error.
         provider = self.ai_provider
-        if provider == "qwen" and not self.dashscope_api_key.get_secret_value() and self.deepseek_api_key.get_secret_value():
+        if (
+            provider == "qwen"
+            and not self.dashscope_api_key.get_secret_value()
+            and self.deepseek_api_key.get_secret_value()
+        ):
             provider = "deepseek"
-        elif provider == "deepseek" and not self.deepseek_api_key.get_secret_value() and self.dashscope_api_key.get_secret_value():
+        elif (
+            provider == "deepseek"
+            and not self.deepseek_api_key.get_secret_value()
+            and self.dashscope_api_key.get_secret_value()
+        ):
             provider = "qwen"
         global_model = self.qwen_model if provider == "qwen" else self.deepseek_model
         default = StageModelConfig(
             provider=provider, model=global_model, timeout=self.model_timeout
         )
-        stage_defaults = {stage: default for stage in ("planning", "sources", "generation", "review", "repair")}
+        stage_defaults = {
+            stage: default for stage in ("planning", "sources", "generation", "review", "repair")
+        }
         if provider == "qwen":
             # Keep normal generation fast; escalate only when quality repair is needed.
             stage_defaults["repair"] = StageModelConfig(
@@ -83,7 +129,9 @@ class Settings(BaseSettings):
         for stage in ("planning", "sources", "generation", "review", "repair"):
             selected = self.quiz_stage_models.get(stage, stage_defaults[stage])
             if stage in self.quiz_stage_models:
-                key = self.dashscope_api_key if selected.provider == "qwen" else self.deepseek_api_key
+                key = (
+                    self.dashscope_api_key if selected.provider == "qwen" else self.deepseek_api_key
+                )
                 if not key.get_secret_value():
                     raise ValueError(f"Missing API key for configured {stage} model")
             stages[stage] = selected.model_dump()

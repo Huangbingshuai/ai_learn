@@ -4,6 +4,7 @@ import { api } from '../api/client'
 import { messageForError } from '../api/request'
 import type { MistakePage } from '../api/types'
 import { Action, ErrorNote, StatusPanel } from '../components/comic'
+import { formatDateDivider, formatTimeOnly } from './flow'
 import {
   appendMistakePage,
   groupMistakesByTopic,
@@ -80,13 +81,22 @@ export function MistakeBookScreen({ state, onState, onOpen, onHome, onQuestionBa
 
   return <>
     <View className='topic-library-list'>
-      {groupMistakesByTopic(state.items).map((group) => <Button key={group.topicKey}
-        className='mistake-topic-card ui-button' hoverClass='press-offset'
-        onClick={() => onOpen(group.items.map((item) => item.fingerprint))}>
-        <Text className='mistake-topic-title'>{group.title}</Text>
-        <Text className='mistake-topic-badge'>{group.items.length} 道错题</Text>
-        <Text className='mistake-topic-arrow'>›</Text>
-      </Button>)}
+      {groupMistakesByTopic(state.items).map((group, index, groups) => {
+        const date = formatDateDivider(group.questionCreatedAt)
+        const previousDate = index > 0 ? formatDateDivider(groups[index - 1].questionCreatedAt) : null
+        return <View className='topic-library-entry' key={`${group.topicKey}-${group.questionCreatedAt ?? 'unknown'}`}>
+          {date !== previousDate && <Text className='topic-date-divider'>{date}</Text>}
+          <Button className='mistake-topic-card ui-button' hoverClass='press-offset'
+            onClick={() => onOpen(group.items.map((item) => item.fingerprint))}>
+            <View className='mistake-topic-copy'>
+              <Text className='mistake-topic-title'>{group.title}</Text>
+              <Text className='mistake-topic-created-time'>{formatTimeOnly(group.questionCreatedAt)}</Text>
+            </View>
+            <Text className='mistake-topic-badge'>{group.items.length} 道错题</Text>
+            <Text className='mistake-topic-arrow'>›</Text>
+          </Button>
+        </View>
+      })}
     </View>
     {error && <ErrorNote>{error}</ErrorNote>}
     {state.nextCursor && <View className='mistake-more'>

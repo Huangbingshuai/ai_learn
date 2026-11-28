@@ -2,6 +2,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from uuid import uuid4
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
@@ -10,6 +11,7 @@ from sqlalchemy import (
     Index,
     Integer,
     String,
+    Text,
     UniqueConstraint,
     Uuid,
     create_engine,
@@ -44,16 +46,93 @@ class User(Base):
     equipped_background: Mapped[str | None] = mapped_column(String(64))
 
 
+class KnowledgeDocument(Base):
+    __tablename__ = "knowledge_documents"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('QUEUED', 'EXTRACTING', 'CHUNKING', 'EMBEDDING', 'READY', 'FAILED')",
+            name="ck_knowledge_document_status",
+        ),
+        Index("ix_knowledge_documents_owner_recent", "user_id", text("created_at DESC")),
+    )
+
+    id: Mapped[str] = mapped_column(Uuid(as_uuid=False), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    filename: Mapped[str] = mapped_column(String(255))
+    media_type: Mapped[str] = mapped_column(String(128))
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    storage_key: Mapped[str] = mapped_column(String(512), unique=True)
+    status: Mapped[str] = mapped_column(String(16), default="QUEUED")
+    extracted_text: Mapped[str | None] = mapped_column(Text)
+    error_code: Mapped[str | None] = mapped_column(String(48))
+    error_message: Mapped[str | None] = mapped_column(String(512))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class DocumentProcessingJob(Base):
+    __tablename__ = "document_processing_jobs"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('QUEUED', 'RUNNING', 'SUCCEEDED', 'FAILED')",
+            name="ck_document_processing_job_status",
+        ),
+        Index("ix_document_processing_dispatch", "status", "next_run_at", "created_at"),
+        Index("ix_document_processing_lease", "status", "lease_until"),
+    )
+
+    id: Mapped[str] = mapped_column(Uuid(as_uuid=False), primary_key=True, default=new_id)
+    document_id: Mapped[str] = mapped_column(
+        ForeignKey("knowledge_documents.id", ondelete="CASCADE"), unique=True
+    )
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    status: Mapped[str] = mapped_column(String(12), default="QUEUED")
+    stage: Mapped[str | None] = mapped_column(String(16))
+    processed_units: Mapped[int] = mapped_column(Integer, default=0)
+    total_units: Mapped[int | None] = mapped_column(Integer)
+    attempt_count: Mapped[int] = mapped_column(Integer, default=0)
+    next_run_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    lease_token: Mapped[str | None] = mapped_column(Uuid(as_uuid=False))
+    error_code: Mapped[str | None] = mapped_column(String(48))
+    error_message: Mapped[str | None] = mapped_column(String(512))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class KnowledgeChunk(Base):
+    __tablename__ = "knowledge_chunks"
+    __table_args__ = (
+        UniqueConstraint("document_id", "chunk_index", name="uq_knowledge_chunk_position"),
+        Index("ix_knowledge_chunks_document", "document_id", "chunk_index"),
+        Index("ix_knowledge_chunks_owner_document", "user_id", "document_id"),
+    )
+
+    id: Mapped[str] = mapped_column(Uuid(as_uuid=False), primary_key=True, default=new_id)
+    document_id: Mapped[str] = mapped_column(
+        ForeignKey("knowledge_documents.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    chunk_index: Mapped[int] = mapped_column(Integer)
+    content: Mapped[str] = mapped_column(Text)
+    location: Mapped[str] = mapped_column(String(120))
+    embedding: Mapped[list[float] | None] = mapped_column(Vector(1024), nullable=True)
+
+
 class OwnedOutfit(Base):
     __tablename__ = "owned_outfits"
-    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
     item_id: Mapped[str] = mapped_column(String(64), primary_key=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class OutfitRedemption(Base):
     __tablename__ = "outfit_redemptions"
-    __table_args__ = (UniqueConstraint("user_id", "idempotency_key", name="uq_outfit_redemption_key"),)
+    __table_args__ = (
+        UniqueConstraint("user_id", "idempotency_key", name="uq_outfit_redemption_key"),
+    )
     id: Mapped[str] = mapped_column(Uuid(as_uuid=False), primary_key=True, default=new_id)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     item_id: Mapped[str] = mapped_column(String(64))
@@ -66,14 +145,18 @@ class OutfitRedemption(Base):
 
 class OwnedBackground(Base):
     __tablename__ = "owned_backgrounds"
-    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
     item_id: Mapped[str] = mapped_column(String(64), primary_key=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class BackgroundRedemption(Base):
     __tablename__ = "background_redemptions"
-    __table_args__ = (UniqueConstraint("user_id", "idempotency_key", name="uq_background_redemption_key"),)
+    __table_args__ = (
+        UniqueConstraint("user_id", "idempotency_key", name="uq_background_redemption_key"),
+    )
     id: Mapped[str] = mapped_column(Uuid(as_uuid=False), primary_key=True, default=new_id)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     item_id: Mapped[str] = mapped_column(String(64))
@@ -117,6 +200,7 @@ class FavoriteItem(Base):
     evidence: Mapped[list] = mapped_column(JSONB)
     topic_key: Mapped[str] = mapped_column(String(64))
     topic_title: Mapped[str] = mapped_column(String(100))
+    question_created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
@@ -146,6 +230,7 @@ class MistakeItem(Base):
     wrong_count: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
     first_wrong_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     last_wrong_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    question_created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(
         String(12), default=MistakeStatus.TO_REVIEW.value, server_default="TO_REVIEW"
     )
@@ -215,6 +300,9 @@ class GenerationJob(Base):
     source: Mapped[str] = mapped_column(String(10))
     topic_key: Mapped[str | None] = mapped_column(String(64))
     topic_version: Mapped[str | None] = mapped_column(String(32))
+    source_document_id: Mapped[str | None] = mapped_column(
+        ForeignKey("knowledge_documents.id", ondelete="SET NULL")
+    )
     topic_input: Mapped[str | None] = mapped_column(String(80))
     topic_title: Mapped[str | None] = mapped_column(String(100))
     search_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
@@ -303,7 +391,7 @@ class Attempt(Base):
         UniqueConstraint("user_id", "idempotency_key", name="uq_attempt_start_key"),
         CheckConstraint("status IN ('ACTIVE', 'PASSED', 'ABANDONED')", name="ck_attempt_status"),
         CheckConstraint(
-            "correct_count BETWEEN 0 AND answered_count AND answered_count BETWEEN 0 AND 20",
+            "correct_count BETWEEN 0 AND answered_count AND answered_count BETWEEN 0 AND 24",
             name="ck_attempt_progress",
         ),
         CheckConstraint("purpose IN ('LEARNING', 'PRACTICE')", name="ck_attempt_purpose"),
