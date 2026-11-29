@@ -1,4 +1,4 @@
-import { Button, Image, Input, Text, View } from '@tarojs/components'
+import { Button, Image, Text, Textarea, View } from '@tarojs/components'
 import { useContext, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { api, type KnowledgeDocument } from '../api/client'
@@ -51,6 +51,7 @@ export function HomeScreen({
   const [documents, setDocuments] = useState<KnowledgeDocument[]>([])
   const [documentsLoading, setDocumentsLoading] = useState(false)
   const [documentError, setDocumentError] = useState('')
+  const [topicSelection, setTopicSelection] = useState<{ start: number; end: number; focus: boolean }>()
 
   useEffect(() => {
     if (!citationPickerOpen) return
@@ -137,10 +138,21 @@ export function HomeScreen({
       {generationProgress}
       <View className='topic-field'>
         <View className='topic-input-row'>
-          <Input className={`topic-input${error ? ' invalid' : ''}`} type='text' value={input} maxlength={-1}
+          <Textarea className={`topic-input${error ? ' invalid' : ''}`} value={input} maxlength={-1} autoHeight
+            focus={topicSelection?.focus ?? false}
+            selectionStart={topicSelection?.start ?? -1} selectionEnd={topicSelection?.end ?? -1}
             confirmType='go' placeholder='输入你想弄懂的问题'
             placeholderStyle='color: #60566c' aria-label='学习主题' disabled={generating}
-            onInput={(event) => { if (!generating) onEdit(event.detail.value) }} onConfirm={submitTopic} />
+            onInput={(event) => {
+              if (!generating) {
+                if (topicSelection) setTopicSelection({ start: -1, end: -1, focus: true })
+                onEdit(event.detail.value)
+              }
+            }}
+            onLongPress={() => {
+              if (input.length) setTopicSelection({ start: 0, end: input.length, focus: true })
+            }}
+            onBlur={() => setTopicSelection(undefined)} onConfirm={submitTopic} />
           <Button className={`citation-picker-button ui-button${selectedDocument ? ' has-document' : ''}`}
             hoverClass='row-press' disabled={generating} aria-label='选择知识库资料'
             onClick={() => setCitationPickerOpen(true)}>＋</Button>
