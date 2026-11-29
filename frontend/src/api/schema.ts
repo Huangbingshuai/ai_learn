@@ -881,7 +881,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED";
+            status: "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED" | "REJECTED";
             /** Topictitle */
             topicTitle: string;
             /**
@@ -891,7 +891,7 @@ export interface components {
              */
             source: "TOPIC" | "RAG" | "VIDEO" | "WEBPAGE";
             /** Phase */
-            phase?: ("RESOLVING_TOPIC" | "READING_SOURCES" | "RESOLVING_VIDEO" | "READING_CAPTIONS" | "TRANSCRIBING_AUDIO" | "FETCHING_WEBPAGE" | "EXTRACTING_WEBPAGE" | "GENERATING" | "VERIFYING") | null;
+            phase?: ("NO_QUIZ_ASSESSMENT" | "RESOLVING_TOPIC" | "READING_SOURCES" | "RESOLVING_VIDEO" | "READING_CAPTIONS" | "TRANSCRIBING_AUDIO" | "FETCHING_WEBPAGE" | "EXTRACTING_WEBPAGE" | "GENERATING" | "VERIFYING") | null;
             /** Studyscope */
             studyScope?: ("FOCUSED" | "WHOLE_DOCUMENT" | "WHOLE_PAGE") | null;
             /** Coverageprogress */

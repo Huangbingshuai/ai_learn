@@ -14,7 +14,7 @@ export function pendingIdentity(entry: PendingGeneration): string {
 export function prunePendingGenerations(entries: PendingGeneration[], now = Date.now()): PendingGeneration[] {
   const seen = new Set<string>()
   return entries
-    .filter((entry) => entry.requestedAt > now - PENDING_AGE && entry.status !== 'FAILED')
+    .filter((entry) => entry.requestedAt > now - PENDING_AGE && entry.status !== 'FAILED' && entry.status !== 'REJECTED')
     .sort((left, right) => right.requestedAt - left.requestedAt)
     .filter((entry) => {
       const identity = pendingIdentity(entry)
@@ -22,6 +22,43 @@ export function prunePendingGenerations(entries: PendingGeneration[], now = Date
       seen.add(identity)
       return true
     })
+}
+
+export type QuizRejectionFailure = {
+  title: string
+  description: string
+  retry: 'none'
+  requestId?: string | null
+}
+
+export function quizRejectionFailure(
+  reason: string,
+  requestId?: string | null,
+): QuizRejectionFailure | undefined {
+  const copy: Record<string, Pick<QuizRejectionFailure, 'title' | 'description'>> = {
+    NON_LEARNING: {
+      title: '这段内容暂时无法出题',
+      description: '请输入一个学习主题或具体问题，再重新生成。',
+    },
+    MALICIOUS_INSTRUCTION: {
+      title: '无法围绕该请求出题',
+      description: '可以改为学习安全防护、风险识别或信息保护。',
+    },
+    UNLAWFUL_PURPOSE: {
+      title: '无法围绕该目的出题',
+      description: '可以改为了解相关法律、风险或预防措施。',
+    },
+    VULGAR_EXPLICIT: {
+      title: '无法围绕该内容出题',
+      description: '请改为健康、正当的学习主题。',
+    },
+    AMBIGUOUS: {
+      title: '还需要一个学习主题',
+      description: '请补充你想学习的主题或具体问题，再重新生成。',
+    },
+  }
+  const rejection = copy[reason]
+  return rejection ? { ...rejection, retry: 'none', requestId } : undefined
 }
 
 export const questionTypeLabels = { single: '单选题', multi: '多选题', judge: '判断题' }
@@ -57,6 +94,7 @@ export function topicInputError(input: string, options: { hasDocument?: boolean 
 }
 
 export const generationPhases = {
+  NO_QUIZ_ASSESSMENT: '检查学习请求',
   RESOLVING_TOPIC: '理解主题',
   READING_SOURCES: '查找和核对资料',
   RESOLVING_VIDEO: '解析视频链接',
@@ -105,10 +143,6 @@ export function webpageFailureCopy(code: string): { title: string; description: 
   return messages[code]
 }
 
-export function shouldShowEstimatedProgress(source: string | undefined): boolean {
-  return source !== 'WEBPAGE'
-}
-
 export function evidenceCaption(sourceType: string, location?: string | null, organization?: string | null): string {
   if (sourceType === 'webpage') return '网页正文 · 原文摘录'
   if (sourceType === 'video_subtitle' || sourceType === 'video_asr') {
@@ -131,6 +165,7 @@ export function videoEvidenceLink(sourceType: string, url: string, startTime?: n
 }
 
 const generationProgressRanges: Record<keyof typeof generationPhases, [number, number]> = {
+  NO_QUIZ_ASSESSMENT: [2, 10],
   RESOLVING_TOPIC: [6, 22],
   READING_SOURCES: [22, 48],
   RESOLVING_VIDEO: [6, 22],

@@ -267,25 +267,25 @@ export default function Index() {
     updatePending((entries) => entries.filter((entry) => entry.key !== key))
   }
 
-  function reportGenerationFailure(jobId: string, message?: string | null) {
+  function reportGenerationFailure(jobId: string, message?: string | null, rejected = false) {
     if (reportedGenerationFailureId.current === jobId) return
     reportedGenerationFailureId.current = jobId
     const explanation = message || '题目生成失败，请稍后重试或更换主题。'
     setTopicError(explanation)
-    Taro.showToast({ title: '题目生成失败', icon: 'none', duration: 3000 })
+    Taro.showToast({ title: rejected ? '这次无法出题' : '题目生成失败', icon: 'none', duration: 3000 })
   }
 
   const reconciling = useRef(false)
   async function reconcilePending() {
     if (reconciling.current) return
-    const inlineGenerationActive = pendingRef.current.some((entry) => entry.status !== 'FAILED')
+    const inlineGenerationActive = pendingRef.current.some((entry) => entry.status !== 'FAILED' && entry.status !== 'REJECTED')
     if (screenRef.current.name === 'home' && inlineGenerationActive) return
     reconciling.current = true
     try {
       const currentJob = await api.currentJob().catch(() => null)
-      if (currentJob?.status === 'FAILED'
+      if ((currentJob?.status === 'FAILED' || currentJob?.status === 'REJECTED')
         && pendingRef.current.some((entry) => entry.jobId === currentJob.jobId)) {
-        reportGenerationFailure(currentJob.jobId, currentJob.error?.message)
+        reportGenerationFailure(currentJob.jobId, currentJob.error?.message, currentJob.status === 'REJECTED')
       }
       if (currentJob && (currentJob.status === 'QUEUED' || currentJob.status === 'RUNNING')) {
         const existing = pendingRef.current.find((entry) => entry.jobId === currentJob.jobId)
@@ -315,8 +315,8 @@ export default function Index() {
         }
         try {
           const job = await api.job(entry.jobId)
-          if (job.status === 'FAILED') {
-            reportGenerationFailure(job.jobId, job.error?.message)
+          if (job.status === 'FAILED' || job.status === 'REJECTED') {
+            reportGenerationFailure(job.jobId, job.error?.message, job.status === 'REJECTED')
             results.set(entry.key, { drop: true })
             return
           }
@@ -410,7 +410,7 @@ export default function Index() {
   function renderScreen() {
     switch (screen.name) {
       case 'home': {
-        const activeGeneration = pending.find((entry) => entry.status !== 'FAILED')
+        const activeGeneration = pending.find((entry) => entry.status !== 'FAILED' && entry.status !== 'REJECTED')
         const generationProgress = activeGeneration && <GenerationScreen intent={activeGeneration} visible={visible} inline
           onOpen={(attempt) => {
             openAttempt(attempt)

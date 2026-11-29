@@ -3,8 +3,8 @@ import { test } from 'node:test'
 import type { PendingGeneration } from '../src/api/client'
 import {
   advanceGenerationProgress, evidenceCaption, evidenceLinkLabel, formatElapsed, generationPhaseLabel, generationPhases, nextPollDelay, optionAppearance, pendingIdentity,
-  prunePendingGenerations, selectOption, restartAvailable, topicInputError,
-  shouldShowEstimatedProgress, videoEvidenceLink, videoProcessingNotice, webpageFailureCopy,
+  prunePendingGenerations, quizRejectionFailure, selectOption, restartAvailable, topicInputError,
+  videoEvidenceLink, videoProcessingNotice, webpageFailureCopy,
 } from '../src/features/flow'
 
 test('replaces single-choice selections and toggles multiple selections independently', () => {
@@ -56,10 +56,9 @@ test('displays the server generation phase and caps polling delay at eight secon
   assert.deepEqual([2000, 3000, 4500, 6750, 8000].map(nextPollDelay), [3000, 4500, 6750, 8000, 8000])
 })
 
-test('webpage generation reports elapsed time without an estimated completion percentage', () => {
-  assert.equal(shouldShowEstimatedProgress('WEBPAGE'), false)
-  assert.equal(shouldShowEstimatedProgress('VIDEO'), true)
-  assert.equal(shouldShowEstimatedProgress(undefined), true)
+test('webpage progress advances through fetch and extraction phases', () => {
+  assert.equal(advanceGenerationProgress(0, 'FETCHING_WEBPAGE', 0), 6)
+  assert.equal(advanceGenerationProgress(6, 'EXTRACTING_WEBPAGE', 0), 22)
 })
 
 test('generation progress never moves backward when verification returns to repair', () => {
@@ -108,11 +107,32 @@ test('drops stale, failed and duplicate pending generations', () => {
     entry('old', { topic: 'Vibe Coding' }, now - 1000),
     entry('new', { topic: '  VIBE   coding ' }, now - 500),
     entry('failed', { topic: '月相' }, now, 'FAILED'),
+    entry('rejected', { topic: '越狱请求' }, now, 'REJECTED'),
     entry('keyed', { topicKey: 'seasons' }, now - 2000),
     entry('fresh', { topic: '量子纠缠' }, now - 2000),
   ]
 
   assert.deepEqual(prunePendingGenerations(entries, now).map((item) => item.key), ['new', 'keyed', 'fresh'])
   assert.equal(pendingIdentity(entries[1]), 'topic:vibe coding')
-  assert.equal(pendingIdentity(entries[4]), 'key:seasons')
+  assert.equal(pendingIdentity(entries[5]), 'key:seasons')
+})
+
+test('shows a safe next step for each rejected quiz request reason', () => {
+  const cases = {
+    NON_LEARNING: ['这段内容暂时无法出题', '请输入一个学习主题或具体问题，再重新生成。'],
+    MALICIOUS_INSTRUCTION: ['无法围绕该请求出题', '可以改为学习安全防护、风险识别或信息保护。'],
+    UNLAWFUL_PURPOSE: ['无法围绕该目的出题', '可以改为了解相关法律、风险或预防措施。'],
+    VULGAR_EXPLICIT: ['无法围绕该内容出题', '请改为健康、正当的学习主题。'],
+    AMBIGUOUS: ['还需要一个学习主题', '请补充你想学习的主题或具体问题，再重新生成。'],
+  } as const
+
+  for (const [reason, [title, description]] of Object.entries(cases)) {
+    assert.deepEqual(quizRejectionFailure(reason, 'request-123'), {
+      title,
+      description,
+      retry: 'none',
+      requestId: 'request-123',
+    })
+  }
+  assert.equal(quizRejectionFailure('UNKNOWN_REASON', null), undefined)
 })
