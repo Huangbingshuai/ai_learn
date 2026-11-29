@@ -541,6 +541,9 @@ def validate_and_review_video(state: VideoState, runtime: Runtime[VideoContext])
         )
         if approved is None:
             raise AIError("VIDEO_QUALITY_FAILED", "没有题目通过视频依据和质量核验。", False)
+    # Keep the platform title as source metadata only. The approved quiz title is
+    # generated from the transcript-backed learning points and is what users see.
+    topic = {**topic, "title": approved["title"]}
     result = {"topic": topic, "quiz": approved, "evidence": topic["evidence"]}
     worker._update_checkpoint(claim, videoApproved=result)
     return result
