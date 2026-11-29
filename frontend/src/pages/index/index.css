@@ -576,8 +576,13 @@
 }
 .history-filter { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 .history-filter-options { display: flex; min-width: 0; flex: 1; gap: 4px; padding: 3px; border: 1px solid #d8d2dc; border-radius: 4px 11px; background: #f6f2ed; }
-.history-filter-option { display: flex; min-width: 0; min-height: 32px; flex: 1; align-items: center; justify-content: center; padding: 4px 6px; border: 1px solid transparent; border-radius: 3px 8px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 700; line-height: 1.25; white-space: nowrap; }
+.history-filter-option { display: flex; min-width: 0; min-height: 32px; flex: 1; align-items: center; justify-content: center; padding: 4px 6px; border: 1px solid transparent; border-radius: 3px 8px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 700; line-height: 1.25; white-space: nowrap; transition: background-color 160ms ease-out, border-color 160ms ease-out, box-shadow 160ms ease-out, color 160ms ease-out; }
 .history-filter-option.selected { border-color: var(--ink); background: var(--mint); color: var(--ink); box-shadow: 1px 1px var(--ink); }
+.history-refreshing { display: block; margin: -5px 0 9px; color: var(--muted); font-size: 11px; }
+.history-filter-error { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -3px 0 10px; }
+.history-filter-error .field-error { flex: 1; }
+.history-filter-error .action { flex: none; }
+.history-entry { animation: qz-arrive 180ms ease-out both; }
 .history-list .comic-row { min-height: 57px; }
 .history-entry { display: flex; flex-direction: column; gap: 5px; }
 .mistake-topic-group + .mistake-topic-group { margin-top: 22px; }
@@ -730,8 +735,11 @@
 .shop-dialog-cover { margin-bottom: 2px; border: 1px solid var(--ink); }
 .shop-dialog-cover .shop-cover-earth-dialogue { font-size: clamp(10px, 3.8vw, 16px); }
 .shop-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.shop-grid-category { animation: qz-arrive 180ms ease-out both; }
 .backpack-grid { margin-top: 12px; }
 .shop-card { min-width: 0; border: 1px solid var(--ink); background: var(--white); box-shadow: 2px 2px var(--ink); }
+.shop-card-pending { border-color: var(--blue); box-shadow: 2px 2px var(--blue); }
+.shop-card-status-pending { color: var(--blue); }
 .shop-art { position: relative; height: 130px; overflow: hidden; border-bottom: 1px solid var(--ink); background: #e1e6ff; }
 .shop-art-default { background: #ffe9a4; }.shop-art-lin { background: #ccefe5; }.shop-art-chen { background: #ffe0d7; }.shop-art-yue { background: #e5dcff; }
 .shop-art .tape { position: absolute; top: 7px; left: 7px; z-index: 1; font-size: 10px; }
@@ -862,6 +870,7 @@
 .summary-item + .summary-item { margin-top: 7px; }
 .summary-loading { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
 .summary-loading-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--blue); animation: summary-pulse 1.2s ease-in-out infinite; }
+.summary-state { animation: qz-arrive 200ms ease-out both; }
 @keyframes summary-pulse { 50% { opacity: .35; transform: scale(.75); } }
 @media (prefers-reduced-motion: reduce) { .summary-loading-dot { animation: none; } }
 
@@ -903,10 +912,10 @@
 @media (prefers-reduced-motion: reduce) {
   .action, .comic-row, .home-idea, .home-shortcut, .topic-library-card,
   .mistake-topic-card, .shop-card, .tab-label, .answer, .topic-input, .progress-mark, .shop-category,
-  .topic-page-button, .profile-shortcut, .knowledge-upload, .knowledge-inline-action { transition: none; }
+  .topic-page-button, .profile-shortcut, .knowledge-upload, .knowledge-inline-action, .history-filter-option { transition: none; }
   .answer.selected .answer-icon, .home-idea-list, .citation-selected, .topic-selection-toolbar,
   .screen, .empty-panel, .topic-library-entry, .knowledge-document-entry, .sheet-mask, .sheet, .feedback, .feedback .coin-result, .screen-result .result-stat,
-  .sheet-mask.is-closing, .sheet.is-closing,
+  .sheet-mask.is-closing, .sheet.is-closing, .history-entry, .shop-grid-category, .summary-state,
   .generation-progress-track::after { animation: none; }
   .generation-progress-fill, .knowledge-progress-fill { transition: none; }
 }

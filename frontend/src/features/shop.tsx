@@ -35,18 +35,22 @@ function CoverPreview({ outfitId, backgroundId, className = '' }: {
   </View>
 }
 
-function ProductCard({ kind, item, page, equipped, onClick }: {
+function ProductCard({ kind, item, page, equipped, onClick, busy = false, pending = false }: {
   kind: Category
   item: ShopItem | ShopBackgroundItem
   page: 'shop' | 'bag'
   equipped: boolean
   onClick: () => void
+  busy?: boolean
+  pending?: boolean
 }) {
   const isCharacter = kind === 'character'
   const statusClass = page === 'shop'
     ? item.owned ? 'shop-card-purchased' : 'shop-card-redeem'
     : equipped ? 'shop-card-in-use' : 'shop-card-use'
-  return <View className='shop-card shop-card-clickable' onClick={onClick}>
+  return <View className={`shop-card shop-card-clickable${pending ? ' shop-card-pending' : ''}`}
+    hoverClass={busy ? 'none' : 'press-offset'} aria-role='button' aria-disabled={busy}
+    aria-label={`${item.name}${pending ? '，正在切换' : ''}`} onClick={busy ? undefined : onClick}>
     {isCharacter
       ? <View className={`shop-art shop-art-${item.id}`}><OutfitImage itemId={item.id} pose='welcome' fallback={defaultPortrait} className='shop-card-portrait' /></View>
       : <View className='shop-art shop-background-art'><Image className='shop-background-image' src={homeBackground(item.id || null)} mode='widthFix' aria-label={`${item.name}背景预览`} /><View className='cover-earth-dialogue shop-card-earth-dialogue'><Text>今天想弄懂</Text><Text className='cover-emphasis'>什么？</Text></View></View>}
@@ -57,8 +61,8 @@ function ProductCard({ kind, item, page, equipped, onClick }: {
           ? item.price === 0 ? <Text className='shop-price'>免费</Text>
             : <View className='shop-price'><CoinIcon size='small' /><Text>{item.price}</Text></View>
           : <View />}
-        <Text className={`shop-card-button ${statusClass}`}>
-          {shopCardLabel(page, item.owned, equipped)}
+        <Text className={`shop-card-button ${statusClass}${pending ? ' shop-card-status-pending' : ''}`}>
+          {pending ? '切换中…' : shopCardLabel(page, item.owned, equipped)}
         </Text>
       </View>
     </View>
@@ -140,7 +144,7 @@ export function ShopScreen({ userId, onChanged, onBackpack }: { userId: string; 
       <Button className={`shop-category ui-button ${category === 'character' ? 'shop-category-active' : ''}`} hoverClass='row-press' aria-pressed={category === 'character'} onClick={() => setCategory('character')}>人物</Button>
       <Button className={`shop-category ui-button ${category === 'background' ? 'shop-category-active' : ''}`} hoverClass='row-press' aria-pressed={category === 'background'} onClick={() => setCategory('background')}>背景</Button>
     </View>
-    <View className='shop-grid'>
+    <View key={category} className='shop-grid shop-grid-category'>
       {category === 'character' ? <>
         <ProductCard kind='character' page='shop' item={{ id: '', name: '经典小知', price: 0, owned: true, equipped: shop.equippedItemId === null }}
           equipped={shop.equippedItemId === null} onClick={() => setSelected({ kind: 'character', item: { id: '', name: '经典小知', price: 0, owned: true, equipped: shop.equippedItemId === null } })} />
@@ -186,6 +190,7 @@ export function BackpackScreen({ userId, onChanged }: { userId: string; onChange
   const [category, setCategory] = useState<Category>('character')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [pendingEquipment, setPendingEquipment] = useState<{ kind: Category; itemId: string | null }>()
   const lock = useRef(false)
   const mounted = useRef(true)
   useEffect(() => {
@@ -206,6 +211,7 @@ export function BackpackScreen({ userId, onChanged }: { userId: string; onChange
   async function equip(kind: Category, itemId: string | null) {
     if (lock.current) return
     lock.current = true
+    setPendingEquipment({ kind, itemId })
     setBusy(true)
     setError('')
     try {
@@ -219,7 +225,10 @@ export function BackpackScreen({ userId, onChanged }: { userId: string; onChange
       setError(messageForError(problem))
     } finally {
       lock.current = false
-      if (mounted.current) setBusy(false)
+      if (mounted.current) {
+        setBusy(false)
+        setPendingEquipment(undefined)
+      }
     }
   }
 
@@ -236,18 +245,24 @@ export function BackpackScreen({ userId, onChanged }: { userId: string; onChange
       <Button className={`shop-category ui-button ${category === 'character' ? 'shop-category-active' : ''}`} hoverClass='row-press' aria-pressed={category === 'character'} onClick={() => setCategory('character')}>人物</Button>
       <Button className={`shop-category ui-button ${category === 'background' ? 'shop-category-active' : ''}`} hoverClass='row-press' aria-pressed={category === 'background'} onClick={() => setCategory('background')}>背景</Button>
     </View>
-    <View className='shop-grid backpack-grid'>
+    <View key={category} className='shop-grid backpack-grid shop-grid-category'>
       {category === 'character'
         ? <>
           <ProductCard kind='character' page='bag' item={{ id: '', name: '经典小知', price: 0, owned: true, equipped: shop.equippedItemId === null }}
-            equipped={shop.equippedItemId === null} onClick={() => { void equip('character', null) }} />
-          {owned.map(item => <ProductCard key={item.id} kind='character' page='bag' item={item} equipped={item.equipped}
+            equipped={shop.equippedItemId === null} busy={busy}
+            pending={pendingEquipment?.kind === 'character' && pendingEquipment.itemId === null}
+            onClick={() => { void equip('character', null) }} />
+          {owned.map(item => <ProductCard key={item.id} kind='character' page='bag' item={item} equipped={item.equipped} busy={busy}
+            pending={pendingEquipment?.kind === 'character' && pendingEquipment.itemId === item.id}
             onClick={() => { if (!busy && !item.equipped) void equip('character', item.id) }} />)}
         </>
         : <>
           <ProductCard kind='background' page='bag' item={{ id: '', name: '默认背景', price: 0, owned: true, equipped: shop.equippedBackgroundId === null }}
-            equipped={shop.equippedBackgroundId === null} onClick={() => { void equip('background', null) }} />
-          {owned.map(item => <ProductCard key={item.id} kind='background' page='bag' item={item} equipped={item.equipped}
+            equipped={shop.equippedBackgroundId === null} busy={busy}
+            pending={pendingEquipment?.kind === 'background' && pendingEquipment.itemId === null}
+            onClick={() => { void equip('background', null) }} />
+          {owned.map(item => <ProductCard key={item.id} kind='background' page='bag' item={item} equipped={item.equipped} busy={busy}
+            pending={pendingEquipment?.kind === 'background' && pendingEquipment.itemId === item.id}
             onClick={() => { if (!busy && !item.equipped) void equip('background', item.id) }} />)}
         </>}
     </View>
