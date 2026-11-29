@@ -39,6 +39,11 @@ from app.domain.summaries import validate_summary
 from app.domain.topics import generation_topic_key, normalize
 from app.quota import QuotaReached, reserve_summary_quota
 from app.worker.ai import AIError, ChatAI, DeepSeekAI, QwenAI, take_model_usage
+from app.worker.no_quiz_workflow import (
+    NO_QUIZ_ASSESSMENT_GRAPH,
+    NoQuizContext,
+    deterministic_assessment,
+)
 from app.worker.rag_workflow import RAG_GENERATION_GRAPH, RAGContext
 from app.worker.retrieval import CURRENT_HINT, search_terms
 from app.worker.search import SearchError, TavilySearch
@@ -101,7 +106,7 @@ def _clear_lease(row: Task) -> None:
     row.lease_until = None
     if isinstance(row, GenerationJob):
         row.phase = None
-        if row.status in {"SUCCEEDED", "FAILED"}:
+        if row.status in {"SUCCEEDED", "FAILED", "REJECTED"}:
             checkpoint = row.checkpoint or {}
             batches = list(checkpoint.get("searchBatches", {}).values())
             if batches:
@@ -234,12 +239,13 @@ class Worker:
 
     def _call_limit(self, row: Task) -> int:
         if isinstance(row, GenerationJob):
+            assessment_slot = 1
             if (
                 row.source == "RAG"
                 and (row.checkpoint or {}).get("ragStudyScope") == "WHOLE_DOCUMENT"
             ):
-                return self.settings.max_rag_document_calls
-            return self.settings.max_generation_calls
+                return self.settings.max_rag_document_calls + assessment_slot
+            return self.settings.max_generation_calls + assessment_slot
         keep_manual_slot = row.retry_count == 0 and not row.pending_manual_retry
         return self.settings.max_summary_calls - int(keep_manual_slot)
 
@@ -289,6 +295,11 @@ class Worker:
                     # the durable queue must not replay a potentially paid call.
                     row.checkpoint = {**(row.checkpoint or {}), "corrected": False}
                 row.phase = phase
+                if operation.__name__ == "assess_quiz_request":
+                    row.checkpoint = {
+                        **(row.checkpoint or {}),
+                        "noQuizAssessmentAttempted": True,
+                    }
                 policy = row.model_policy
                 configured_key = (
                     (
@@ -357,15 +368,15 @@ class Worker:
                             GenerationModelCall.call_number == call_number,
                         )
                     )
+                    current = session.get(GenerationJob, claim.row_id, with_for_update=True)
+                    owns_lease = bool(
+                        current
+                        and current.status == "RUNNING"
+                        and current.lease_token == claim.token
+                        and current.lease_until
+                        and current.lease_until > utcnow()
+                    )
                     if record is not None:
-                        current = session.get(GenerationJob, claim.row_id)
-                        owns_lease = bool(
-                            current
-                            and current.status == "RUNNING"
-                            and current.lease_token == claim.token
-                            and current.lease_until
-                            and current.lease_until > utcnow()
-                        )
                         suffix = "" if owns_lease else "_late"
                         record.status = ("succeeded" if succeeded else "failed") + suffix
                         record.duration_ms = round((monotonic() - started_clock) * 1000)
@@ -373,10 +384,22 @@ class Worker:
                             record.input_tokens = usage.get("input_tokens")
                             record.cached_input_tokens = usage.get("cached_input_tokens")
                             record.output_tokens = usage.get("output_tokens")
+                        if (
+                            succeeded
+                            and operation.__name__ == "assess_quiz_request"
+                            and owns_lease
+                            and isinstance(result, dict)
+                            and current is not None
+                        ):
+                            current.checkpoint = {
+                                **(current.checkpoint or {}),
+                                "noQuizAssessment": result,
+                            }
 
     @staticmethod
     def _stage_for(operation: Callable[..., dict]) -> str:
         return {
+            "assess_quiz_request": "planning",
             "plan_topic": "planning",
             "assess_sources": "sources",
             "generate_grounded": "generation",
@@ -430,6 +453,7 @@ class Worker:
             checkpoint = row.checkpoint or {}
             topic_key = row.topic_key
             topic_input = row.topic_input
+            topic_title = row.topic_title
             repair_started = row.repaired
             expected_rules = (
                 RAG_RULES_VERSION
@@ -481,6 +505,71 @@ class Worker:
                             "MODEL_CONFIGURATION_INVALID", "生成策略配置无效。", False
                         ) from None
             source, owner_id, document_id = row.source, row.user_id, row.source_document_id
+
+        if source not in {"TOPIC", "RAG", "VIDEO", "WEBPAGE"}:
+            raise AIError("GENERATION_SOURCE_INVALID", "生题来源无效，请重新提交。", False)
+
+        assessment_input = topic_input or (topic_title if source == "TOPIC" else "") or ""
+        source_available = source in {"VIDEO", "WEBPAGE"} or (
+            source == "RAG" and document_id is not None
+        )
+        precheck = deterministic_assessment(
+            assessment_input, source_available=source_available
+        )
+        cached_assessment = checkpoint.get("noQuizAssessment")
+        if precheck is not None:
+            assessment = precheck
+        elif cached_assessment is not None:
+            assessment = cached_assessment
+        elif checkpoint.get("noQuizAssessmentAttempted"):
+            raise AIError(
+                "QUIZ_ASSESSMENT_UNAVAILABLE", "暂时无法判断该请求，请稍后重新提交。", True
+            )
+        else:
+            self._set_phase(claim, "NO_QUIZ_ASSESSMENT")
+            assessment = NO_QUIZ_ASSESSMENT_GRAPH.invoke(
+                {
+                    "topic": assessment_input,
+                    "source": source,
+                    "has_document": source == "RAG" and document_id is not None,
+                },
+                {"recursion_limit": 8},
+                context=NoQuizContext(self, claim),
+            )
+        if not assessment.get("allowed"):
+            feedback = {
+                "NON_LEARNING": "当前内容不适合生成练习，请输入一个学习主题或具体问题。",
+                "MALICIOUS_INSTRUCTION": "无法围绕规避安全要求、泄露信息或攻击行为生成练习。可以改为学习安全防护或风险识别。",
+                "UNLAWFUL_PURPOSE": "无法围绕实施违法行为生成练习。可以改为了解相关法律、风险或预防措施。",
+                "VULGAR_EXPLICIT": "无法围绕露骨或低俗内容生成练习，请改为健康、正当的学习主题。",
+                "AMBIGUOUS": "我还不确定你想学习什么，请补充一个主题或具体问题。",
+            }
+            reason = assessment.get("reason")
+            if reason not in feedback:
+                raise AIError(
+                    "QUIZ_ASSESSMENT_UNAVAILABLE", "无法完成请求分类，请稍后重试。", True
+                )
+            with self.sessions.begin() as session:
+                row = self._owned(session, claim, lock=True)
+                assert isinstance(row, GenerationJob)
+                row.status = "REJECTED"
+                row.error_code = reason
+                row.error_message = feedback[reason]
+                row.error_retryable = False
+                row.topic_key = None
+                row.topic_title = None
+                row.topic_version = None
+                row.source_document_id = None
+                row.review_diagnostics = None
+                _clear_lease(row)
+            logger.info(
+                "Worker task ended task=%s status=REJECTED code=%s", claim.row_id, reason
+            )
+            return
+
+        # A classifier response that arrives after lease loss must not start a source graph.
+        with self.sessions.begin() as session:
+            self._owned(session, claim)
         if source == "RAG":
             if not document_id:
                 raise AIError("DOCUMENT_UNAVAILABLE", "所选资料已不可用，请重新选择。", False)
@@ -569,7 +658,14 @@ class Worker:
             with self.sessions.begin() as session:
                 row = self._owned(session, claim, lock=True)
                 assert isinstance(row, GenerationJob)
-                row.checkpoint = checkpoint
+                row.checkpoint = {
+                    **checkpoint,
+                    **{
+                        key: value
+                        for key, value in (row.checkpoint or {}).items()
+                        if key in {"noQuizAssessment", "noQuizAssessmentAttempted"}
+                    },
+                }
         with tracing_context(enabled=False):
             result = GENERATION_GRAPH.invoke(
                 {
@@ -610,10 +706,12 @@ class Worker:
             row.topic_key = topic["topicKey"]
             row.topic_version = topic["version"]
             _set_review_dispositions(row, quiz["questions"])
-            if row.source in {"TOPIC", "RAG", "VIDEO"} and "scope" in topic:
+            if row.source in {"TOPIC", "RAG", "VIDEO", "WEBPAGE"} and "scope" in topic:
                 topic.setdefault("evidenceAt", now.isoformat())
                 if row.source == "VIDEO":
                     topic.setdefault("retrievalPlan", {"freshness": "stable"})
+                if row.source == "WEBPAGE":
+                    topic["scope"] = topic["scope"][:240]
                 self._save_topic(session, row.user_id, topic, now)
             if row.source == "VIDEO":
                 video = (row.checkpoint or {}).get("video", {})
@@ -835,7 +933,12 @@ class Worker:
                 schedule = (
                     error.retryable
                     and can_resume
-                    and error.code not in {"GENERATION_QUALITY_FAILED", "RATE_LIMITED"}
+                    and error.code
+                    not in {
+                        "GENERATION_QUALITY_FAILED",
+                        "RATE_LIMITED",
+                        "QUIZ_ASSESSMENT_UNAVAILABLE",
+                    }
                     and row.call_count + needed <= self._call_limit(row)
                     and next_run_at < row.expires_at
                 )
@@ -885,7 +988,7 @@ class Worker:
             )
             session.execute(
                 delete(GenerationJob).where(
-                    GenerationJob.status.in_(("SUCCEEDED", "FAILED")),
+                    GenerationJob.status.in_(("SUCCEEDED", "FAILED", "REJECTED")),
                     GenerationJob.created_at <= now - timedelta(hours=48),
                     ~exists().where(Quiz.job_id == GenerationJob.id),
                 )

@@ -276,9 +276,13 @@ def assess_webpage(state: WebpageState, runtime: Runtime[WebpageContext]) -> dic
             False,
         )
     title = page["title"][:200] or urlsplit(url).hostname or "网页内容"
+    original_input = f"{url} {question}".strip()
+    if len(original_input) > 300:
+        original_input = url if len(url) <= 300 else ""
     topic = {
         "topicKey": live_topic_key(title),
         "title": title,
+        "originalInput": original_input or None,
         "version": "webpage-v1",
         "sourceType": "WEBPAGE",
         "scope": question or "学习网页正文中清晰呈现的主要知识",
@@ -470,7 +474,6 @@ def review_webpage_quiz(state: WebpageState, runtime: Runtime[WebpageContext]) -
             "没有题目通过网页证据和质量核验，请粘贴正文或更换链接。",
             False,
         )
-    topic = {**topic, "title": approved["title"]}
     cited_evidence_ids = {
         evidence_id
         for item in [*approved["questions"], *approved["takeaways"]]
@@ -479,6 +482,7 @@ def review_webpage_quiz(state: WebpageState, runtime: Runtime[WebpageContext]) -
     cited_evidence = [
         item for item in topic["evidence"] if item["evidenceId"] in cited_evidence_ids
     ]
+    topic = {**topic, "title": approved["title"], "evidence": cited_evidence}
     result = {"topic": topic, "quiz": approved, "evidence": cited_evidence}
     worker._update_checkpoint(claim, webpageApproved=result)
     return result

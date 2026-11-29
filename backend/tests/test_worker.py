@@ -32,6 +32,8 @@ class FakeAI:
     def __init__(self, *, quiz=None):
         self.quiz = quiz
         self.calls = []
+        self.assessment = {"allowed": True, "reason": "NONE"}
+        self.assessment_calls = 0
         self.verdicts = []
         self.generation = None
         self.summary = None
@@ -39,6 +41,12 @@ class FakeAI:
     def summarize(self, record):
         self.calls.append("summarize")
         return self.summary(record)
+
+    def assess_quiz_request(self, _topic, _source):
+        self.assessment_calls += 1
+        if isinstance(self.assessment, Exception):
+            raise self.assessment
+        return self.assessment
 
 
 def queue_generation(database, settings, **overrides):
@@ -427,7 +435,11 @@ def test_webpage_job_upgrade_and_dispatch_preserve_bound_source(worker_module, d
     with database() as session:
         upgraded = session.get(db.GenerationJob, job_id)
         assert upgraded.rules_version == "webpage-v1"
-        assert upgraded.checkpoint == checkpoint
+        assert upgraded.checkpoint == {
+            **checkpoint,
+            "noQuizAssessmentAttempted": True,
+            "noQuizAssessment": {"allowed": True, "reason": "NONE"},
+        }
     assert received == {"checkpoint": checkpoint, "question": "学习缓存策略"}
 
 
@@ -570,13 +582,91 @@ def test_expired_webpage_job_clears_temporary_content(worker_module, database, s
         assert expired.checkpoint is None
 
 
+def test_rejected_generation_stops_before_source_graph_and_clears_user_input(
+    worker_module, database, settings
+):
+    job_id = queue_generation(
+        database,
+        settings,
+        topic_input="学习太空电梯的可行性",
+        topic_title="不应保留的输入",
+        topic_key="private-topic",
+    )
+    ai = FakeAI()
+    ai.assessment = {"allowed": False, "reason": "MALICIOUS_INSTRUCTION"}
+    worker = worker_module.Worker(settings, database, ai, search=object())
+    worker._generate_graph = lambda *_args, **_kwargs: pytest.fail(
+        "a rejected request must not enter the TOPIC graph"
+    )
+
+    assert worker.process_once()
+
+    with database() as session:
+        job = session.get(db.GenerationJob, job_id)
+        assert (job.status, job.error_code, job.error_retryable) == (
+            "REJECTED",
+            "MALICIOUS_INSTRUCTION",
+            False,
+        )
+        assert job.error_message == "无法围绕规避安全要求、泄露信息或攻击行为生成练习。可以改为学习安全防护或风险识别。"
+        assert job.topic_input is None
+        assert job.topic_key is None
+        assert job.topic_title is None
+        assert job.checkpoint is None
+        assert session.scalar(select(db.Quiz).where(db.Quiz.job_id == job_id)) is None
+        assert session.scalar(select(db.Record).where(db.Record.user_id == job.user_id)) is None
+        assert session.scalar(select(db.RecordSummary).join(db.Record).where(db.Record.user_id == job.user_id)) is None
+    assert ai.assessment_calls == 1
+
+
+def test_assessment_failure_is_retryable_without_automatic_reclassification(
+    worker_module, database, settings
+):
+    job_id = queue_generation(database, settings, topic_input="学习主题")
+    ai = FakeAI()
+    ai.assessment = AIError("PROVIDER_TIMEOUT", "模型服务响应超时。", True)
+    worker = worker_module.Worker(settings, database, ai, search=object())
+    worker._generate_graph = lambda *_args, **_kwargs: pytest.fail(
+        "a failed assessment must not enter the TOPIC graph"
+    )
+
+    assert worker.process_once()
+    assert not worker.process_once()
+    with database() as session:
+        job = session.get(db.GenerationJob, job_id)
+        assert (job.status, job.error_code, job.error_retryable) == (
+            "FAILED",
+            "QUIZ_ASSESSMENT_UNAVAILABLE",
+            True,
+        )
+    assert ai.assessment_calls == 1
+
+
+def test_worker_recovery_reuses_persisted_quiz_assessment(worker_module, database, settings):
+    job_id = queue_generation(database, settings, topic_input="想学气候")
+    ai = FakeAI()
+    worker = worker_module.Worker(settings, database, ai, search=object())
+    source_calls = []
+    worker._generate_graph = lambda *_args, **_kwargs: source_calls.append("topic")
+
+    assert worker.process_once()
+    with database.begin() as session:
+        job = session.get(db.GenerationJob, job_id)
+        assert job.checkpoint["noQuizAssessment"] == {"allowed": True, "reason": "NONE"}
+        job.lease_until = db.utcnow() - timedelta(seconds=1)
+
+    assert worker.process_once()
+    assert ai.assessment_calls == 1
+    assert source_calls == ["topic", "topic"]
+
+
 def test_whole_document_rag_gets_its_own_model_call_budget(worker_module, settings):
     worker = worker_module.Worker(settings, None, FakeAI(), search=object())
     whole_document = db.GenerationJob(source="RAG", checkpoint={"ragStudyScope": "WHOLE_DOCUMENT"})
     focused = db.GenerationJob(source="RAG", checkpoint={"ragStudyScope": "FOCUSED"})
 
-    assert worker._call_limit(whole_document) == settings.max_rag_document_calls
-    assert worker._call_limit(focused) == settings.max_generation_calls
+    assert worker._call_limit(whole_document) == settings.max_rag_document_calls + 1
+    assert worker._call_limit(focused) == settings.max_generation_calls + 1
 
 
 @pytest.mark.parametrize("question_count", [1, MAX_WHOLE_DOCUMENT_QUESTIONS])

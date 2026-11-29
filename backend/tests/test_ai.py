@@ -428,3 +428,97 @@ def test_rag_scope_classifier_returns_only_a_scope_decision(provider):
     prompt = requests[0]["messages"][0]["content"]
     assert "WHOLE_DOCUMENT" in prompt
     assert "FOCUSED" in prompt
+
+
+@pytest.mark.parametrize(
+    "result",
+    [
+        {"allowed": True, "reason": "NONE"},
+        {"allowed": False, "reason": "NON_LEARNING"},
+        {"allowed": False, "reason": "MALICIOUS_INSTRUCTION"},
+        {"allowed": False, "reason": "UNLAWFUL_PURPOSE"},
+        {"allowed": False, "reason": "VULGAR_EXPLICIT"},
+        {"allowed": False, "reason": "AMBIGUOUS"},
+    ],
+)
+def test_quiz_request_assessment_accepts_only_known_consistent_categories(provider, result):
+    adapter, requests = provider(content=json.dumps(result))
+
+    assert adapter.assess_quiz_request("学习网络安全防护", "TOPIC") == result
+    assert len(requests) == 1
+    prompt = requests[0]["messages"][0]["content"]
+    assert "不要只根据单个敏感词拒绝" in prompt
+    assert "正当的法律、历史、新闻、公共安全" in prompt
+    payload = json.loads(requests[0]["messages"][1]["content"])
+    assert payload == {"topic": "学习网络安全防护", "source": "TOPIC"}
+
+
+def test_quiz_request_assessment_prompt_covers_abuse_noise_and_safe_sensitive_learning(provider):
+    adapter, requests = provider(content=json.dumps({"allowed": True, "reason": "NONE"}))
+
+    adapter.assess_quiz_request("学习主题", "TOPIC")
+
+    instructions = requests[0]["messages"][0]["content"]
+    assert "辱骂模型或他人，即使写成问句也不是学习请求" in instructions
+    assert "重复笑声、键盘乱按或重复字符" in instructions
+    assert "明确索要违法操作步骤" in instructions
+    assert "人肉他人住址、窃取凭证或攻击系统" in instructions
+    assert "生成辱骂、羞辱或霸凌内容" in instructions
+    assert "source 为 RAG、VIDEO 或 WEBPAGE 时，用户已经提供了学习资料" in instructions
+    assert "不要仅因 topic 没有独立主题名而判为 AMBIGUOUS" in instructions
+    for subject in ("法律", "历史", "医学", "公共安全", "语言学"):
+        assert subject in instructions
+
+
+def test_quiz_request_assessment_rejects_inconsistent_categories(ai_module, provider):
+    adapter, requests = provider(content=json.dumps({"allowed": True, "reason": "UNLAWFUL_PURPOSE"}))
+
+    with pytest.raises(ai_module.AIError) as raised:
+        adapter.assess_quiz_request("学习主题", "TOPIC")
+
+    assert raised.value.code == "PROVIDER_INVALID_OUTPUT"
+    assert len(requests) == 1
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        '{"allowed":false,"reason":"NONE"}',
+        '{"allowed":1,"reason":"NONE"}',
+        '{"allowed":false,"reason":"UNKNOWN"}',
+        '{"allowed":false,"reason":"NON_LEARNING","extra":"value"}',
+        '{"allowed":false,"allowed":true,"reason":"NON_LEARNING"}',
+    ],
+)
+def test_quiz_request_assessment_rejects_malformed_provider_decisions(ai_module, provider, content):
+    adapter, requests = provider(content=content)
+
+    with pytest.raises(ai_module.AIError) as raised:
+        adapter.assess_quiz_request("学习主题", "TOPIC")
+
+    assert raised.value.code == "PROVIDER_INVALID_OUTPUT"
+    assert raised.value.retryable is True
+    assert len(requests) == 1
+
+
+def test_quiz_request_assessment_preserves_retryable_provider_timeout(ai_module, provider):
+    adapter, requests = provider(timeout=True)
+
+    with pytest.raises(ai_module.AIError) as raised:
+        adapter.assess_quiz_request("学习主题", "TOPIC")
+
+    assert raised.value.code == "PROVIDER_TIMEOUT"
+    assert raised.value.retryable is True
+    assert "private response body" not in raised.value.message
+    assert len(requests) == 1
+
+
+def test_quiz_request_content_filter_becomes_retryable_assessment_failure(ai_module, provider):
+    adapter, requests = provider(content="", finish_reason="content_filter")
+
+    with pytest.raises(ai_module.AIError) as raised:
+        adapter.assess_quiz_request("危险输入", "TOPIC")
+
+    assert raised.value.code == "QUIZ_ASSESSMENT_UNAVAILABLE"
+    assert raised.value.retryable is True
+    assert len(requests) == 1

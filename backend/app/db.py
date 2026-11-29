@@ -292,7 +292,8 @@ class GenerationJob(Base):
             name="ck_generation_source",
         ),
         CheckConstraint(
-            "status IN ('QUEUED', 'RUNNING', 'SUCCEEDED', 'FAILED')", name="ck_generation_status"
+            "status IN ('QUEUED', 'RUNNING', 'SUCCEEDED', 'FAILED', 'REJECTED')",
+            name="ck_generation_status",
         ),
         Index("ix_generation_dispatch", "status", "next_run_at", "created_at"),
         Index("ix_generation_lease", "status", "lease_until"),

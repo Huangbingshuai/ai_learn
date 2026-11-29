@@ -71,7 +71,7 @@ class GenerateQuiz(BaseModel):
 
 class GenerationView(BaseModel):
     jobId: str
-    status: Literal["QUEUED", "RUNNING", "SUCCEEDED", "FAILED"]
+    status: Literal["QUEUED", "RUNNING", "SUCCEEDED", "FAILED", "REJECTED"]
     topicTitle: str
     source: Literal["TOPIC", "RAG", "VIDEO", "WEBPAGE"] = "TOPIC"
     phase: (
@@ -85,6 +85,7 @@ class GenerationView(BaseModel):
             "EXTRACTING_WEBPAGE",
             "GENERATING",
             "VERIFYING",
+            "NO_QUIZ_ASSESSMENT",
         ]
         | None
     ) = None
@@ -150,6 +151,14 @@ def _job_view(job: GenerationJob, quiz: Quiz | None, request: Request) -> Genera
             message=job.error_message or "题组暂时没有生成。",
             requestId=request_id,
             retryable=job.error_retryable,
+        )
+    elif job.status == "REJECTED":
+        result.phase = None
+        result.error = ErrorView(
+            code=job.error_code or "NON_LEARNING",
+            message=job.error_message or "当前内容不适合生成练习，请输入一个学习主题或问题。",
+            requestId=request_id,
+            retryable=False,
         )
     elif job.status == "SUCCEEDED":
         if quiz is None or quiz.expires_at <= now:
@@ -404,6 +413,10 @@ def current_job(db: DB, user_id: CurrentUser, request: Request) -> GenerationVie
                 and_(GenerationJob.status == "SUCCEEDED", Quiz.expires_at > now),
                 and_(
                     GenerationJob.status == "FAILED",
+                    GenerationJob.created_at > now - timedelta(hours=24),
+                ),
+                and_(
+                    GenerationJob.status == "REJECTED",
                     GenerationJob.created_at > now - timedelta(hours=24),
                 ),
             )

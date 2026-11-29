@@ -34,6 +34,9 @@ class VideoAI:
     def __init__(self):
         self.calls = []
 
+    def assess_quiz_request(self, _topic, _source):
+        return {"allowed": True, "reason": "NONE"}
+
     def assess_video_evidence(self, _question, _instruction, evidence):
         self.calls.append("assess_video_evidence")
         evidence_id = evidence[0]["evidenceId"]

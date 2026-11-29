@@ -36,6 +36,9 @@ class GraphModel:
         self.pending_coverage = pending_coverage
         self.freshness = freshness
 
+    def assess_quiz_request(self, _topic, _source):
+        return {"allowed": True, "reason": "NONE"}
+
     def plan_topic(self, raw):
         self.calls.append("plan")
         return {
@@ -327,7 +330,7 @@ def test_final_failed_question_does_not_discard_eleven_passed_questions(database
         job = session.get(db.GenerationJob, job_id)
         quiz = session.scalar(select(db.Quiz).where(db.Quiz.job_id == job_id))
         assert (job.status, job.error_code) == ("SUCCEEDED", None)
-        assert job.call_count == 8 and job.repaired
+        assert job.call_count == 9 and job.repaired
         assert len(quiz.content["questions"]) == 11
         assert len(job.review_diagnostics) == 3
         assert all(
