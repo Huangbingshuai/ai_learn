@@ -5,7 +5,7 @@ from typing import Literal
 from urllib.parse import urlsplit
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 SAVED_SOURCE_MAX_AGE = timedelta(days=30)
 
@@ -33,8 +33,21 @@ class EvidenceView(BaseModel):
     sourceOrganization: str | None = Field(default=None, max_length=120)
     sourceUrl: str | None = Field(default=None, max_length=2048)
     verifiedAt: date | None = None
-    sourceType: Literal["web", "document"] = "web"
+    sourceType: Literal["web", "document", "video_subtitle", "video_asr"] = "web"
     location: str | None = Field(default=None, max_length=120)
+    startTime: float | None = Field(default=None, ge=0)
+    endTime: float | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def valid_video_range(self):
+        if self.sourceType in {"video_subtitle", "video_asr"}:
+            if not self.sourceUrl or self.startTime is None or self.endTime is None:
+                raise ValueError("Video evidence requires a source URL and time range")
+            if self.endTime < self.startTime:
+                raise ValueError("Video evidence end time must follow its start time")
+        elif self.startTime is not None or self.endTime is not None:
+            raise ValueError("Only video evidence can include time ranges")
+        return self
 
     @field_validator("sourceUrl")
     @classmethod

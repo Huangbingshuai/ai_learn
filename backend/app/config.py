@@ -26,6 +26,17 @@ class Settings(BaseSettings):
     ai_provider: Literal["qwen", "deepseek"] = "qwen"
     dashscope_api_key: SecretStr = SecretStr("")
     dashscope_base_url: str = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+    alapi_token: SecretStr = SecretStr("")
+    video_asr_region: Literal["cn-beijing", "ap-southeast-1"] = "cn-beijing"
+    video_asr_workspace: str = ""
+    video_audio_oss_endpoint: str = ""
+    video_audio_oss_bucket: str = ""
+    video_audio_oss_access_key_id: SecretStr = SecretStr("")
+    video_audio_oss_access_key_secret: SecretStr = SecretStr("")
+    video_max_duration_minutes: int = Field(default=120, ge=1, le=240)
+    video_max_audio_bytes: int = Field(
+        default=100 * 1024 * 1024, ge=1_000_000, le=500 * 1024 * 1024
+    )
     qwen_model: str = "qwen-flash"
     deepseek_api_key: SecretStr = SecretStr("")
     deepseek_model: str = "deepseek-flash"
@@ -90,6 +101,14 @@ class Settings(BaseSettings):
         value = value.strip().rstrip("/")
         if not value.startswith("https://"):
             raise ValueError("MINERU_API_BASE_URL must use HTTPS.")
+        return value
+
+    @field_validator("video_audio_oss_endpoint")
+    @classmethod
+    def require_https_video_oss(cls, value: str) -> str:
+        value = value.strip().rstrip("/")
+        if value and not value.startswith("https://"):
+            raise ValueError("VIDEO_AUDIO_OSS_ENDPOINT must use HTTPS.")
         return value
 
     @property

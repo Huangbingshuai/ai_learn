@@ -43,10 +43,16 @@ class FakeAI:
 def queue_generation(database, settings, **overrides):
     now = db.utcnow()
     topic = get_topic_version("seasons", "v1")
-    topic.update({
-        "topicKey": "live-test", "title": "测试主题", "originalInput": "测试主题",
-        "scope": "测试用生成主题", "version": "web-v1", "evidenceAt": now.isoformat(),
-    })
+    topic.update(
+        {
+            "topicKey": "live-test",
+            "title": "测试主题",
+            "originalInput": "测试主题",
+            "scope": "测试用生成主题",
+            "version": "web-v1",
+            "evidenceAt": now.isoformat(),
+        }
+    )
     with database.begin() as session:
         user = db.User(app_id="test-wechat", openid=uuid4().hex)
         session.add(user)
@@ -175,28 +181,31 @@ def test_summary_retry_supplies_validation_reason_and_keeps_citation_checks(
     with database.begin() as session:
         record = session.get(db.Record, record_id)
         answers = deepcopy(record.answers)
-        answers[0]['isCorrect'] = False
+        answers[0]["isCorrect"] = False
         record.answers = answers
 
     ai = FakeAI()
-    item = {'text': '回顾地轴倾斜。', 'questionIds': ['seasons-01'], 'evidenceIds': ['earth-tilt']}
-    bad = {'text': '回顾错题。', 'questionIds': ['seasons-02'], 'evidenceIds': []}
+    item = {"text": "回顾地轴倾斜。", "questionIds": ["seasons-01"], "evidenceIds": ["earth-tilt"]}
+    bad = {"text": "回顾错题。", "questionIds": ["seasons-02"], "evidenceIds": []}
+
     def summarize(snapshot):
-        if 'validationFeedback' not in snapshot:
-            return {'knowledgeReview': [item], 'mistakeNotes': [bad], 'reviewSuggestions': [item]}
-        assert snapshot['validationFeedback'] == 'A mistake note must only reference actual mistakes'
-        return {'knowledgeReview': [item], 'mistakeNotes': [item], 'reviewSuggestions': [item]}
+        if "validationFeedback" not in snapshot:
+            return {"knowledgeReview": [item], "mistakeNotes": [bad], "reviewSuggestions": [item]}
+        assert (
+            snapshot["validationFeedback"] == "A mistake note must only reference actual mistakes"
+        )
+        return {"knowledgeReview": [item], "mistakeNotes": [item], "reviewSuggestions": [item]}
 
     ai.summary = summarize
     worker = worker_module.Worker(settings, database, ai)
     assert worker.process_once()
     with database.begin() as session:
         summary = session.get(db.RecordSummary, record_id)
-        assert summary.status == 'QUEUED'
+        assert summary.status == "QUEUED"
         summary.next_run_at = db.utcnow()
     assert worker.process_once()
     with database() as session:
-        assert session.get(db.RecordSummary, record_id).status == 'SUCCEEDED'
+        assert session.get(db.RecordSummary, record_id).status == "SUCCEEDED"
 
 
 def test_cleanup_expires_queued_tasks_and_preserves_a_live_lease(worker_module, database, settings):
@@ -309,11 +318,63 @@ def test_legacy_rag_job_upgrade_pins_focused_scope(worker_module, database, sett
     assert received["ragStudyScope"] == "FOCUSED"
 
 
+def test_legacy_video_job_upgrade_preserves_video_route(worker_module, database, settings):
+    now = db.utcnow()
+    token = db.new_id()
+    video = {
+        "platform": "DOUYIN",
+        "url": "https://www.douyin.com/video/1234567890",
+        "question": "学习河流弯道",
+    }
+    with database.begin() as session:
+        user = db.User(app_id="test-wechat", openid=uuid4().hex)
+        session.add(user)
+        session.flush()
+        job = db.GenerationJob(
+            user_id=user.id,
+            source="VIDEO",
+            topic_input="学习河流弯道",
+            topic_title="抖音视频",
+            checkpoint={"inputSource": "video_url", "routeSource": "VIDEO", "video": video},
+            input_digest=uuid4().hex.ljust(64, "0"),
+            idempotency_key=uuid4().hex,
+            status="RUNNING",
+            phase=None,
+            next_run_at=now,
+            lease_until=now + timedelta(minutes=1),
+            lease_token=token,
+            created_at=now,
+            expires_at=now + timedelta(minutes=10),
+            model_name=settings.ai_model,
+            model_policy={"version": 1, "stages": {}},
+            rules_version="quiz-v3",
+        )
+        session.add(job)
+        session.flush()
+        job_id = job.id
+
+    worker = worker_module.Worker(settings, database, FakeAI())
+    received = {}
+
+    def capture(_claim, checkpoint, _question):
+        received.update(checkpoint)
+
+    worker._generate_video_graph = capture
+    claim = worker_module._Claim(db.GenerationJob, job_id, token)
+    worker._generate(claim)
+
+    with database() as session:
+        upgraded = session.get(db.GenerationJob, job_id)
+        assert upgraded.rules_version == "video-v1"
+        assert upgraded.checkpoint["routeSource"] == "VIDEO"
+        assert upgraded.checkpoint["video"] == video
+    assert received["routeSource"] == "VIDEO"
+    assert received["video"] == video
+
+
 def test_whole_document_rag_gets_its_own_model_call_budget(worker_module, settings):
     worker = worker_module.Worker(settings, None, FakeAI(), search=object())
-    whole_document = db.GenerationJob(
-        source="RAG", checkpoint={"ragStudyScope": "WHOLE_DOCUMENT"}
-    )
+    whole_document = db.GenerationJob(source="RAG", checkpoint={"ragStudyScope": "WHOLE_DOCUMENT"})
     focused = db.GenerationJob(source="RAG", checkpoint={"ragStudyScope": "FOCUSED"})
 
     assert worker._call_limit(whole_document) == settings.max_rag_document_calls
@@ -396,14 +457,16 @@ def test_whole_document_publication_enters_question_bank_and_answer_snapshot(
         worker_module._Claim(db.GenerationJob, job_id, token), topic, quiz, source["evidence"]
     )
 
+    with database() as session:
+        published_topic_key = session.get(db.GenerationJob, job_id).topic_key
     bank = client.get("/v1/topics", headers=headers).json()
-    assert any(item["topicKey"] == topic_key for item in bank["items"])
-    opened = client.post(f"/v1/topics/{topic_key}/quiz", headers=headers)
+    assert any(item["topicKey"] == published_topic_key for item in bank["items"])
+    opened = client.post(f"/v1/topics/{published_topic_key}/quiz", headers=headers)
     assert opened.status_code == 200
     attempt_response = client.post(
         "/v1/attempts",
         json={"quizId": opened.json()["quizId"]},
-        headers={**headers, "Idempotency-Key": f"start-{topic_key}"},
+        headers={**headers, "Idempotency-Key": f"start-{published_topic_key}"},
     )
     assert attempt_response.status_code == 201
     attempt = attempt_response.json()
@@ -423,5 +486,5 @@ def test_whole_document_publication_enters_question_bank_and_answer_snapshot(
         assert len(record.answers) == question_count
         assert record.answers[-1]["question"]["questionId"] == quiz["questions"][-1]["questionId"]
     listed = client.get("/v1/topics", headers=headers).json()
-    saved = next(item for item in listed["items"] if item["topicKey"] == topic_key)
+    saved = next(item for item in listed["items"] if item["topicKey"] == published_topic_key)
     assert saved["totalQuestions"] == question_count

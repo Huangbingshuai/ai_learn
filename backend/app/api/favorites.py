@@ -1,6 +1,6 @@
 """User-owned favorite questions."""
-from uuid import UUID
 from datetime import datetime
+from uuid import UUID
 
 from fastapi import APIRouter, Response
 from pydantic import BaseModel

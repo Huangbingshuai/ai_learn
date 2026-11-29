@@ -3,6 +3,7 @@ import Taro from '@tarojs/taro'
 import type { PropsWithChildren, ReactNode } from 'react'
 import type { Evidence } from '../api/types'
 import { TAB_DESTINATIONS } from '../features/mistakes'
+import { videoEvidenceLink } from '../features/flow'
 
 type ActionProps = {
   children: ReactNode
@@ -63,14 +64,22 @@ export function EvidenceSheet({ evidence, onClose }: { evidence: Evidence[]; onC
   }
 
   return <Sheet title='题目依据' onClose={onClose}>
-    {evidence.map((item) => <View className='evidence-item' key={item.evidenceId}>
+    {evidence.map((item) => {
+      const sourceUrl = item.sourceUrl
+      return <View className='evidence-item' key={item.evidenceId}>
       <Text className='h3'>{item.sourceTitle}</Text>
-      <Text className='source-caption'>{item.location ? `资料位置 · ${item.location}` : `来源 · ${item.sourceOrganization}`}</Text>
+      <Text className='source-caption'>{item.sourceType === 'video_subtitle' || item.sourceType === 'video_asr'
+        ? `${item.sourceType === 'video_asr' ? '视频转写' : '视频字幕'} · ${item.location ?? '片段位置未知'}`
+        : item.location ? `资料位置 · ${item.location}` : `来源 · ${item.sourceOrganization}`}</Text>
       <Text className='source-quote' userSelect>{item.text}</Text>
-      {item.sourceUrl && <Button className='source-link ui-button' hoverClass='none' onClick={() => { void copyLink(item.sourceUrl!) }}>
-        复制出处链接 ↗
+      {sourceUrl && <Button className='source-link ui-button' hoverClass='none' onClick={() => {
+        const link = videoEvidenceLink(item.sourceType, sourceUrl, item.startTime)
+        void copyLink(link)
+      }}>
+        {item.sourceType === 'video_subtitle' || item.sourceType === 'video_asr' ? '复制视频片段链接 ↗' : '复制出处链接 ↗'}
       </Button>}
-    </View>)}
+    </View>
+    })}
   </Sheet>
 }
 

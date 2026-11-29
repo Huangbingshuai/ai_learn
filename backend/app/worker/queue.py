@@ -41,6 +41,7 @@ from app.worker.ai import AIError, ChatAI, DeepSeekAI, QwenAI, take_model_usage
 from app.worker.rag_workflow import RAG_GENERATION_GRAPH, RAGContext
 from app.worker.retrieval import CURRENT_HINT, search_terms
 from app.worker.search import SearchError, TavilySearch
+from app.worker.video_workflow import VIDEO_GENERATION_GRAPH, VideoContext
 from app.worker.workflow import GENERATION_GRAPH, GenerationContext
 
 logger = logging.getLogger(__name__)
@@ -384,6 +385,7 @@ class Worker:
             "classify_rag_study_scope": "planning",
             "plan_rag_document_batch": "sources",
             "assess_rag_evidence": "sources",
+            "assess_video_evidence": "sources",
             "generate_rag_grounded": "generation",
         }.get(getattr(operation, "__name__", ""), "summary")
 
@@ -427,9 +429,16 @@ class Worker:
             topic_key = row.topic_key
             topic_input = row.topic_input
             repair_started = row.repaired
-            expected_rules = RAG_RULES_VERSION if row.source == "RAG" else GRAPH_RULES_VERSION
+            expected_rules = (
+                RAG_RULES_VERSION
+                if row.source == "RAG"
+                else "video-v1"
+                if row.source == "VIDEO"
+                else GRAPH_RULES_VERSION
+            )
             if row.rules_version != expected_rules:
                 legacy_topic = checkpoint.get("topic")
+                video_source = checkpoint.get("video") if row.source == "VIDEO" else None
                 if isinstance(legacy_topic, dict):
                     topic_input = (
                         topic_input
@@ -444,6 +453,10 @@ class Worker:
                         routeSource="RAG",
                         ragDocumentId=row.source_document_id,
                         ragStudyScope="FOCUSED",
+                    )
+                if row.source == "VIDEO" and isinstance(video_source, dict):
+                    checkpoint.update(
+                        inputSource="video_url", routeSource="VIDEO", video=video_source
                     )
                 row.rules_version = expected_rules
                 row.repaired = False
@@ -461,6 +474,8 @@ class Worker:
             if not document_id:
                 raise AIError("DOCUMENT_UNAVAILABLE", "所选资料已不可用，请重新选择。", False)
             self._generate_rag_graph(claim, checkpoint, owner_id, document_id, topic_input)
+        elif source == "VIDEO":
+            self._generate_video_graph(claim, checkpoint, topic_input)
         else:
             self._generate_graph(claim, checkpoint, topic_key, topic_input, repair_started)
 
@@ -482,6 +497,34 @@ class Worker:
                 context=RAGContext(self, claim),
             )
         self._publish_generation(claim, result["topic"], result["quiz"], result["evidence"])
+
+    def _generate_video_graph(self, claim: _Claim, checkpoint: dict, question: str | None) -> None:
+        try:
+            with tracing_context(enabled=False):
+                result = VIDEO_GENERATION_GRAPH.invoke(
+                    {"checkpoint": checkpoint, "question": question or ""},
+                    {"recursion_limit": 12},
+                    context=VideoContext(self, claim),
+                )
+        except AIError as error:
+            if not error.retryable:
+                from app.worker.video_asr import delete_staged_audio
+
+                delete_staged_audio(self.settings, checkpoint.get("videoAudioObjectKey"))
+            raise
+        self._publish_generation(claim, result["topic"], result["quiz"], result["evidence"])
+
+    def _set_phase(self, claim: _Claim, phase: str) -> None:
+        with self.sessions.begin() as session:
+            row = self._owned(session, claim, lock=True)
+            assert isinstance(row, GenerationJob)
+            row.phase = phase
+
+    def _checkpoint(self, claim: _Claim) -> dict:
+        with self.sessions() as session:
+            row = self._owned(session, claim)
+            assert isinstance(row, GenerationJob)
+            return dict(row.checkpoint or {})
 
     def _generate_graph(
         self,
@@ -541,9 +584,18 @@ class Worker:
             row.topic_key = topic["topicKey"]
             row.topic_version = topic["version"]
             _set_review_dispositions(row, quiz["questions"])
-            if row.source in {"TOPIC", "RAG"} and "scope" in topic:
+            if row.source in {"TOPIC", "RAG", "VIDEO"} and "scope" in topic:
                 topic.setdefault("evidenceAt", now.isoformat())
+                if row.source == "VIDEO":
+                    topic.setdefault("retrievalPlan", {"freshness": "stable"})
                 self._save_topic(session, row.user_id, topic, now)
+            if row.source == "VIDEO":
+                video = (row.checkpoint or {}).get("video", {})
+                row.checkpoint = {
+                    "routeSource": "VIDEO",
+                    "video": {key: video[key] for key in ("platform", "url") if key in video},
+                    "videoTranscriptSource": (row.checkpoint or {}).get("videoTranscriptSource"),
+                }
             _succeed(row)
 
     def _save_topic(self, session: Session, user_id: str, topic: dict, now: datetime) -> None:
@@ -747,7 +799,11 @@ class Worker:
                             }
                 retry_after = error.retry_after if isinstance(error, SearchError) else None
                 delay = timedelta(
-                    seconds=max(2 ** min(max(row.call_count, 1), 5), retry_after or 0)
+                    seconds=(
+                        15
+                        if error.code == "VIDEO_ASR_PENDING"
+                        else max(2 ** min(max(row.call_count, 1), 5), retry_after or 0)
+                    )
                 )
                 next_run_at = utcnow() + delay
                 schedule = (

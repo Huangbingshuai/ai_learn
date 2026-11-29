@@ -287,7 +287,9 @@ class GenerationJob(Base):
     __tablename__ = "generation_jobs"
     __table_args__ = (
         UniqueConstraint("user_id", "source", "idempotency_key", name="uq_generation_idempotency"),
-        CheckConstraint("source IN ('TOPIC', 'FIXED', 'PRACTICE')", name="ck_generation_source"),
+        CheckConstraint(
+            "source IN ('TOPIC', 'FIXED', 'PRACTICE', 'RAG', 'VIDEO')", name="ck_generation_source"
+        ),
         CheckConstraint(
             "status IN ('QUEUED', 'RUNNING', 'SUCCEEDED', 'FAILED')", name="ck_generation_status"
         ),

@@ -4,6 +4,7 @@ import type { PendingGeneration } from '../src/api/client'
 import {
   advanceGenerationProgress, formatElapsed, generationPhaseLabel, generationPhases, nextPollDelay, optionAppearance, pendingIdentity,
   prunePendingGenerations, selectOption, restartAvailable, topicInputError,
+  videoEvidenceLink, videoProcessingNotice,
 } from '../src/features/flow'
 
 test('replaces single-choice selections and toggles multiple selections independently', () => {
@@ -37,6 +38,10 @@ test('uses the trimmed code point count for the topic limit', () => {
   assert.equal(topicInputError('  月相  '), undefined)
   assert.equal(topicInputError('月'.repeat(79) + '🌙'), undefined)
   assert.match(topicInputError('月'.repeat(80) + '🌙') ?? '', /2–80/)
+  assert.equal(topicInputError('https://www.bilibili.com/video/BV1xx411c7mD'), undefined)
+  assert.equal(topicInputError('https://v.douyin.com/abc/ 学习勾股定理'), undefined)
+  assert.equal(topicInputError('https://v.qq.com/x/page/abc.html'), undefined)
+  assert.match(topicInputError(`https://bilibili.com/${'a'.repeat(2168)}`) ?? '', /太长/)
 })
 
 test('displays the server generation phase and caps polling delay at eight seconds', () => {
@@ -61,6 +66,15 @@ test('whole-document reading progress follows completed planning batches', () =>
   assert.equal(advanceGenerationProgress(22, 'READING_SOURCES', 0, { completedBatches: 2, totalBatches: 4 }), 35)
   assert.equal(advanceGenerationProgress(40, 'READING_SOURCES', 0, { completedBatches: 2, totalBatches: 4 }), 40)
   assert.equal(advanceGenerationProgress(35, 'READING_SOURCES', 0, { completedBatches: 4, totalBatches: 4 }), 48)
+})
+
+test('explains transcript extraction and points evidence links at the clip time', () => {
+  assert.match(videoProcessingNotice('TRANSCRIBING_AUDIO'), /提取视频口播.*带时间戳/)
+  assert.match(videoProcessingNotice('RESOLVING_VIDEO'), /ALAPI.*不会读取你的抖音登录 Cookie/)
+  assert.doesNotMatch(videoProcessingNotice('READING_CAPTIONS'), /提交给.*转写/)
+  assert.equal(videoEvidenceLink('video_subtitle', 'https://v.douyin.com/abc/', 61.9), 'https://v.douyin.com/abc/?t=61')
+  assert.equal(videoEvidenceLink('video_asr', 'https://www.bilibili.com/video/BV1xx?x=1', 12), 'https://www.bilibili.com/video/BV1xx?x=1&t=12')
+  assert.equal(videoEvidenceLink('web', 'https://example.com/source', 12), 'https://example.com/source')
 })
 
 test('drops stale, failed and duplicate pending generations', () => {

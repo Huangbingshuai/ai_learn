@@ -17,6 +17,8 @@ from app.domain.topics import (
     normalize,
 )
 from app.quota import reserve_quota
+from app.worker.ai import AIError
+from app.worker.video_sources import MAX_VIDEO_URL_LENGTH, MAX_VIDEO_PROMPT_LENGTH, classify_video_text
 
 router = APIRouter(
     responses={
@@ -34,7 +36,7 @@ router = APIRouter(
 class GenerateQuiz(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
     source: Literal["TOPIC", "RAG"] = "TOPIC"
-    topic: str | None = Field(default=None, max_length=80)
+    topic: str | None = Field(default=None, max_length=MAX_VIDEO_URL_LENGTH + 120)
     topicKey: str | None = Field(default=None, pattern=r"^[a-z0-9_-]{1,64}$")
     documentId: UUID | None = None
 
@@ -46,6 +48,8 @@ class GenerateQuiz(BaseModel):
                 raise ValueError("RAG generation requires a document, not a saved topic")
             if self.topic == "":
                 self.topic = None
+            elif self.topic is not None and len(self.topic) > MAX_VIDEO_PROMPT_LENGTH:
+                raise ValueError("The learning question must be 80 characters or fewer")
             elif self.topic is not None and len(self.topic) < 2:
                 raise ValueError("Enter at least two characters")
             return self
@@ -64,7 +68,19 @@ class GenerationView(BaseModel):
     jobId: str
     status: Literal["QUEUED", "RUNNING", "SUCCEEDED", "FAILED"]
     topicTitle: str
-    phase: Literal["RESOLVING_TOPIC", "READING_SOURCES", "GENERATING", "VERIFYING"] | None = None
+    source: Literal["TOPIC", "RAG", "VIDEO"] = "TOPIC"
+    phase: (
+        Literal[
+            "RESOLVING_TOPIC",
+            "READING_SOURCES",
+            "RESOLVING_VIDEO",
+            "READING_CAPTIONS",
+            "TRANSCRIBING_AUDIO",
+            "GENERATING",
+            "VERIFYING",
+        ]
+        | None
+    ) = None
     studyScope: Literal["FOCUSED", "WHOLE_DOCUMENT"] | None = None
     coverageProgress: dict[str, int] | None = None
     createdAt: datetime
@@ -77,7 +93,9 @@ def _job_statement(user_id: str):
     return (
         select(GenerationJob, Quiz)
         .outerjoin(Quiz, Quiz.job_id == GenerationJob.id)
-        .where(GenerationJob.user_id == user_id, GenerationJob.source.in_(("TOPIC", "RAG")))
+        .where(
+            GenerationJob.user_id == user_id, GenerationJob.source.in_(("TOPIC", "RAG", "VIDEO"))
+        )
     )
 
 
@@ -89,6 +107,7 @@ def _job_view(job: GenerationJob, quiz: Quiz | None, request: Request) -> Genera
     result = GenerationView(
         jobId=job.id,
         status=job.status,
+        source=job.source if job.source in {"TOPIC", "RAG", "VIDEO"} else "TOPIC",
         topicTitle=quiz.topic_title
         if quiz
         else (job.topic_title or job.topic_input or _topic_title(job.topic_key)),
@@ -98,8 +117,12 @@ def _job_view(job: GenerationJob, quiz: Quiz | None, request: Request) -> Genera
         else None,
         coverageProgress=(job.checkpoint or {}).get("ragCoverageProgress")
         if isinstance((job.checkpoint or {}).get("ragCoverageProgress"), dict)
-        and isinstance((job.checkpoint or {}).get("ragCoverageProgress", {}).get("completedBatches"), int)
-        and isinstance((job.checkpoint or {}).get("ragCoverageProgress", {}).get("totalBatches"), int)
+        and isinstance(
+            (job.checkpoint or {}).get("ragCoverageProgress", {}).get("completedBatches"), int
+        )
+        and isinstance(
+            (job.checkpoint or {}).get("ragCoverageProgress", {}).get("totalBatches"), int
+        )
         else None,
         createdAt=job.created_at,
     )
@@ -141,17 +164,34 @@ def create_job(
     normalized = normalize(body.topic) if body.topic else None
     if normalized is not None and not any(char.isalnum() for char in normalized):
         raise ApiError(422, "INVALID_INPUT", "请输入想学习的主题或问题。")
-    input_digest = (
-        digest(f"RAG|{body.documentId}|{normalized}")
-        if body.source == "RAG"
-        else digest(normalized if normalized is not None else f"saved:{body.topicKey}")
-    )
+    video = None
+    source = body.source
+    if body.documentId is None and body.topicKey is None and body.topic:
+        try:
+            video = classify_video_text(body.topic)
+        except AIError as error:
+            raise ApiError(422, error.code, error.message, error.retryable) from error
+        if video:
+            source = "VIDEO"
+        elif len(body.topic) > MAX_VIDEO_PROMPT_LENGTH:
+            raise ApiError(422, "INVALID_INPUT", "主题需要控制在 80 字以内。")
+    if source == "VIDEO":
+        platform, video_url, video_question = video or (None, None, None)
+        if not video_url:
+            raise ApiError(422, "INVALID_INPUT", "请提交有效的视频链接。")
+        input_digest = digest(f"VIDEO|{platform}|{video_url}|{video_question}")
+    else:
+        input_digest = (
+            digest(f"RAG|{body.documentId}|{normalized}")
+            if source == "RAG"
+            else digest(normalized if normalized is not None else f"saved:{body.topicKey}")
+        )
     same_job = (
         select(GenerationJob, Quiz)
         .outerjoin(Quiz, Quiz.job_id == GenerationJob.id)
         .where(
             GenerationJob.user_id == user_id,
-            GenerationJob.source == body.source,
+            GenerationJob.source == source,
             GenerationJob.idempotency_key == idempotency_key,
         )
     )
@@ -171,7 +211,7 @@ def create_job(
             select(GenerationJob)
             .where(
                 GenerationJob.user_id == user_id,
-                GenerationJob.source.in_(("TOPIC", "RAG")),
+                GenerationJob.source.in_(("TOPIC", "RAG", "VIDEO")),
                 GenerationJob.status.in_(("QUEUED", "RUNNING")),
                 GenerationJob.expires_at > now,
             )
@@ -183,7 +223,7 @@ def create_job(
 
         saved = None
         if body.topicKey:
-            if body.source != "TOPIC":
+            if source != "TOPIC":
                 raise ApiError(422, "INVALID_INPUT", "知识库出题请引用一份可用资料。")
             saved = db.get(SavedTopic, (user_id, body.topicKey))
             if saved is None:
@@ -214,7 +254,7 @@ def create_job(
                 checkpoint = {"savedScope": saved.scope}
                 topic_input = saved.original_input or saved.title[:80]
         source_document = None
-        if body.source == "RAG":
+        if source == "RAG":
             source_document = db.scalar(
                 select(KnowledgeDocument).where(
                     KnowledgeDocument.id == str(body.documentId),
@@ -228,9 +268,30 @@ def create_job(
                     409, "DOCUMENT_NOT_READY", "所选资料仍在处理中，请完成后再生成。", True
                 )
             topic_title = source_document.filename[:100]
+        if source == "VIDEO":
+            platform, video_url, video_question = video
+            topic_input = video_question or None
+            topic_title = {
+                "BILIBILI": "哔哩哔哩视频",
+                "DOUYIN": "抖音视频",
+                "KUAISHOU": "快手视频",
+                "XIAOHONGSHU": "小红书视频",
+            }[platform]
+            checkpoint = {
+                "inputSource": "video_url",
+                "routeSource": "VIDEO",
+                "video": {
+                    "platform": platform,
+                    "url": video_url,
+                    "question": video_question,
+                    "extractorVersion": "yt-dlp",
+                },
+            }
         checkpoint = {
             **(checkpoint or {}),
-            "inputSource": "saved_topic" if saved else "question",
+            "inputSource": "saved_topic"
+            if saved
+            else ("video_url" if source == "VIDEO" else "question"),
         }
         if source_document is not None:
             checkpoint.update(ragDocumentId=source_document.id, routeSource="RAG")
@@ -244,7 +305,7 @@ def create_job(
             insert(GenerationJob)
             .values(
                 user_id=user_id,
-                source=body.source,
+                source=source,
                 topic_key=topic_key,
                 topic_version=topic_version,
                 source_document_id=source_document.id if source_document else None,
@@ -260,7 +321,13 @@ def create_job(
                 expires_at=now + timedelta(minutes=settings.job_minutes),
                 model_name=settings.ai_model,
                 model_policy=model_policy,
-                rules_version=RAG_RULES_VERSION if body.source == "RAG" else GRAPH_RULES_VERSION,
+                rules_version=(
+                    RAG_RULES_VERSION
+                    if source == "RAG"
+                    else "video-v1"
+                    if source == "VIDEO"
+                    else GRAPH_RULES_VERSION
+                ),
             )
             .on_conflict_do_nothing(constraint="uq_generation_idempotency")
             .returning(GenerationJob.id)

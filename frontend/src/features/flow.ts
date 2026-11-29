@@ -46,6 +46,8 @@ export function topicLength(input: string): number {
 }
 
 export function topicInputError(input: string, options: { hasDocument?: boolean } = {}): string | undefined {
+  const videoUrl = /https?:\/\/[^\s<>"']+/i.test(input.trim())
+  if (videoUrl) return Array.from(input.trim()).length > 2168 ? '视频链接太长，请使用平台分享链接。' : undefined
   const length = topicLength(input)
   if (length === 0) return options.hasDocument ? undefined : '请输入想学的主题，或在下方选一个。'
   if (length < 2 || length > 80) return '主题需要 2–80 字，请调整后再试。'
@@ -54,6 +56,9 @@ export function topicInputError(input: string, options: { hasDocument?: boolean 
 export const generationPhases = {
   RESOLVING_TOPIC: '理解主题',
   READING_SOURCES: '查找和核对资料',
+  RESOLVING_VIDEO: '解析视频链接',
+  READING_CAPTIONS: '读取字幕并整理视频内容',
+  TRANSCRIBING_AUDIO: '转写视频音轨',
   GENERATING: '生成题目',
   VERIFYING: '核验答案与讲解',
 } as const
@@ -67,9 +72,28 @@ export function generationPhaseLabel(
   return generationPhases[phase]
 }
 
+export function videoProcessingNotice(phase: keyof typeof generationPhases | null | undefined): string {
+  if (phase === 'RESOLVING_VIDEO') {
+    return '抖音分享链接和视频内容会提交给已配置的 ALAPI 服务处理；不会读取你的抖音登录 Cookie。'
+  }
+  return phase === 'TRANSCRIBING_AUDIO'
+    ? '正在提取视频口播并整理带时间戳的转写内容。'
+    : '视频内容只用于生成练习，题目依据会标出视频片段时间。'
+}
+
+export function videoEvidenceLink(sourceType: string, url: string, startTime?: number | null): string {
+  const videoEvidence = sourceType === 'video_subtitle' || sourceType === 'video_asr'
+  return videoEvidence && startTime != null
+    ? `${url}${url.includes('?') ? '&' : '?'}t=${Math.floor(startTime)}`
+    : url
+}
+
 const generationProgressRanges: Record<keyof typeof generationPhases, [number, number]> = {
   RESOLVING_TOPIC: [6, 22],
   READING_SOURCES: [22, 48],
+  RESOLVING_VIDEO: [6, 22],
+  READING_CAPTIONS: [22, 48],
+  TRANSCRIBING_AUDIO: [22, 48],
   GENERATING: [48, 73],
   VERIFYING: [73, 95],
 }

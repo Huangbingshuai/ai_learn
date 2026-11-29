@@ -5,7 +5,7 @@ import { api, type PendingGeneration } from '../api/client'
 import { attemptNeedsRegeneration, messageForError, RequestError } from '../api/request'
 import type { Attempt, GenerationJob, QuizGroup } from '../api/types'
 import { Action, Tape } from '../components/comic'
-import { advanceGenerationProgress, FIRST_POLL_DELAY, formatElapsed, generationPhaseLabel, nextPollDelay } from './flow'
+import { advanceGenerationProgress, FIRST_POLL_DELAY, formatElapsed, generationPhaseLabel, nextPollDelay, videoProcessingNotice } from './flow'
 
 export type GenerationIntent =
   | PendingGeneration
@@ -21,6 +21,26 @@ type Failure = {
 function jobFailure(job: GenerationJob): Failure {
   const issue = job.error
   const retry = issue?.retryable ? 'new' : 'none'
+  if (job.source === 'VIDEO' && issue) {
+    const titles: Record<string, string> = {
+      VIDEO_INVALID_LINK: '视频链接无效',
+      VIDEO_PLATFORM_UNSUPPORTED: '暂不支持这个视频平台',
+      VIDEO_UNAVAILABLE: '当前无法读取这个视频',
+      VIDEO_PARSER_CONFIGURATION: 'ALAPI Token、接口权限或可用额度不足',
+      VIDEO_PARSER_UNAVAILABLE: 'ALAPI 视频内容提取暂不可用',
+      VIDEO_TOO_LONG: '视频时长超出处理上限',
+      VIDEO_AUDIO_TOO_LARGE: '视频音轨超出处理上限',
+      VIDEO_ASR_CONFIGURATION: '音轨转写尚未配置',
+      VIDEO_ASR_PROVIDER_FAILED: '音轨转写失败',
+      VIDEO_ASR_PENDING: '音轨正在转写',
+      VIDEO_NO_SPEECH: '视频里没有可用语音内容',
+      VIDEO_AUDIO_UNAVAILABLE: '当前无法提取视频音轨',
+      VIDEO_TRANSCRIPT_TOO_LARGE: '视频转写内容过长',
+      VIDEO_EVIDENCE_INSUFFICIENT: '视频内容依据不足',
+      VIDEO_QUALITY_FAILED: '视频题目没有通过核验',
+    }
+    return { title: titles[issue.code] || '视频题目暂时没生成', description: issue.message, retry, requestId: issue.requestId }
+  }
   if (issue?.code === 'QUIZ_EXPIRED') {
     return { title: '这组练习已到期', description: issue.message, retry, requestId: issue.requestId }
   }
@@ -196,6 +216,7 @@ export function GenerationScreen({ intent, visible, inline = false, onCancel, on
     status?.studyScope === 'WHOLE_DOCUMENT'
     || (intent.input.source === 'RAG' && !intent.input.topic.trim())
   ))
+  const videoSource = status?.source === 'VIDEO'
   const title = live ? status?.topicTitle || intent.title : intent.title
   const createdAt = status?.createdAt ? Date.parse(status.createdAt) : NaN
   const startedAt = Number.isFinite(createdAt) ? createdAt : live ? intent.requestedAt : now
@@ -234,12 +255,18 @@ export function GenerationScreen({ intent, visible, inline = false, onCancel, on
         <Text className='generation-inline-phase'>{connecting ? '重新连接中' : phase}</Text>
         <View className='generation-inline-reading'>
           <Text className='generation-inline-time'>已用 {formatElapsed(startedAt, now)}</Text>
-          <Text className='generation-inline-percent'>{percent}%</Text>
+            <Text className='generation-inline-percent'>{percent}%</Text>
         </View>
       </View>
-      <View className='generation-progress-track' aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
-        <View className='generation-progress-fill' style={{ width: `${percent}%` }} />
-      </View>
+        <View
+          className='generation-progress-track'
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={percent}
+          aria-label='题目生成进度'
+        >
+          <View className='generation-progress-fill' style={{ width: `${percent}%` }} />
+        </View>
     </View>
   }
 
@@ -265,6 +292,8 @@ export function GenerationScreen({ intent, visible, inline = false, onCancel, on
       </View>
       <Text className='stage-note'>{connecting
         ? '正在重新连接，作业会在后台继续。'
+          : videoSource
+            ? videoProcessingNotice(status?.phase)
         : now - startedAt >= 30_000
           ? '查资料和逐题核对有时会久一点。可以先回首页，稍后接着看。'
           : '题组通过核验后会自动保存。'}</Text>

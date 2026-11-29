@@ -8,7 +8,6 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 
 from app.domain.quizzes import (
     MAX_WHOLE_DOCUMENT_QUESTIONS,
-    TOTAL_QUESTIONS,
     Identifier,
     validate_chinese_prose,
 )

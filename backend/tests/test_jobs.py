@@ -45,6 +45,52 @@ def test_generation_idempotency_binds_input_and_quota(client, database, login):
     )
 
 
+def test_video_link_is_inferred_without_a_mode_flag_and_binds_idempotency(client, database, login):
+    headers = login()
+    request_headers = {**headers, "Idempotency-Key": "video-link"}
+    submitted = client.post(
+        "/v1/generation-jobs",
+        json={
+            "topic": "https://www.bilibili.com/video/BV1xx411c7mD?spm_id_from=share 学习地轴倾斜"
+        },
+        headers=request_headers,
+    )
+    assert submitted.status_code == 202, submitted.text
+    view = submitted.json()
+    assert view["source"] == "VIDEO"
+
+    duplicate = client.post(
+        "/v1/generation-jobs",
+        json={"topic": "https://www.bilibili.com/video/BV1xx411c7mD 学习地轴倾斜"},
+        headers=request_headers,
+    )
+    assert duplicate.status_code == 202
+    assert duplicate.json() == view
+    conflict = client.post(
+        "/v1/generation-jobs",
+        json={"topic": "https://www.bilibili.com/video/BV1xx411c7mD 学习地轴倾斜的原因"},
+        headers=request_headers,
+    )
+    assert conflict.status_code == 409
+    assert conflict.json()["code"] == "IDEMPOTENCY_CONFLICT"
+
+    with database() as session:
+        row = session.get(GenerationJob, view["jobId"])
+        assert row.source == "VIDEO"
+        assert row.topic_input == "学习地轴倾斜"
+        assert row.checkpoint["inputSource"] == "video_url"
+        assert row.checkpoint["routeSource"] == "VIDEO"
+        assert row.checkpoint["video"]["url"] == "https://www.bilibili.com/video/BV1xx411c7mD"
+
+
+def test_unsupported_video_platform_does_not_enqueue_as_topic(client, login, database):
+    response = submit(client, login(), "https://v.qq.com/x/page/abc.html", "unsupported-video")
+    assert response.status_code == 422
+    assert response.json()["code"] == "VIDEO_PLATFORM_UNSUPPORTED"
+    with database() as session:
+        assert session.scalar(select(func.count()).select_from(GenerationJob)) == 0
+
+
 @pytest.mark.parametrize(
     "topic, code",
     [
@@ -110,9 +156,7 @@ def test_blank_question_with_ready_document_enqueues_rag_job(client, login, data
             "ragStudyScope": "WHOLE_DOCUMENT",
             "ragCoverageProgress": {"completedBatches": 2, "totalBatches": 5},
         }
-    progress = client.get(
-        f"/v1/generation-jobs/{result.json()['jobId']}", headers=headers
-    ).json()
+    progress = client.get(f"/v1/generation-jobs/{result.json()['jobId']}", headers=headers).json()
     assert progress["studyScope"] == "WHOLE_DOCUMENT"
     assert progress["coverageProgress"] == {"completedBatches": 2, "totalBatches": 5}
 
