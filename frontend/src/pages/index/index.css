@@ -867,9 +867,15 @@
 
 /* Motion follows the existing comic outlines and the state of each control. */
 .action, .comic-row, .home-idea, .home-shortcut, .topic-library-card,
-.mistake-topic-card, .shop-card, .tab-label, .answer, .topic-input {
+.mistake-topic-card, .shop-card, .tab-label, .answer, .topic-input, .shop-category,
+.topic-page-button, .profile-shortcut, .knowledge-upload, .knowledge-inline-action {
   transition: transform 140ms ease-out, box-shadow 140ms ease-out, background-color 160ms ease-out, border-color 160ms ease-out, color 160ms ease-out;
 }
+.screen { animation: qz-arrive 180ms ease-out both; }
+.empty-panel { animation: qz-arrive 180ms ease-out both; }
+.shop-category[aria-pressed='true'] { box-shadow: 2px 2px 0 var(--ink); }
+.favorite-star-press .favorite-star-glyph { animation: qz-star-tap 220ms ease-out both; }
+.topic-library-entry, .knowledge-document-entry { animation: qz-arrive 180ms ease-out both; }
 .topic-field.is-focused .topic-input { box-shadow: 3px 3px 0 var(--violet); }
 .topic-length-note { align-self: flex-end; margin: -3px 0 6px; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 .topic-length-note.is-over { color: var(--red-ink); font-weight: 800; }
@@ -880,6 +886,8 @@
 .citation-selected, .topic-selection-toolbar { animation: qz-arrive 180ms ease-out both; }
 .sheet-mask { animation: qz-mask-in 160ms ease-out both; }
 .sheet { animation: qz-sheet-in 200ms ease-out both; }
+.sheet-mask.is-closing { animation: qz-mask-out 140ms ease-in both; }
+.sheet.is-closing { animation: qz-sheet-out 140ms ease-in both; }
 .feedback { animation: qz-arrive 220ms ease-out both; }
 .feedback .coin-result { animation: qz-arrive 240ms ease-out 100ms both; }
 .screen-result .result-stat { animation: qz-arrive 220ms ease-out both; }
@@ -888,12 +896,17 @@
 @keyframes qz-arrive { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes qz-sheet-in { from { opacity: 0; transform: translateY(10px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes qz-mask-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes qz-mask-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes qz-sheet-out { from { opacity: 1; transform: translateY(0) scale(1); } to { opacity: 0; transform: translateY(7px) scale(.99); } }
 @keyframes qz-check-in { from { transform: scale(.8); } to { transform: scale(1); } }
+@keyframes qz-star-tap { 50% { transform: scale(1.18) rotate(-8deg); } }
 @media (prefers-reduced-motion: reduce) {
   .action, .comic-row, .home-idea, .home-shortcut, .topic-library-card,
-  .mistake-topic-card, .shop-card, .tab-label, .answer, .topic-input, .progress-mark { transition: none; }
+  .mistake-topic-card, .shop-card, .tab-label, .answer, .topic-input, .progress-mark, .shop-category,
+  .topic-page-button, .profile-shortcut, .knowledge-upload, .knowledge-inline-action { transition: none; }
   .answer.selected .answer-icon, .home-idea-list, .citation-selected, .topic-selection-toolbar,
-  .sheet-mask, .sheet, .feedback, .feedback .coin-result, .screen-result .result-stat,
+  .screen, .empty-panel, .topic-library-entry, .knowledge-document-entry, .sheet-mask, .sheet, .feedback, .feedback .coin-result, .screen-result .result-stat,
+  .sheet-mask.is-closing, .sheet.is-closing,
   .generation-progress-track::after { animation: none; }
   .generation-progress-fill, .knowledge-progress-fill { transition: none; }
 }

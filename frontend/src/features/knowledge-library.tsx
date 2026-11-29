@@ -59,6 +59,8 @@ export function KnowledgeLibraryScreen() {
   const [renameValue, setRenameValue] = useState('')
   const [renameError, setRenameError] = useState('')
   const [renaming, setRenaming] = useState(false)
+  const [busyDocumentId, setBusyDocumentId] = useState<string>()
+  const uploadInFlight = useRef(false)
   const documentsRef = useRef(documents)
   documentsRef.current = documents
 
@@ -84,6 +86,8 @@ export function KnowledgeLibraryScreen() {
   }, [reload])
 
   async function chooseAndUpload() {
+    if (uploadInFlight.current) return
+    uploadInFlight.current = true
     setError('')
     try {
       const result = await Taro.chooseMessageFile({
@@ -102,6 +106,8 @@ export function KnowledgeLibraryScreen() {
       if (problem && typeof problem === 'object' && 'errMsg' in problem
         && String(problem.errMsg).toLowerCase().includes('cancel')) return
       setError(messageForError(problem))
+    } finally {
+      uploadInFlight.current = false
     }
   }
 
@@ -139,29 +145,38 @@ export function KnowledgeLibraryScreen() {
   }
 
   async function openDocument(document: KnowledgeDocument) {
+    if (busyDocumentId) return
     if (document.status !== 'READY') {
       void Taro.showToast({ title: document.status === 'FAILED' ? '处理失败，可重试后查看' : '资料处理完成后即可查看', icon: 'none' })
       return
     }
     try {
+      setBusyDocumentId(document.documentId)
       const content = await api.knowledgeDocumentContent(document.documentId)
       setPreview(content)
     } catch (problem) {
       setError(messageForError(problem))
+    } finally {
+      setBusyDocumentId(undefined)
     }
   }
 
   async function retry(document: KnowledgeDocument) {
+    if (busyDocumentId) return
     try {
+      setBusyDocumentId(document.documentId)
       await api.retryKnowledgeDocument(document.documentId)
       setReload((value) => value + 1)
     } catch (problem) { setError(messageForError(problem)) }
+    finally { setBusyDocumentId(undefined) }
   }
 
   async function remove(document: KnowledgeDocument) {
+    if (busyDocumentId) return
     const answer = await Taro.showModal({ title: '删除这份资料？', content: '删除后将无法再用于生成练习。' })
     if (!answer.confirm) return
     try {
+      setBusyDocumentId(document.documentId)
       await api.deleteKnowledgeDocument(document.documentId)
       setDocuments((items) => {
         const next = items.filter((item) => item.documentId !== document.documentId)
@@ -169,6 +184,7 @@ export function KnowledgeLibraryScreen() {
         return next
       })
     } catch (problem) { setError(messageForError(problem)) }
+    finally { setBusyDocumentId(undefined) }
   }
 
   return <View className='knowledge-library'>
@@ -219,16 +235,16 @@ export function KnowledgeLibraryScreen() {
           </>}
           {document.status === 'FAILED' && <View className='knowledge-failed'>
             <Text className='knowledge-error-copy'>{document.errorMessage || '资料处理失败。'}</Text>
-            <Button className='knowledge-inline-action ui-button' hoverClass='row-press' onClick={() => { void retry(document) }}>重试</Button>
+            <Button className='knowledge-inline-action ui-button' hoverClass='row-press' disabled={Boolean(busyDocumentId)} onClick={() => { void retry(document) }}>{busyDocumentId === document.documentId ? '正在重试…' : '重试'}</Button>
           </View>}
         </View>
         <View className='knowledge-document-actions'>
-          <Button className='knowledge-view-content ui-button' hoverClass='row-press'
-            onClick={() => { void openDocument(document) }}>查看内容</Button>
+          <Button className='knowledge-view-content ui-button' hoverClass='row-press' disabled={Boolean(busyDocumentId)}
+            onClick={() => { void openDocument(document) }}>{busyDocumentId === document.documentId ? '正在打开…' : '查看内容'}</Button>
           <View className='knowledge-secondary-actions'>
-            <Button className='knowledge-rename ui-button' hoverClass='row-press'
+            <Button className='knowledge-rename ui-button' hoverClass='row-press' disabled={Boolean(busyDocumentId)}
               onClick={() => startRename(document)}>重命名</Button>
-            <Button className='knowledge-delete ui-button' hoverClass='row-press'
+            <Button className='knowledge-delete ui-button' hoverClass='row-press' disabled={Boolean(busyDocumentId)}
               onClick={() => { void remove(document) }}>删除</Button>
           </View>
         </View>

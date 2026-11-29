@@ -154,7 +154,7 @@ export function QuestionBankScreen({ onTopic, onRedo, onHome }: {
         <Button className='topic-selection-action redo-action ui-button' hoverClass='row-press'
           disabled={!selectedTopics.length || deleting} onClick={redoSelectedTopics}>重新做题</Button>
       </View> : <Button className='topic-selection-toggle ui-button'
-        hoverClass='row-press' onClick={toggleSelectionMode}>选择</Button>}
+        hoverClass='row-press' aria-pressed={selectionMode} onClick={toggleSelectionMode}>选择</Button>}
     </View>}
     {error && <ErrorNote>{error}</ErrorNote>}
     {loading ? <StatusPanel title='正在加载题库…' />
@@ -175,7 +175,8 @@ export function QuestionBankScreen({ onTopic, onRedo, onHome }: {
         {date !== previousDate && <Text className='topic-date-divider'>{date}</Text>}
         <View className='topic-library-row'>
         <Button className={`topic ui-button topic-library-card user-topic${selectedKeys.has(topic.quizId) ? ' is-selected' : ''}`}
-          hoverClass='press-offset' onClick={() => selectionMode ? toggleSelection(topic) : onTopic(topic)}>
+          hoverClass='press-offset' aria-pressed={selectionMode ? selectedKeys.has(topic.quizId) : undefined}
+          onClick={() => selectionMode ? toggleSelection(topic) : onTopic(topic)}>
           {selectionMode && topic.canDelete && <Text className={`topic-select-mark${selectedKeys.has(topic.quizId) ? ' checked' : ''}`} aria-hidden>
             {selectedKeys.has(topic.quizId) ? '✓' : ''}
           </Text>}

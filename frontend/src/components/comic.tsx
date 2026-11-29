@@ -1,5 +1,6 @@
 import { Button, ScrollView, Text, View } from '@tarojs/components'
 import Taro from '@tarojs/taro'
+import { useRef, useState } from 'react'
 import type { PropsWithChildren, ReactNode } from 'react'
 import type { Evidence } from '../api/types'
 import { TAB_DESTINATIONS } from '../features/mistakes'
@@ -87,6 +88,14 @@ export function Sheet({ title, onClose, children, scrollable = true }: PropsWith
   onClose: () => void
   scrollable?: boolean
 }>) {
+  const [closing, setClosing] = useState(false)
+  const closeStarted = useRef(false)
+  function close() {
+    if (closeStarted.current) return
+    closeStarted.current = true
+    setClosing(true)
+    setTimeout(onClose, 140)
+  }
   const { windowWidth, windowHeight, screenHeight, statusBarHeight = 0, safeArea } = Taro.getWindowInfo()
   const menu = Taro.getMenuButtonBoundingClientRect()
   const scale = windowWidth / 375
@@ -95,11 +104,11 @@ export function Sheet({ title, onClose, children, scrollable = true }: PropsWith
   const maxHeight = Math.max(240, windowHeight - safeTop - safeBottom - 12 * scale)
   const contentMaxHeight = Math.max(120, maxHeight - 108 * scale)
   return <View className='sheet-overlay' style={{ paddingTop: `${safeTop}px`, paddingBottom: `${safeBottom + 6 * scale}px` }}>
-    <View className='sheet-mask' onClick={onClose} />
-    <View className='sheet' style={{ maxHeight: `${maxHeight}px` }} aria-role='dialog' aria-label={title}>
+    <View className={`sheet-mask${closing ? ' is-closing' : ''}`} onClick={close} />
+    <View className={`sheet${closing ? ' is-closing' : ''}`} style={{ maxHeight: `${maxHeight}px` }} aria-role='dialog' aria-label={title}>
       <View className='sheet-header'>
         <Text className='h2'>{title}</Text>
-        <Button className='sheet-close ui-button' hoverClass='row-press' aria-label='关闭' onClick={onClose}>×</Button>
+        <Button className='sheet-close ui-button' hoverClass='row-press' aria-label='关闭' onClick={close}>×</Button>
       </View>
       {scrollable
         ? <ScrollView className='sheet-content' style={{ maxHeight: `${contentMaxHeight}px` }} scrollY>{children}</ScrollView>

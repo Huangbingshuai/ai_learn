@@ -7,7 +7,7 @@ import { BackgroundContext, OutfitContext, OutfitImage, type OutfitPose } from '
 import { homeBackground, homeCharacter } from './home-cover'
 import { coverExpressionAt, homeCharacterDialogue, type CoverExpression } from './home-cover-key'
 import { Action, ComicRow, ErrorNote, Sheet } from '../components/comic'
-import { topicInputError } from './flow'
+import { MAX_TOPIC_LENGTH, topicInputError, topicLength } from './flow'
 import { topicIdeas } from './topic-ideas'
 
 export function HomeScreen({
@@ -52,6 +52,7 @@ export function HomeScreen({
   const [documentsLoading, setDocumentsLoading] = useState(false)
   const [documentError, setDocumentError] = useState('')
   const [topicSelection, setTopicSelection] = useState<{ start: number; end: number; focus: boolean }>()
+  const [topicFocused, setTopicFocused] = useState(false)
 
   useEffect(() => {
     if (!citationPickerOpen) return
@@ -136,7 +137,7 @@ export function HomeScreen({
     </View>
     <View className='topic-form'>
       {generationProgress}
-      <View className='topic-field'>
+      <View className={`topic-field${topicFocused ? ' is-focused' : ''}`}>
         <View className='topic-input-row'>
           <Textarea className={`topic-input${error ? ' invalid' : ''}`} value={input} maxlength={-1} autoHeight
             focus={topicSelection?.focus ?? false}
@@ -152,7 +153,8 @@ export function HomeScreen({
             onLongPress={() => {
               if (input.length) setTopicSelection({ start: 0, end: input.length, focus: true })
             }}
-            onBlur={() => setTopicSelection(undefined)} onConfirm={submitTopic} />
+            onFocus={() => setTopicFocused(true)}
+            onBlur={() => { setTopicSelection(undefined); setTopicFocused(false) }} onConfirm={submitTopic} />
           <Button className={`citation-picker-button ui-button${selectedDocument ? ' has-document' : ''}`}
             hoverClass='row-press' disabled={generating} aria-label='选择知识库资料'
             onClick={() => setCitationPickerOpen(true)}>＋</Button>
@@ -165,6 +167,9 @@ export function HomeScreen({
         </View>}
       </View>
       {error && <ErrorNote>{error}</ErrorNote>}
+      {!/https?:\/\//i.test(input) && topicLength(input) >= 240 && <Text className={`topic-length-note${topicLength(input) > MAX_TOPIC_LENGTH ? ' is-over' : ''}`} aria-live='polite'>
+        {topicLength(input)} / {MAX_TOPIC_LENGTH} 字
+      </Text>}
       {!generating && <Action onClick={submitTopic}>生成练习</Action>}
     </View>
     <View className='home-ideas'>
@@ -173,7 +178,7 @@ export function HomeScreen({
         <Button className='home-ideas-refresh ui-button' hoverClass='none' disabled={generating}
           onClick={() => setIdeaPage((page) => (page + 1) % topicIdeas.length)}>换一组 ↻</Button>
       </View>
-      <View className='home-idea-list'>
+      <View key={ideaPage} className='home-idea-list'>
         {topicIdeas[ideaPage].map((idea, index) => <Button key={idea} disabled={generating} className={`home-idea ui-button idea-${index}`}
           hoverClass='row-press' onClick={() => { if (!generating) onEdit(idea) }}>{idea}<Text>＋</Text></Button>)}
       </View>
@@ -199,7 +204,7 @@ export function HomeScreen({
     {citationPickerOpen && <Sheet title='选择知识库资料' onClose={() => setCitationPickerOpen(false)}>
       {documentsLoading && <Text className='body-copy'>正在加载资料…</Text>}
       {documentError && <ErrorNote>{documentError}</ErrorNote>}
-      {!documentsLoading && !documents.some((document) => document.status === 'READY')
+      {!documentsLoading && !documentError && !documents.some((document) => document.status === 'READY')
         && <View className='citation-empty'><Text className='body-copy'>还没有处理完成的资料。</Text>
           <Button className='citation-library-link ui-button' hoverClass='none' onClick={() => {
             setCitationPickerOpen(false); onNavigate('knowledgeLibrary')

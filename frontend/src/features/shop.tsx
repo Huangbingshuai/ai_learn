@@ -137,8 +137,8 @@ export function ShopScreen({ userId, onChanged, onBackpack }: { userId: string; 
         <Button className='shop-filter-link ui-button' onClick={onBackpack}>打开我的背包 ›</Button></View>
     </View>
     <View className='shop-categories'>
-      <Button className={`shop-category ui-button ${category === 'character' ? 'shop-category-active' : ''}`} onClick={() => setCategory('character')}>人物</Button>
-      <Button className={`shop-category ui-button ${category === 'background' ? 'shop-category-active' : ''}`} onClick={() => setCategory('background')}>背景</Button>
+      <Button className={`shop-category ui-button ${category === 'character' ? 'shop-category-active' : ''}`} hoverClass='row-press' aria-pressed={category === 'character'} onClick={() => setCategory('character')}>人物</Button>
+      <Button className={`shop-category ui-button ${category === 'background' ? 'shop-category-active' : ''}`} hoverClass='row-press' aria-pressed={category === 'background'} onClick={() => setCategory('background')}>背景</Button>
     </View>
     <View className='shop-grid'>
       {category === 'character' ? <>
@@ -233,8 +233,8 @@ export function BackpackScreen({ userId, onChanged }: { userId: string; onChange
       <View className='shop-balance'><CoinIcon /><Text>{shop.coinBalance}</Text></View></View>
     {error && <ErrorNote>{error}</ErrorNote>}
     <View className='shop-categories backpack-categories'>
-      <Button className={`shop-category ui-button ${category === 'character' ? 'shop-category-active' : ''}`} onClick={() => setCategory('character')}>人物</Button>
-      <Button className={`shop-category ui-button ${category === 'background' ? 'shop-category-active' : ''}`} onClick={() => setCategory('background')}>背景</Button>
+      <Button className={`shop-category ui-button ${category === 'character' ? 'shop-category-active' : ''}`} hoverClass='row-press' aria-pressed={category === 'character'} onClick={() => setCategory('character')}>人物</Button>
+      <Button className={`shop-category ui-button ${category === 'background' ? 'shop-category-active' : ''}`} hoverClass='row-press' aria-pressed={category === 'background'} onClick={() => setCategory('background')}>背景</Button>
     </View>
     <View className='shop-grid backpack-grid'>
       {category === 'character'

@@ -161,7 +161,7 @@ function AnswerOptions({ question, selected, correct, onSelect }: {
           {contents}
         </View>
       }
-      return <Button key={optionId} className={`${className} ui-button`} hoverClass='none'
+      return <Button key={optionId} className={`${className} ui-button`} hoverClass='answer-press'
         aria-pressed={chosen} aria-label={`${label} ${text}`}
         onClick={() => onSelect?.(optionId)}>
         {contents}
