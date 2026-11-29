@@ -64,9 +64,10 @@ RECOGNIZED_VIDEO_HOSTS = {
 }
 TRACKING_KEYS = {"spm_id_from", "from_source", "share_source", "share_medium", "timestamp"}
 MAX_VIDEO_URL_LENGTH = 2048
-MAX_VIDEO_PROMPT_LENGTH = 80
+MAX_VIDEO_PROMPT_LENGTH = 300
 # Allow a maximum-length URL, the user's prompt, and platform share-card text
 # that is discarded while classifying the video input.
+MAX_VIDEO_INPUT_LENGTH = MAX_VIDEO_URL_LENGTH + MAX_VIDEO_PROMPT_LENGTH + 120
 MAX_AUDIO_BYTES = 100 * 1024 * 1024
 MAX_VIDEO_BYTES = 512 * 1024 * 1024
 MAX_VIDEO_SECONDS = 120 * 60
@@ -153,7 +154,7 @@ def classify_video_text(text: str) -> tuple[str, str, str] | None:
         question,
     ).strip(" ：:，,。；;\n\t")
     if len(question) > MAX_VIDEO_PROMPT_LENGTH:
-        raise AIError("INVALID_INPUT", "视频链接后的学习问题请控制在 80 字以内。", False)
+        raise AIError("INVALID_INPUT", "视频链接后的学习问题请控制在 300 字以内。", False)
     return supported, canonical, question
 
 

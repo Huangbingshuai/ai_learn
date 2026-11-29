@@ -305,7 +305,7 @@ class GenerationJob(Base):
     source_document_id: Mapped[str | None] = mapped_column(
         ForeignKey("knowledge_documents.id", ondelete="SET NULL")
     )
-    topic_input: Mapped[str | None] = mapped_column(String(80))
+    topic_input: Mapped[str | None] = mapped_column(String(300))
     topic_title: Mapped[str | None] = mapped_column(String(100))
     search_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     input_digest: Mapped[str] = mapped_column(String(64))
@@ -379,7 +379,7 @@ class SavedTopic(Base):
     )
     topic_key: Mapped[str] = mapped_column(String(64), primary_key=True)
     title: Mapped[str] = mapped_column(String(100))
-    original_input: Mapped[str | None] = mapped_column(String(80))
+    original_input: Mapped[str | None] = mapped_column(String(300))
     scope: Mapped[str] = mapped_column(String(240))
     evidence: Mapped[list] = mapped_column(JSONB)
     retrieval_plan: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))

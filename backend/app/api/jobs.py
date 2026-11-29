@@ -18,7 +18,7 @@ from app.domain.topics import (
 )
 from app.quota import reserve_quota
 from app.worker.ai import AIError
-from app.worker.video_sources import MAX_VIDEO_URL_LENGTH, MAX_VIDEO_PROMPT_LENGTH, classify_video_text
+from app.worker.video_sources import MAX_VIDEO_INPUT_LENGTH, MAX_VIDEO_PROMPT_LENGTH, classify_video_text
 
 router = APIRouter(
     responses={
@@ -36,7 +36,7 @@ router = APIRouter(
 class GenerateQuiz(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
     source: Literal["TOPIC", "RAG"] = "TOPIC"
-    topic: str | None = Field(default=None, max_length=MAX_VIDEO_URL_LENGTH + 120)
+    topic: str | None = Field(default=None, max_length=MAX_VIDEO_INPUT_LENGTH)
     topicKey: str | None = Field(default=None, pattern=r"^[a-z0-9_-]{1,64}$")
     documentId: UUID | None = None
 
@@ -49,7 +49,7 @@ class GenerateQuiz(BaseModel):
             if self.topic == "":
                 self.topic = None
             elif self.topic is not None and len(self.topic) > MAX_VIDEO_PROMPT_LENGTH:
-                raise ValueError("The learning question must be 80 characters or fewer")
+                raise ValueError("The learning question must be 300 characters or fewer")
             elif self.topic is not None and len(self.topic) < 2:
                 raise ValueError("Enter at least two characters")
             return self
@@ -174,7 +174,7 @@ def create_job(
         if video:
             source = "VIDEO"
         elif len(body.topic) > MAX_VIDEO_PROMPT_LENGTH:
-            raise ApiError(422, "INVALID_INPUT", "主题需要控制在 80 字以内。")
+            raise ApiError(422, "INVALID_INPUT", "主题需要控制在 300 字以内。")
     if source == "VIDEO":
         platform, video_url, video_question = video or (None, None, None)
         if not video_url:

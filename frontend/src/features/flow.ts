@@ -45,12 +45,15 @@ export function topicLength(input: string): number {
   return Array.from(input.trim()).length
 }
 
+export const MAX_TOPIC_LENGTH = 300
+const MAX_VIDEO_INPUT_LENGTH = 2048 + MAX_TOPIC_LENGTH + 120
+
 export function topicInputError(input: string, options: { hasDocument?: boolean } = {}): string | undefined {
   const videoUrl = /https?:\/\/[^\s<>"']+/i.test(input.trim())
-  if (videoUrl) return Array.from(input.trim()).length > 2168 ? '视频链接太长，请使用平台分享链接。' : undefined
+  if (videoUrl) return Array.from(input.trim()).length > MAX_VIDEO_INPUT_LENGTH ? '视频链接或附加内容太长，请使用平台分享链接并将学习问题控制在 300 字以内。' : undefined
   const length = topicLength(input)
   if (length === 0) return options.hasDocument ? undefined : '请输入想学的主题，或在下方选一个。'
-  if (length < 2 || length > 80) return '主题需要 2–80 字，请调整后再试。'
+  if (length < 2 || length > MAX_TOPIC_LENGTH) return '主题需要 2–300 字，请调整后再试。'
 }
 
 export const generationPhases = {

@@ -34,14 +34,14 @@ test('uses the trimmed code point count for the topic limit', () => {
   assert.match(topicInputError('  ') ?? '', /请输入/)
   assert.equal(topicInputError('  ', { hasDocument: true }), undefined)
   assert.match(topicInputError('  ', { hasDocument: false }) ?? '', /请输入/)
-  assert.match(topicInputError(' 月 ') ?? '', /2–80/)
+  assert.match(topicInputError(' 月 ') ?? '', /2–300/)
   assert.equal(topicInputError('  月相  '), undefined)
   assert.equal(topicInputError('月'.repeat(79) + '🌙'), undefined)
-  assert.match(topicInputError('月'.repeat(80) + '🌙') ?? '', /2–80/)
+  assert.match(topicInputError('月'.repeat(300) + '🌙') ?? '', /2–300/)
   assert.equal(topicInputError('https://www.bilibili.com/video/BV1xx411c7mD'), undefined)
   assert.equal(topicInputError('https://v.douyin.com/abc/ 学习勾股定理'), undefined)
   assert.equal(topicInputError('https://v.qq.com/x/page/abc.html'), undefined)
-  assert.match(topicInputError(`https://bilibili.com/${'a'.repeat(2168)}`) ?? '', /太长/)
+  assert.match(topicInputError(`https://bilibili.com/${'a'.repeat(2468)}`) ?? '', /太长/)
 })
 
 test('displays the server generation phase and caps polling delay at eight seconds', () => {
