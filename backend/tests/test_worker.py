@@ -6,6 +6,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import select
 
 from app import db
 from app.domain.quizzes import MAX_WHOLE_DOCUMENT_QUESTIONS, RAG_RULES_VERSION, validate_quiz
@@ -370,6 +371,203 @@ def test_legacy_video_job_upgrade_preserves_video_route(worker_module, database,
         assert upgraded.checkpoint["video"] == video
     assert received["routeSource"] == "VIDEO"
     assert received["video"] == video
+
+
+def test_webpage_job_upgrade_and_dispatch_preserve_bound_source(worker_module, database, settings):
+    now = db.utcnow()
+    token = db.new_id()
+    webpage = {
+        "url": "https://example.com/guide",
+        "question": "学习缓存策略",
+        "studyScope": "FOCUSED",
+    }
+    checkpoint = {
+        "inputSource": "webpage_url",
+        "routeSource": "WEBPAGE",
+        "webpage": webpage,
+    }
+    with database.begin() as session:
+        user = db.User(app_id="test-wechat", openid=uuid4().hex)
+        session.add(user)
+        session.flush()
+        job = db.GenerationJob(
+            user_id=user.id,
+            source="WEBPAGE",
+            topic_input=webpage["question"],
+            topic_title="网页内容",
+            checkpoint=checkpoint,
+            input_digest=uuid4().hex.ljust(64, "0"),
+            idempotency_key=uuid4().hex,
+            status="RUNNING",
+            phase=None,
+            next_run_at=now,
+            lease_until=now + timedelta(minutes=1),
+            lease_token=token,
+            created_at=now,
+            expires_at=now + timedelta(minutes=10),
+            model_name=settings.ai_model,
+            model_policy={"version": 1, "stages": {}},
+            rules_version="quiz-v3",
+        )
+        session.add(job)
+        session.flush()
+        job_id = job.id
+
+    worker = worker_module.Worker(settings, database, FakeAI())
+    received = {}
+
+    def capture(_claim, got_checkpoint, question):
+        received["checkpoint"] = got_checkpoint
+        received["question"] = question
+
+    worker._generate_webpage_graph = capture
+    claim = worker_module._Claim(db.GenerationJob, job_id, token)
+    worker._generate(claim)
+
+    with database() as session:
+        upgraded = session.get(db.GenerationJob, job_id)
+        assert upgraded.rules_version == "webpage-v1"
+        assert upgraded.checkpoint == checkpoint
+    assert received == {"checkpoint": checkpoint, "question": "学习缓存策略"}
+
+
+def test_webpage_publication_clears_full_page_and_keeps_only_cited_evidence(
+    worker_module, database, settings, quiz
+):
+    now = db.utcnow()
+    token = db.new_id()
+    url = "https://example.com/article"
+    topic = get_topic_version("seasons", "v1")
+    evidence = [
+        {
+            **item,
+            "sourceTitle": "缓存策略",
+            "sourceType": "webpage",
+            "sourceUrl": url,
+        }
+        for item in topic["evidence"]
+    ]
+    topic.update(
+        title="缓存策略",
+        version="webpage-v1",
+        sourceType="WEBPAGE",
+        evidence=evidence,
+    )
+    checkpoint = {
+        "inputSource": "webpage_url",
+        "routeSource": "WEBPAGE",
+        "webpage": {"url": url, "question": "", "studyScope": "WHOLE_PAGE"},
+        "webpageExtraction": {"text": "完整网页正文" * 1000, "url": url},
+        "webpageCandidate": {"questions": ["候选"]},
+        "webpageEvidence": evidence,
+        "webpageCredits": 2,
+    }
+    with database.begin() as session:
+        user = db.User(app_id="test-wechat", openid=uuid4().hex)
+        session.add(user)
+        session.flush()
+        job = db.GenerationJob(
+            user_id=user.id,
+            source="WEBPAGE",
+            checkpoint=checkpoint,
+            input_digest=uuid4().hex.ljust(64, "0"),
+            idempotency_key=uuid4().hex,
+            status="RUNNING",
+            next_run_at=now,
+            lease_token=token,
+            lease_until=now + timedelta(minutes=1),
+            created_at=now,
+            expires_at=now + timedelta(minutes=10),
+            model_name=settings.ai_model,
+            rules_version="webpage-v1",
+        )
+        session.add(job)
+        session.flush()
+        job_id = job.id
+
+    cited_ids = set(quiz["questions"][0]["evidenceIds"]) | set(
+        quiz["takeaways"][0]["evidenceIds"]
+    )
+    cited_evidence = [item for item in evidence if item["evidenceId"] in cited_ids]
+    worker = worker_module.Worker(settings, database, FakeAI())
+    claim = worker_module._Claim(db.GenerationJob, job_id, token)
+    worker._publish_generation(claim, topic, quiz, cited_evidence)
+
+    with database() as session:
+        stored_job = session.get(db.GenerationJob, job_id)
+        stored_quiz = session.scalar(select(db.Quiz).where(db.Quiz.job_id == job_id))
+        assert stored_job.checkpoint is None
+        assert stored_quiz.evidence == cited_evidence
+
+
+def test_terminal_webpage_failure_clears_page_text(worker_module, database, settings):
+    now = db.utcnow()
+    token = db.new_id()
+    page = {"url": "https://example.com/article", "question": "", "studyScope": "WHOLE_PAGE"}
+    checkpoint = {
+        "inputSource": "webpage_url",
+        "routeSource": "WEBPAGE",
+        "webpage": page,
+        "webpageExtraction": {"url": page["url"], "text": "私有网页正文"},
+        "webpageEvidence": [{"evidenceId": "wp001", "text": "引用正文"}],
+    }
+    with database.begin() as session:
+        user = db.User(app_id="test-wechat", openid=uuid4().hex)
+        session.add(user)
+        session.flush()
+        job = db.GenerationJob(
+            user_id=user.id,
+            source="WEBPAGE",
+            checkpoint=checkpoint,
+            input_digest=uuid4().hex.ljust(64, "0"),
+            idempotency_key=uuid4().hex,
+            status="RUNNING",
+            next_run_at=now,
+            lease_token=token,
+            lease_until=now + timedelta(minutes=1),
+            created_at=now,
+            expires_at=now + timedelta(minutes=10),
+            model_name=settings.ai_model,
+            rules_version="webpage-v1",
+        )
+        session.add(job)
+        session.flush()
+        job_id = job.id
+    worker = worker_module.Worker(settings, database, FakeAI())
+
+    worker._handle_error(
+        worker_module._Claim(db.GenerationJob, job_id, token),
+        AIError("WEBPAGE_CONTENT_UNAVAILABLE", "读取不到正文。", False),
+    )
+
+    with database() as session:
+        failed = session.get(db.GenerationJob, job_id)
+        assert failed.status == "FAILED"
+        assert failed.checkpoint is None
+
+
+def test_expired_webpage_job_clears_temporary_content(worker_module, database, settings):
+    page = {"url": "https://example.com/article", "question": "", "studyScope": "WHOLE_PAGE"}
+    job_id = queue_generation(
+        database,
+        settings,
+        source="WEBPAGE",
+        rules_version="webpage-v1",
+        checkpoint={
+            "inputSource": "webpage_url",
+            "routeSource": "WEBPAGE",
+            "webpage": page,
+            "webpageExtraction": {"url": page["url"], "text": "过期正文"},
+        },
+        expires_at=db.utcnow() - timedelta(seconds=1),
+    )
+
+    worker_module.Worker(settings, database, FakeAI()).cleanup()
+
+    with database() as session:
+        expired = session.get(db.GenerationJob, job_id)
+        assert expired.status == "FAILED"
+        assert expired.checkpoint is None
 
 
 def test_whole_document_rag_gets_its_own_model_call_budget(worker_module, settings):

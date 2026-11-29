@@ -11,14 +11,19 @@ from app.api.attempts import key_conflict
 from app.api.dependencies import DB, CurrentUser, IdempotencyKey, digest
 from app.api.errors import ApiError, ErrorView, not_found
 from app.db import GenerationJob, KnowledgeDocument, Quiz, SavedTopic, User, utcnow
-from app.domain.quizzes import GRAPH_RULES_VERSION, RAG_RULES_VERSION
+from app.domain.quizzes import GRAPH_RULES_VERSION, RAG_RULES_VERSION, WEBPAGE_RULES_VERSION
 from app.domain.topics import (
     SAVED_SOURCE_MAX_AGE,
     normalize,
 )
 from app.quota import reserve_quota
 from app.worker.ai import AIError
-from app.worker.video_sources import MAX_VIDEO_INPUT_LENGTH, MAX_VIDEO_PROMPT_LENGTH, classify_video_text
+from app.worker.video_sources import (
+    MAX_VIDEO_INPUT_LENGTH,
+    MAX_VIDEO_PROMPT_LENGTH,
+    classify_video_text,
+)
+from app.worker.webpage_sources import classify_webpage_text
 
 router = APIRouter(
     responses={
@@ -68,7 +73,7 @@ class GenerationView(BaseModel):
     jobId: str
     status: Literal["QUEUED", "RUNNING", "SUCCEEDED", "FAILED"]
     topicTitle: str
-    source: Literal["TOPIC", "RAG", "VIDEO"] = "TOPIC"
+    source: Literal["TOPIC", "RAG", "VIDEO", "WEBPAGE"] = "TOPIC"
     phase: (
         Literal[
             "RESOLVING_TOPIC",
@@ -76,12 +81,14 @@ class GenerationView(BaseModel):
             "RESOLVING_VIDEO",
             "READING_CAPTIONS",
             "TRANSCRIBING_AUDIO",
+            "FETCHING_WEBPAGE",
+            "EXTRACTING_WEBPAGE",
             "GENERATING",
             "VERIFYING",
         ]
         | None
     ) = None
-    studyScope: Literal["FOCUSED", "WHOLE_DOCUMENT"] | None = None
+    studyScope: Literal["FOCUSED", "WHOLE_DOCUMENT", "WHOLE_PAGE"] | None = None
     coverageProgress: dict[str, int] | None = None
     createdAt: datetime
     quizId: str | None = None
@@ -94,7 +101,8 @@ def _job_statement(user_id: str):
         select(GenerationJob, Quiz)
         .outerjoin(Quiz, Quiz.job_id == GenerationJob.id)
         .where(
-            GenerationJob.user_id == user_id, GenerationJob.source.in_(("TOPIC", "RAG", "VIDEO"))
+            GenerationJob.user_id == user_id,
+            GenerationJob.source.in_(("TOPIC", "RAG", "VIDEO", "WEBPAGE")),
         )
     )
 
@@ -107,12 +115,14 @@ def _job_view(job: GenerationJob, quiz: Quiz | None, request: Request) -> Genera
     result = GenerationView(
         jobId=job.id,
         status=job.status,
-        source=job.source if job.source in {"TOPIC", "RAG", "VIDEO"} else "TOPIC",
+        source=job.source if job.source in {"TOPIC", "RAG", "VIDEO", "WEBPAGE"} else "TOPIC",
         topicTitle=quiz.topic_title
         if quiz
         else (job.topic_title or job.topic_input or _topic_title(job.topic_key)),
         phase=job.phase,
-        studyScope=(job.checkpoint or {}).get("ragStudyScope")
+        studyScope=(job.checkpoint or {}).get("webpage", {}).get("studyScope")
+        if (job.checkpoint or {}).get("webpage", {}).get("studyScope") in {"FOCUSED", "WHOLE_PAGE"}
+        else (job.checkpoint or {}).get("ragStudyScope")
         if (job.checkpoint or {}).get("ragStudyScope") in {"FOCUSED", "WHOLE_DOCUMENT"}
         else None,
         coverageProgress=(job.checkpoint or {}).get("ragCoverageProgress")
@@ -165,14 +175,19 @@ def create_job(
     if normalized is not None and not any(char.isalnum() for char in normalized):
         raise ApiError(422, "INVALID_INPUT", "请输入想学习的主题或问题。")
     video = None
+    webpage = None
     source = body.source
     if body.documentId is None and body.topicKey is None and body.topic:
         try:
             video = classify_video_text(body.topic)
+            if video is None:
+                webpage = classify_webpage_text(body.topic)
         except AIError as error:
             raise ApiError(422, error.code, error.message, error.retryable) from error
         if video:
             source = "VIDEO"
+        elif webpage:
+            source = "WEBPAGE"
         elif len(body.topic) > MAX_VIDEO_PROMPT_LENGTH:
             raise ApiError(422, "INVALID_INPUT", "主题需要控制在 300 字以内。")
     if source == "VIDEO":
@@ -180,6 +195,14 @@ def create_job(
         if not video_url:
             raise ApiError(422, "INVALID_INPUT", "请提交有效的视频链接。")
         input_digest = digest(f"VIDEO|{platform}|{video_url}|{video_question}")
+    elif source == "WEBPAGE":
+        webpage_url, webpage_question = webpage or (None, None)
+        if not webpage_url:
+            raise ApiError(422, "INVALID_INPUT", "请提交有效的网页链接。")
+        webpage_scope = "FOCUSED" if webpage_question else "WHOLE_PAGE"
+        input_digest = digest(
+            f"WEBPAGE|{webpage_url}|{webpage_scope}|{webpage_question or ''}"
+        )
     else:
         input_digest = (
             digest(f"RAG|{body.documentId}|{normalized}")
@@ -211,7 +234,7 @@ def create_job(
             select(GenerationJob)
             .where(
                 GenerationJob.user_id == user_id,
-                GenerationJob.source.in_(("TOPIC", "RAG", "VIDEO")),
+                GenerationJob.source.in_(("TOPIC", "RAG", "VIDEO", "WEBPAGE")),
                 GenerationJob.status.in_(("QUEUED", "RUNNING")),
                 GenerationJob.expires_at > now,
             )
@@ -287,11 +310,30 @@ def create_job(
                     "extractorVersion": "yt-dlp",
                 },
             }
+        if source == "WEBPAGE":
+            webpage_url, webpage_question = webpage
+            topic_input = webpage_question or None
+            topic_title = "网页内容"
+            checkpoint = {
+                "inputSource": "webpage_url",
+                "routeSource": "WEBPAGE",
+                "webpage": {
+                    "url": webpage_url,
+                    "question": webpage_question,
+                    "studyScope": "FOCUSED" if webpage_question else "WHOLE_PAGE",
+                },
+            }
         checkpoint = {
             **(checkpoint or {}),
             "inputSource": "saved_topic"
             if saved
-            else ("video_url" if source == "VIDEO" else "question"),
+            else (
+                "video_url"
+                if source == "VIDEO"
+                else "webpage_url"
+                if source == "WEBPAGE"
+                else "question"
+            ),
         }
         if source_document is not None:
             checkpoint.update(ragDocumentId=source_document.id, routeSource="RAG")
@@ -326,6 +368,8 @@ def create_job(
                     if source == "RAG"
                     else "video-v1"
                     if source == "VIDEO"
+                    else WEBPAGE_RULES_VERSION
+                    if source == "WEBPAGE"
                     else GRAPH_RULES_VERSION
                 ),
             )

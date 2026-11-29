@@ -18,6 +18,7 @@ LEGACY_QUESTION_COUNTS = frozenset({12, 20})
 RULES_VERSION = "quiz-v3"
 GRAPH_RULES_VERSION = RULES_VERSION
 RAG_RULES_VERSION = "rag-v2"
+WEBPAGE_RULES_VERSION = "webpage-v1"
 Identifier = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
 QuestionType = Literal["single", "multi", "judge"]
 _LATIN_LETTER = re.compile(r"[A-Za-z]")

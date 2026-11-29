@@ -66,6 +66,10 @@ def test_classify_rejects_unsupported_or_ambiguous_video_links(text, code):
     assert error.value.code == code
 
 
+def test_multiple_ordinary_webpage_urls_are_left_for_webpage_classifier():
+    assert classify_video_text("https://example.com/a https://example.org/b") is None
+
+
 def test_redirect_preflight_uses_public_browser_headers_without_proxy(monkeypatch):
     requested = {}
 

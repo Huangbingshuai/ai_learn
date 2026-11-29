@@ -32,6 +32,7 @@ from app.domain.quizzes import (
     GRAPH_RULES_VERSION,
     RAG_RULES_VERSION,
     TOTAL_QUESTIONS,
+    WEBPAGE_RULES_VERSION,
     validate_quiz,
 )
 from app.domain.summaries import validate_summary
@@ -386,6 +387,7 @@ class Worker:
             "plan_rag_document_batch": "sources",
             "assess_rag_evidence": "sources",
             "assess_video_evidence": "sources",
+            "assess_webpage_evidence": "sources",
             "generate_rag_grounded": "generation",
         }.get(getattr(operation, "__name__", ""), "summary")
 
@@ -434,11 +436,14 @@ class Worker:
                 if row.source == "RAG"
                 else "video-v1"
                 if row.source == "VIDEO"
+                else WEBPAGE_RULES_VERSION
+                if row.source == "WEBPAGE"
                 else GRAPH_RULES_VERSION
             )
             if row.rules_version != expected_rules:
                 legacy_topic = checkpoint.get("topic")
                 video_source = checkpoint.get("video") if row.source == "VIDEO" else None
+                webpage_source = checkpoint.get("webpage") if row.source == "WEBPAGE" else None
                 if isinstance(legacy_topic, dict):
                     topic_input = (
                         topic_input
@@ -458,6 +463,12 @@ class Worker:
                     checkpoint.update(
                         inputSource="video_url", routeSource="VIDEO", video=video_source
                     )
+                if row.source == "WEBPAGE" and isinstance(webpage_source, dict):
+                    checkpoint.update(
+                        inputSource="webpage_url",
+                        routeSource="WEBPAGE",
+                        webpage=webpage_source,
+                    )
                 row.rules_version = expected_rules
                 row.repaired = False
                 repair_started = False
@@ -476,8 +487,12 @@ class Worker:
             self._generate_rag_graph(claim, checkpoint, owner_id, document_id, topic_input)
         elif source == "VIDEO":
             self._generate_video_graph(claim, checkpoint, topic_input)
-        else:
+        elif source == "WEBPAGE":
+            self._generate_webpage_graph(claim, checkpoint, topic_input)
+        elif source == "TOPIC":
             self._generate_graph(claim, checkpoint, topic_key, topic_input, repair_started)
+        else:
+            raise AIError("GENERATION_SOURCE_INVALID", "生题来源无效，请重新提交。", False)
 
     def _generate_rag_graph(
         self, claim: _Claim, checkpoint: dict, user_id: str, document_id: str, question: str | None
@@ -495,6 +510,17 @@ class Worker:
                 },
                 {"recursion_limit": 24},
                 context=RAGContext(self, claim),
+            )
+        self._publish_generation(claim, result["topic"], result["quiz"], result["evidence"])
+
+    def _generate_webpage_graph(self, claim: _Claim, checkpoint: dict, question: str | None) -> None:
+        from app.worker.webpage_workflow import WEBPAGE_GENERATION_GRAPH, WebpageContext
+
+        with tracing_context(enabled=False):
+            result = WEBPAGE_GENERATION_GRAPH.invoke(
+                {"checkpoint": checkpoint, "question": question or ""},
+                {"recursion_limit": 12},
+                context=WebpageContext(self, claim),
             )
         self._publish_generation(claim, result["topic"], result["quiz"], result["evidence"])
 

@@ -84,12 +84,43 @@ def classify_video_text(text: str) -> tuple[str, str, str] | None:
     if not matches:
         return None
     if len(matches) > 1:
+        # Ordinary web pages are classified by the webpage route. Only claim
+        # ambiguous input here when at least one URL is a known video host.
+        hosts = []
+        for match in matches:
+            try:
+                host = urlsplit(match.group(0).rstrip(".,，。;；!！?？)）]】")).hostname
+            except ValueError:
+                host = None
+            hosts.append((host or "").lower().rstrip("."))
+        video_hosts = [host for host in hosts if _host_matches(host, RECOGNIZED_VIDEO_HOSTS)]
+        if not video_hosts:
+            return None
+        if any(host not in SUPPORTED_HOSTS for host in video_hosts):
+            raise AIError(
+                "VIDEO_PLATFORM_UNSUPPORTED",
+                "目前暂不支持该视频平台，现支持哔哩哔哩、抖音、快手和小红书。",
+                False,
+            )
         raise AIError("VIDEO_INVALID_LINK", "一次只能提交一个视频链接。", False)
     raw = matches[0].group(0).rstrip(".,，。;；!！?？)）]】")
     if len(raw) > MAX_VIDEO_URL_LENGTH:
         raise AIError("VIDEO_INVALID_LINK", "视频链接过长，请提交平台分享链接。", False)
-    parsed = urlsplit(raw)
-    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+    try:
+        parsed = urlsplit(raw)
+    except ValueError:
+        raise AIError("VIDEO_INVALID_LINK", "视频链接格式无效。", False) from None
+    if not parsed.hostname:
+        return None
+    host = parsed.hostname.lower().rstrip(".")
+    supported = next(
+        (platform for domain, platform in SUPPORTED_HOSTS.items() if _host_matches(host, {domain})),
+        None,
+    )
+    recognized_video = _host_matches(host, RECOGNIZED_VIDEO_HOSTS)
+    if not supported and not recognized_video:
+        return None
+    if parsed.scheme not in {"http", "https"}:
         raise AIError("VIDEO_INVALID_LINK", "请提交有效的公开视频链接。", False)
     try:
         port = parsed.port
@@ -97,11 +128,6 @@ def classify_video_text(text: str) -> tuple[str, str, str] | None:
         raise AIError("VIDEO_INVALID_LINK", "视频链接端口格式无效。", False) from error
     if parsed.username or parsed.password or port not in (None, 80, 443):
         raise AIError("VIDEO_INVALID_LINK", "视频链接格式无效。", False)
-    host = parsed.hostname.lower().rstrip(".")
-    supported = next(
-        (platform for domain, platform in SUPPORTED_HOSTS.items() if _host_matches(host, {domain})),
-        None,
-    )
     if not supported and _host_matches(host, RECOGNIZED_VIDEO_HOSTS):
         raise AIError(
             "VIDEO_PLATFORM_UNSUPPORTED",

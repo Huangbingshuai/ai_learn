@@ -839,7 +839,7 @@ export interface components {
              * @default web
              * @enum {string}
              */
-            sourceType: "web" | "document" | "video_subtitle" | "video_asr";
+            sourceType: "web" | "document" | "video_subtitle" | "video_asr" | "webpage";
             /** Location */
             location?: string | null;
             /** Starttime */
@@ -884,12 +884,16 @@ export interface components {
             status: "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED";
             /** Topictitle */
             topicTitle: string;
-            /** Source */
-            source: "TOPIC" | "RAG" | "VIDEO";
+            /**
+             * Source
+             * @default TOPIC
+             * @enum {string}
+             */
+            source: "TOPIC" | "RAG" | "VIDEO" | "WEBPAGE";
             /** Phase */
-            phase?: ("RESOLVING_TOPIC" | "READING_SOURCES" | "RESOLVING_VIDEO" | "READING_CAPTIONS" | "TRANSCRIBING_AUDIO" | "GENERATING" | "VERIFYING") | null;
+            phase?: ("RESOLVING_TOPIC" | "READING_SOURCES" | "RESOLVING_VIDEO" | "READING_CAPTIONS" | "TRANSCRIBING_AUDIO" | "FETCHING_WEBPAGE" | "EXTRACTING_WEBPAGE" | "GENERATING" | "VERIFYING") | null;
             /** Studyscope */
-            studyScope?: ("FOCUSED" | "WHOLE_DOCUMENT") | null;
+            studyScope?: ("FOCUSED" | "WHOLE_DOCUMENT" | "WHOLE_PAGE") | null;
             /** Coverageprogress */
             coverageProgress?: {
                 [key: string]: number;

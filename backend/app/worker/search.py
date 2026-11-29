@@ -39,6 +39,16 @@ class SearchResult:
     failed_urls: list[str] = field(default_factory=list)
 
 
+@dataclass(frozen=True)
+class WebpageExtractResult:
+    requested_url: str
+    title: str | None
+    raw_content: str
+    credits: int | None
+    failed: bool = False
+    failure_reason: str | None = None
+
+
 class SearchError(AIError):
     def __init__(
         self,
@@ -90,8 +100,14 @@ def _source_url(value: str) -> tuple[str, str] | None:
             or parsed.password
             or parsed.port not in (443, None)
             or "." not in host
-            or host.endswith((".localhost", ".local", ".internal", ".test", ".invalid"))
+            or host.lower().rstrip(".").endswith(
+                (".localhost", ".local", ".internal", ".test", ".invalid")
+            )
         ):
+            return None
+        try:
+            host = host.encode("idna").decode("ascii")
+        except UnicodeError:
             return None
         try:
             ip_address(host)
@@ -100,6 +116,52 @@ def _source_url(value: str) -> tuple[str, str] | None:
     except ValueError:
         pass
     return None
+
+
+def _validated_webpage_url(value: str) -> str | None:
+    """Canonicalize a single public HTTP(S) URL for Tavily Extract."""
+    if not isinstance(value, str) or len(value) > 2048:
+        return None
+    try:
+        parsed = urlsplit(value)
+        host = (parsed.hostname or "").lower().rstrip(".")
+        port = parsed.port
+        if (
+            parsed.scheme.lower() not in {"http", "https"}
+            or not host
+            or "%" in host
+            or parsed.username
+            or parsed.password
+            or port not in (None, 80, 443)
+            or host in {"localhost", "local", "internal"}
+            or host.endswith((".localhost", ".local", ".internal", ".test", ".invalid"))
+        ):
+            return None
+        try:
+            host = host.encode("idna").decode("ascii")
+        except UnicodeError:
+            return None
+        try:
+            address = ip_address(host)
+        except ValueError:
+            address = None
+        if address is not None and not address.is_global:
+            return None
+        if address is None and "." not in host:
+            return None
+        canonical_host = host
+        if ":" in canonical_host and not canonical_host.startswith("["):
+            canonical_host = f"[{canonical_host}]"
+        netloc = canonical_host
+        if port is not None and not (
+            parsed.scheme.lower() == "http" and port == 80
+        ) and not (parsed.scheme.lower() == "https" and port == 443):
+            netloc = f"{netloc}:{port}"
+        return urlunsplit(
+            (parsed.scheme.lower(), netloc, parsed.path or "/", parsed.query, "")
+        )
+    except ValueError:
+        return None
 
 
 def _squash(value: str) -> str:
@@ -289,6 +351,67 @@ class TavilySearch:
             [source for source in sources if source.url in extracted],
             _credits(body),
             [url for url in requested if url in reported_failed or url not in extracted],
+        )
+
+    def extract_webpage(self, url: str, *, depth: str = "basic") -> WebpageExtractResult:
+        """Extract one page as full text without search queries or passage chunking."""
+        canonical = _validated_webpage_url(url)
+        if canonical is None:
+            raise SearchError(
+                configured=False,
+                code="WEBPAGE_INVALID_LINK",
+                custom_message="请提交有效的公开 HTTP 或 HTTPS 网页链接。",
+            )
+        if depth not in {"basic", "advanced"}:
+            raise ValueError("depth must be basic or advanced")
+        body = self._request(
+            EXTRACT_URL,
+            {
+                "urls": [canonical],
+                "extract_depth": depth,
+                "format": "text",
+                "timeout": max(1, min(self._timeout, 60)),
+                "include_usage": True,
+            },
+        )
+        results = body.get("results", [])
+        item = next((value for value in results if isinstance(value, dict)), None)
+        failed_result = next(
+            (
+                value
+                for value in body.get("failed_results", [])
+                if isinstance(value, dict)
+                and _validated_webpage_url(value.get("url", "")) == canonical
+            ),
+            None,
+        ) if isinstance(body.get("failed_results", []), list) else None
+        raw_content = item.get("raw_content") if item else None
+        title = item.get("title") if item else None
+        title = title.strip()[:300] or None if isinstance(title, str) else None
+        if not isinstance(raw_content, str) or not raw_content.strip():
+            return WebpageExtractResult(
+                requested_url=canonical,
+                title=title,
+                raw_content="",
+                credits=_credits(body),
+                failed=True,
+                failure_reason=(
+                    str(failed_result.get("error", "extract_failed"))[:160]
+                    if failed_result
+                    else "empty_content"
+                ),
+            )
+        return WebpageExtractResult(
+            requested_url=canonical,
+            title=title,
+            raw_content=raw_content,
+            credits=_credits(body),
+            failed=failed_result is not None,
+            failure_reason=(
+                str(failed_result.get("error", "extract_failed"))[:160]
+                if failed_result
+                else None
+            ),
         )
 
     def _request(self, endpoint: str, payload: dict) -> dict:

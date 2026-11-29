@@ -62,6 +62,8 @@ export const generationPhases = {
   RESOLVING_VIDEO: '解析视频链接',
   READING_CAPTIONS: '读取字幕并整理视频内容',
   TRANSCRIBING_AUDIO: '转写视频音轨',
+  FETCHING_WEBPAGE: '读取网页链接',
+  EXTRACTING_WEBPAGE: '提取网页正文',
   GENERATING: '生成题目',
   VERIFYING: '核验答案与讲解',
 } as const
@@ -84,6 +86,43 @@ export function videoProcessingNotice(phase: keyof typeof generationPhases | nul
     : '视频内容只用于生成练习，题目依据会标出视频片段时间。'
 }
 
+export function webpageFailureCopy(code: string): { title: string; description: string } | undefined {
+  const paste = '可以粘贴网页正文后再生成。'
+  const messages: Record<string, { title: string; description: string }> = {
+    WEBPAGE_INVALID_LINK: { title: '网页链接无效', description: `请检查链接是否完整，并确认它是公开的 HTTP 或 HTTPS 网页。${paste}` },
+    WEBPAGE_MULTIPLE_LINKS: { title: '一次只能学习一个网页', description: `请保留一个网页链接后重试。${paste}` },
+    WEBPAGE_REDIRECT_LIMIT: { title: '网页跳转次数过多', description: `当前链接经过过多跳转，无法安全读取。${paste}` },
+    WEBPAGE_ACCESS_RESTRICTED: { title: '网页需要登录或验证', description: `当前无法读取受登录或验证保护的页面。${paste}` },
+    WEBPAGE_UNSUPPORTED_CONTENT: { title: '链接不是可读取的网页', description: `目前只支持公开的 HTML 网页内容。${paste}` },
+    WEBPAGE_TOO_LARGE: { title: '网页内容超出读取上限', description: `请复制需要学习的正文，粘贴后再生成。` },
+    WEBPAGE_CONTENT_UNAVAILABLE: { title: '没有读取到足够的网页正文', description: `页面可能没有可提取的正文，或内容不足以出题。${paste}` },
+    WEBPAGE_EVIDENCE_INSUFFICIENT: { title: '网页内容依据不足', description: `页面正文暂时支撑不了可靠题目。${paste}` },
+    WEBPAGE_INVALID_EVIDENCE: { title: '网页引用校验失败', description: `当前页面内容无法确认来源，请重新生成或粘贴正文。` },
+    WEBPAGE_QUALITY_FAILED: { title: '网页题目没有通过核验', description: `页面内容暂时无法生成合格题目，请稍后重试或粘贴正文。` },
+    WEBPAGE_TIMEOUT: { title: '读取网页超时', description: '网页读取暂时超时，可以重试，或粘贴正文后再生成。' },
+    WEBPAGE_UNAVAILABLE: { title: '暂时无法读取该网页', description: '请稍后重试，或粘贴网页正文后再生成。' },
+  }
+  return messages[code]
+}
+
+export function shouldShowEstimatedProgress(source: string | undefined): boolean {
+  return source !== 'WEBPAGE'
+}
+
+export function evidenceCaption(sourceType: string, location?: string | null, organization?: string | null): string {
+  if (sourceType === 'webpage') return '网页正文 · 原文摘录'
+  if (sourceType === 'video_subtitle' || sourceType === 'video_asr') {
+    return `${sourceType === 'video_asr' ? '视频转写' : '视频字幕'} · ${location ?? '片段位置未知'}`
+  }
+  return location ? `资料位置 · ${location}` : `来源 · ${organization ?? ''}`
+}
+
+export function evidenceLinkLabel(sourceType: string): string {
+  if (sourceType === 'webpage') return '复制网页链接 ↗'
+  if (sourceType === 'video_subtitle' || sourceType === 'video_asr') return '复制视频片段链接 ↗'
+  return '复制出处链接 ↗'
+}
+
 export function videoEvidenceLink(sourceType: string, url: string, startTime?: number | null): string {
   const videoEvidence = sourceType === 'video_subtitle' || sourceType === 'video_asr'
   return videoEvidence && startTime != null
@@ -97,6 +136,8 @@ const generationProgressRanges: Record<keyof typeof generationPhases, [number, n
   RESOLVING_VIDEO: [6, 22],
   READING_CAPTIONS: [22, 48],
   TRANSCRIBING_AUDIO: [22, 48],
+  FETCHING_WEBPAGE: [6, 22],
+  EXTRACTING_WEBPAGE: [22, 48],
   GENERATING: [48, 73],
   VERIFYING: [73, 95],
 }

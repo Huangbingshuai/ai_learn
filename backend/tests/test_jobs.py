@@ -91,12 +91,98 @@ def test_unsupported_video_platform_does_not_enqueue_as_topic(client, login, dat
         assert session.scalar(select(func.count()).select_from(GenerationJob)) == 0
 
 
+def test_webpage_link_is_inferred_and_binds_canonical_url_and_scope(client, database, login):
+    headers = {**login(), "Idempotency-Key": "webpage-link"}
+    submitted = client.post(
+        "/v1/generation-jobs",
+        json={"topic": "https://Example.com/guide?utm_source=share#intro"},
+        headers=headers,
+    )
+    assert submitted.status_code == 202, submitted.text
+    view = submitted.json()
+    assert view["source"] == "WEBPAGE"
+    assert view["studyScope"] == "WHOLE_PAGE"
+
+    duplicate = client.post(
+        "/v1/generation-jobs",
+        json={"topic": "https://example.com/guide"},
+        headers=headers,
+    )
+    assert duplicate.status_code == 202
+    assert duplicate.json() == view
+
+    changed_scope = client.post(
+        "/v1/generation-jobs",
+        json={"topic": "请重点学习 https://example.com/guide"},
+        headers=headers,
+    )
+    assert changed_scope.status_code == 409
+    assert changed_scope.json()["code"] == "IDEMPOTENCY_CONFLICT"
+
+    with database() as session:
+        row = session.get(GenerationJob, view["jobId"])
+        assert row.source == "WEBPAGE"
+        assert row.topic_input is None
+        assert row.checkpoint["inputSource"] == "webpage_url"
+        assert row.checkpoint["routeSource"] == "WEBPAGE"
+        assert row.checkpoint["webpage"] == {
+            "url": "https://example.com/guide",
+            "question": "",
+            "studyScope": "WHOLE_PAGE",
+        }
+
+
+def test_webpage_learning_question_and_document_reference_precedence(client, login, database):
+    headers = login()
+    now = utcnow()
+    with database.begin() as db:
+        user_id = db.scalar(select(User.id))
+        document = KnowledgeDocument(
+            user_id=user_id,
+            filename="资料.txt",
+            media_type="text/plain",
+            size_bytes=100,
+            storage_key="test/webpage-precedence.txt",
+            status="READY",
+            extracted_text="资料正文",
+            created_at=now,
+            updated_at=now,
+        )
+        db.add(document)
+        db.flush()
+        document_id = document.id
+
+    webpage = submit(
+        client,
+        headers,
+        "学习页面中的缓存策略 https://example.com/guide",
+        "webpage-focused",
+    )
+    assert webpage.status_code == 202, webpage.text
+    webpage_view = webpage.json()
+    assert webpage_view["source"] == "WEBPAGE"
+    assert webpage_view["studyScope"] == "FOCUSED"
+    with database() as session:
+        row = session.get(GenerationJob, webpage_view["jobId"])
+        assert row.topic_input == "学习页面中的缓存策略"
+    with database.begin() as session:
+        session.get(GenerationJob, webpage_view["jobId"]).status = "FAILED"
+
+    rag = client.post(
+        "/v1/generation-jobs",
+        json={"topic": "https://example.com/guide", "documentId": document_id},
+        headers={**headers, "Idempotency-Key": "webpage-document-precedence"},
+    )
+    assert rag.status_code == 202, rag.text
+    assert rag.json()["source"] == "RAG"
+
+
 @pytest.mark.parametrize(
     "topic, code",
     [
         ("", "INVALID_INPUT"),
         ("季", "INVALID_INPUT"),
-        ("四" * 81, "INVALID_INPUT"),
+        ("四" * 301, "INVALID_INPUT"),
         ("？ ！", "INVALID_INPUT"),
     ],
 )

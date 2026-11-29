@@ -5,7 +5,7 @@ import { api, type PendingGeneration } from '../api/client'
 import { attemptNeedsRegeneration, messageForError, RequestError } from '../api/request'
 import type { Attempt, GenerationJob, QuizGroup } from '../api/types'
 import { Action, Tape } from '../components/comic'
-import { advanceGenerationProgress, FIRST_POLL_DELAY, formatElapsed, generationPhaseLabel, nextPollDelay, videoProcessingNotice } from './flow'
+import { advanceGenerationProgress, FIRST_POLL_DELAY, formatElapsed, generationPhaseLabel, nextPollDelay, shouldShowEstimatedProgress, videoProcessingNotice, webpageFailureCopy } from './flow'
 
 export type GenerationIntent =
   | PendingGeneration
@@ -21,6 +21,10 @@ type Failure = {
 function jobFailure(job: GenerationJob): Failure {
   const issue = job.error
   const retry = issue?.retryable ? 'new' : 'none'
+  if (job.source === 'WEBPAGE' && issue) {
+    const copy = webpageFailureCopy(issue.code)
+    if (copy) return { ...copy, retry, requestId: issue.requestId }
+  }
   if (job.source === 'VIDEO' && issue) {
     const titles: Record<string, string> = {
       VIDEO_INVALID_LINK: '视频链接无效',
@@ -217,6 +221,7 @@ export function GenerationScreen({ intent, visible, inline = false, onCancel, on
     || (intent.input.source === 'RAG' && !intent.input.topic.trim())
   ))
   const videoSource = status?.source === 'VIDEO'
+  const showEstimatedProgress = shouldShowEstimatedProgress(status?.source)
   const title = live ? status?.topicTitle || intent.title : intent.title
   const createdAt = status?.createdAt ? Date.parse(status.createdAt) : NaN
   const startedAt = Number.isFinite(createdAt) ? createdAt : live ? intent.requestedAt : now
@@ -255,10 +260,10 @@ export function GenerationScreen({ intent, visible, inline = false, onCancel, on
         <Text className='generation-inline-phase'>{connecting ? '重新连接中' : phase}</Text>
         <View className='generation-inline-reading'>
           <Text className='generation-inline-time'>已用 {formatElapsed(startedAt, now)}</Text>
-            <Text className='generation-inline-percent'>{percent}%</Text>
+          {showEstimatedProgress && <Text className='generation-inline-percent'>{percent}%</Text>}
         </View>
       </View>
-        <View
+      {showEstimatedProgress && <View
           className='generation-progress-track'
           aria-valuemin={0}
           aria-valuemax={100}
@@ -266,7 +271,7 @@ export function GenerationScreen({ intent, visible, inline = false, onCancel, on
           aria-label='题目生成进度'
         >
           <View className='generation-progress-fill' style={{ width: `${percent}%` }} />
-        </View>
+      </View>}
     </View>
   }
 
@@ -294,6 +299,8 @@ export function GenerationScreen({ intent, visible, inline = false, onCancel, on
         ? '正在重新连接，作业会在后台继续。'
           : videoSource
             ? videoProcessingNotice(status?.phase)
+        : status?.source === 'WEBPAGE'
+          ? '正在读取网页并核对正文依据；如果页面需要登录或无法提取，可以粘贴正文后再生成。'
         : now - startedAt >= 30_000
           ? '查资料和逐题核对有时会久一点。可以先回首页，稍后接着看。'
           : '题组通过核验后会自动保存。'}</Text>

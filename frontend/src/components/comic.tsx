@@ -3,7 +3,7 @@ import Taro from '@tarojs/taro'
 import type { PropsWithChildren, ReactNode } from 'react'
 import type { Evidence } from '../api/types'
 import { TAB_DESTINATIONS } from '../features/mistakes'
-import { videoEvidenceLink } from '../features/flow'
+import { evidenceCaption, evidenceLinkLabel, videoEvidenceLink } from '../features/flow'
 
 type ActionProps = {
   children: ReactNode
@@ -68,15 +68,14 @@ export function EvidenceSheet({ evidence, onClose }: { evidence: Evidence[]; onC
       const sourceUrl = item.sourceUrl
       return <View className='evidence-item' key={item.evidenceId}>
       <Text className='h3'>{item.sourceTitle}</Text>
-      <Text className='source-caption'>{item.sourceType === 'video_subtitle' || item.sourceType === 'video_asr'
-        ? `${item.sourceType === 'video_asr' ? '视频转写' : '视频字幕'} · ${item.location ?? '片段位置未知'}`
-        : item.location ? `资料位置 · ${item.location}` : `来源 · ${item.sourceOrganization}`}</Text>
+      <Text className='source-caption'>{evidenceCaption(item.sourceType, item.location, item.sourceOrganization)}</Text>
       <Text className='source-quote' userSelect>{item.text}</Text>
+      {item.sourceType === 'webpage' && sourceUrl && <Text className='source-url' userSelect>{sourceUrl}</Text>}
       {sourceUrl && <Button className='source-link ui-button' hoverClass='none' onClick={() => {
         const link = videoEvidenceLink(item.sourceType, sourceUrl, item.startTime)
         void copyLink(link)
       }}>
-        {item.sourceType === 'video_subtitle' || item.sourceType === 'video_asr' ? '复制视频片段链接 ↗' : '复制出处链接 ↗'}
+        {evidenceLinkLabel(item.sourceType)}
       </Button>}
     </View>
     })}
@@ -155,7 +154,7 @@ export function Tabs({ current, safeBottom, onNavigate }: {
 }) {
   return <View className='tabs' style={{ paddingBottom: `${safeBottom}px` }}>
     {TAB_DESTINATIONS.map(({ key, label }) => <Button key={key}
-      className='tab ui-button' hoverClass='none' onClick={() => onNavigate(key)}>
+      className='tab ui-button' hoverClass='row-press' aria-pressed={current === key} onClick={() => onNavigate(key)}>
       <Text className={current === key ? 'tab-label current' : 'tab-label'}>{label}</Text>
     </Button>)}
   </View>

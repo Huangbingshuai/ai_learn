@@ -19,7 +19,7 @@ export type ProfileStats = For<'/v1/me/stats', 'get'>
 export type TopicList = For<'/v1/topics', 'get'>
 export type Topic = TopicList['items'][number]
 export type GenerationJob = For<'/v1/generation-jobs', 'post'> & {
-  studyScope?: 'FOCUSED' | 'WHOLE_DOCUMENT' | null
+  studyScope?: 'FOCUSED' | 'WHOLE_DOCUMENT' | 'WHOLE_PAGE' | null
   coverageProgress?: { completedBatches: number; totalBatches: number } | null
 }
 export type Attempt = For<'/v1/attempts', 'post'>

@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { PendingGeneration } from '../src/api/client'
 import {
-  advanceGenerationProgress, formatElapsed, generationPhaseLabel, generationPhases, nextPollDelay, optionAppearance, pendingIdentity,
+  advanceGenerationProgress, evidenceCaption, evidenceLinkLabel, formatElapsed, generationPhaseLabel, generationPhases, nextPollDelay, optionAppearance, pendingIdentity,
   prunePendingGenerations, selectOption, restartAvailable, topicInputError,
-  videoEvidenceLink, videoProcessingNotice,
+  shouldShowEstimatedProgress, videoEvidenceLink, videoProcessingNotice, webpageFailureCopy,
 } from '../src/features/flow'
 
 test('replaces single-choice selections and toggles multiple selections independently', () => {
@@ -47,11 +47,19 @@ test('uses the trimmed code point count for the topic limit', () => {
 test('displays the server generation phase and caps polling delay at eight seconds', () => {
   assert.equal(generationPhases.RESOLVING_TOPIC, '理解主题')
   assert.equal(generationPhases.VERIFYING, '核验答案与讲解')
+  assert.equal(generationPhaseLabel('FETCHING_WEBPAGE', false), '读取网页链接')
+  assert.equal(generationPhaseLabel('EXTRACTING_WEBPAGE', false), '提取网页正文')
   assert.equal(generationPhaseLabel('READING_SOURCES', true), '阅读整份资料并整理考点')
   assert.equal(generationPhaseLabel('READING_SOURCES', false), '查找和核对资料')
   assert.equal(formatElapsed(1000, 0), '0 秒')
   assert.equal(formatElapsed(1000, 66000), '1 分 5 秒')
   assert.deepEqual([2000, 3000, 4500, 6750, 8000].map(nextPollDelay), [3000, 4500, 6750, 8000, 8000])
+})
+
+test('webpage generation reports elapsed time without an estimated completion percentage', () => {
+  assert.equal(shouldShowEstimatedProgress('WEBPAGE'), false)
+  assert.equal(shouldShowEstimatedProgress('VIDEO'), true)
+  assert.equal(shouldShowEstimatedProgress(undefined), true)
 })
 
 test('generation progress never moves backward when verification returns to repair', () => {
@@ -75,6 +83,16 @@ test('explains transcript extraction and points evidence links at the clip time'
   assert.equal(videoEvidenceLink('video_subtitle', 'https://v.douyin.com/abc/', 61.9), 'https://v.douyin.com/abc/?t=61')
   assert.equal(videoEvidenceLink('video_asr', 'https://www.bilibili.com/video/BV1xx?x=1', 12), 'https://www.bilibili.com/video/BV1xx?x=1&t=12')
   assert.equal(videoEvidenceLink('web', 'https://example.com/source', 12), 'https://example.com/source')
+})
+
+test('webpage citations show readable excerpts, a page link action and paste alternatives', () => {
+  assert.equal(evidenceCaption('webpage', null, '网页正文'), '网页正文 · 原文摘录')
+  assert.equal(evidenceLinkLabel('webpage'), '复制网页链接 ↗')
+  assert.equal(webpageFailureCopy('WEBPAGE_ACCESS_RESTRICTED')?.title, '网页需要登录或验证')
+  assert.match(webpageFailureCopy('WEBPAGE_UNSUPPORTED_CONTENT')?.description ?? '', /粘贴网页正文/)
+  assert.match(webpageFailureCopy('WEBPAGE_EVIDENCE_INSUFFICIENT')?.description ?? '', /粘贴网页正文/)
+  assert.match(webpageFailureCopy('WEBPAGE_TIMEOUT')?.description ?? '', /重试/)
+  assert.match(webpageFailureCopy('WEBPAGE_UNAVAILABLE')?.description ?? '', /重试/)
 })
 
 test('drops stale, failed and duplicate pending generations', () => {

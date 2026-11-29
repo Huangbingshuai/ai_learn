@@ -478,6 +478,93 @@ def test_extract_keeps_partial_success_and_limits_to_validated_distinct_urls():
     assert [(item["sourceUrl"], item["text"]) for item in result.passages] == [(valid, fact)]
 
 
+@pytest.mark.parametrize("depth", ["basic", "advanced"])
+def test_extract_webpage_preserves_full_single_page_result_without_query(depth):
+    url = "https://example.com/article"
+    raw_content = "完整网页正文。" * 1500
+
+    def respond(request):
+        assert str(request.url) == "https://api.tavily.com/extract"
+        assert json.loads(request.content) == {
+            "urls": [url],
+            "extract_depth": depth,
+            "format": "text",
+            "timeout": 12,
+            "include_usage": True,
+        }
+        return httpx.Response(
+            200,
+            json={
+                "results": [{"url": url, "title": "  页面标题 ", "raw_content": raw_content}],
+                "failed_results": [],
+                "usage": {"credits": 2},
+            },
+        )
+
+    result = TavilySearch("test-token", 12, httpx.MockTransport(respond)).extract_webpage(
+        url, depth=depth
+    )
+    assert result.requested_url == url
+    assert result.title == "页面标题"
+    assert result.raw_content == raw_content
+    assert result.credits == 2
+    assert result.failed is False
+    assert result.failure_reason is None
+
+
+def test_extract_webpage_preserves_provider_failure_and_empty_result_state():
+    url = "https://example.com/blocked"
+    responses = iter(
+        [
+            {
+                "results": [],
+                "failed_results": [{"url": url, "error": "challenge page"}],
+                "usage": {"credits": 1},
+            },
+            {"results": [{"url": url, "title": "Blocked", "raw_content": "  "}], "usage": {"credits": 0}},
+        ]
+    )
+    search = TavilySearch(
+        "test-token",
+        1,
+        httpx.MockTransport(lambda _: httpx.Response(200, json=next(responses))),
+    )
+
+    failed = search.extract_webpage(url)
+    assert failed.failed is True
+    assert failed.failure_reason == "challenge page"
+    assert failed.credits == 1
+    empty = search.extract_webpage(url)
+    assert empty.failed is True
+    assert empty.failure_reason == "empty_content"
+    assert empty.credits == 0
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "ftp://example.com/page",
+        "https://user:password@example.com/page",
+        "http://127.0.0.1/private",
+        "http://[::1]/private",
+        "http://localhost/",
+    ],
+)
+def test_extract_webpage_rejects_invalid_or_nonpublic_urls_before_request(url):
+    requested = False
+
+    def respond(_request):
+        nonlocal requested
+        requested = True
+        return httpx.Response(200, json={"results": []})
+
+    search = TavilySearch("test-token", 1, httpx.MockTransport(respond))
+    with pytest.raises(AIError) as error:
+        search.extract_webpage(url)
+    assert error.value.code == "WEBPAGE_INVALID_LINK"
+    assert requested is False
+
+
 def test_zero_extract_usage_still_tracks_successful_urls_and_reserved_credit():
     url = "https://science.example.org/short-page"
     search = TavilySearch(
