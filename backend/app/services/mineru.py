@@ -3,19 +3,47 @@
 from __future__ import annotations
 
 import io
+import mimetypes
+import re
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import PurePath
-from zipfile import BadZipFile, ZipFile
+from zipfile import BadZipFile, ZipFile, ZipInfo
 
 import httpx
 
 from app.config import Settings
-from app.services.knowledge_documents import DocumentInputError, _markdown_sections
+from app.services.knowledge_documents import (
+    MAX_DOCUMENT_IMAGE_BYTES,
+    MAX_DOCUMENT_IMAGE_FILES,
+    DocumentInputError,
+    ImageInput,
+    _markdown_sections,
+    normalize_image_reference,
+    validate_image_batch,
+)
 
 ProgressCallback = Callable[[int, int], None]
 MAX_RESULT_ARCHIVE_BYTES = 100 * 1024 * 1024
 POLL_INTERVAL_SECONDS = 3
+_MARKDOWN_IMAGE = re.compile(
+    r"!\[[^\]]*\]\(\s*(?:<([^>]+)>|([^\s)]+))(?:\s+[^)]*)?\s*\)"
+)
+
+
+@dataclass(frozen=True)
+class MinerUImage:
+    source_reference: str
+    filename: str
+    media_type: str
+    payload: bytes
+
+
+@dataclass(frozen=True)
+class MinerUExtraction:
+    sections: list[tuple[str, str]]
+    images: list[MinerUImage]
 
 
 def extract_with_mineru(
@@ -26,7 +54,7 @@ def extract_with_mineru(
     document_id: str,
     max_chars: int,
     progress: ProgressCallback,
-) -> list[tuple[str, str]]:
+) -> MinerUExtraction:
     token = settings.mineru_api_token.get_secret_value().strip()
     if not token:
         raise DocumentInputError(
@@ -142,7 +170,7 @@ def _positive_int(value: object) -> int:
     return value if isinstance(value, int) and value > 0 else 0
 
 
-def _markdown_from_archive(archive: bytes, max_chars: int) -> list[tuple[str, str]]:
+def _markdown_from_archive(archive: bytes, max_chars: int) -> MinerUExtraction:
     try:
         with ZipFile(io.BytesIO(archive)) as package:
             markdown_files = [
@@ -159,6 +187,18 @@ def _markdown_from_archive(archive: bytes, max_chars: int) -> list[tuple[str, st
             if selected.file_size > max_chars * 4:
                 raise DocumentInputError("DOCUMENT_TEXT_TOO_LARGE", "文档提取文字超过处理限制。")
             raw = package.read(selected)
+            archive_members: dict[str, ZipInfo | None] = {}
+            markdown_directory = PurePath(selected.filename).parent.as_posix()
+            for entry in package.infolist():
+                if entry.is_dir():
+                    continue
+                normalized_member = normalize_image_reference(entry.filename)
+                if normalized_member is None:
+                    continue
+                if normalized_member in archive_members:
+                    archive_members[normalized_member] = None
+                else:
+                    archive_members[normalized_member] = entry
     except DocumentInputError:
         raise
     except (BadZipFile, OSError, KeyError) as error:
@@ -171,4 +211,48 @@ def _markdown_from_archive(archive: bytes, max_chars: int) -> list[tuple[str, st
     sections = _markdown_sections(markdown)
     if sum(len(location) + len(text) for location, text in sections) > max_chars:
         raise DocumentInputError("DOCUMENT_TEXT_TOO_LARGE", "文档提取文字超过处理限制。")
-    return sections
+    references: list[str] = []
+    for match in _MARKDOWN_IMAGE.finditer(markdown):
+        normalized = normalize_image_reference(match.group(1) or match.group(2) or "")
+        if normalized and normalized not in references:
+            references.append(normalized)
+
+    image_inputs: list[ImageInput] = []
+    with ZipFile(io.BytesIO(archive)) as image_package:
+        for reference in references[:MAX_DOCUMENT_IMAGE_FILES]:
+            member_path = (
+                f"{markdown_directory}/{reference}"
+                if markdown_directory not in {"", "."}
+                else reference
+            )
+            member = archive_members.get(member_path)
+            if member is None:
+                member = archive_members.get(reference)
+            if member is None:
+                continue
+            if member.file_size > MAX_DOCUMENT_IMAGE_BYTES:
+                continue
+            try:
+                payload = image_package.read(member)
+            except (BadZipFile, OSError, KeyError):
+                continue
+            media_type = mimetypes.guess_type(PurePath(reference).name)[0] or "application/octet-stream"
+            image_inputs.append(
+                ImageInput(
+                    filename=PurePath(reference).name,
+                    media_type=media_type,
+                    payload=payload,
+                    source_reference=reference,
+                )
+            )
+    validated_images, _rejected_images = validate_image_batch(image_inputs)
+    images = [
+        MinerUImage(
+            source_reference=image.source_reference or image.filename,
+            filename=image.filename,
+            media_type=image.media_type,
+            payload=image.payload,
+        )
+        for image in validated_images
+    ]
+    return MinerUExtraction(sections=sections, images=images)

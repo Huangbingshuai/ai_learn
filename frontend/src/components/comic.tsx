@@ -26,6 +26,27 @@ export function Action({ children, onClick, secondary = false, disabled = false 
   </Button>
 }
 
+export function Pagination({ page, hasPrevious, hasNext, loading = false, onPrevious, onNext }: {
+  page: number
+  hasPrevious: boolean
+  hasNext: boolean
+  loading?: boolean
+  onPrevious: () => void
+  onNext: () => void
+}) {
+  const previousDisabled = !hasPrevious || loading
+  const nextDisabled = !hasNext || loading
+  return <View className='topic-pagination'>
+    <Button className={`topic-page-button ui-button${previousDisabled ? ' is-disabled' : ''}`}
+      hoverClass={previousDisabled ? 'none' : 'press-offset'}
+      aria-disabled={previousDisabled} onClick={onPrevious}><Text>上一页</Text></Button>
+    <Text className='topic-page-index'>第 {page} 页</Text>
+    <Button className={`topic-page-button ui-button${nextDisabled ? ' is-disabled' : ''}`}
+      hoverClass={nextDisabled ? 'none' : 'press-offset'}
+      aria-disabled={nextDisabled} onClick={onNext}><Text>{loading ? '加载中…' : '下一页'}</Text></Button>
+  </View>
+}
+
 export function Tape({ children, tone = '' }: PropsWithChildren<{ tone?: 'yellow' | 'paper' | 'mint' | '' }>) {
   return <Text className={`tape ${tone}`}>{children}</Text>
 }
@@ -51,6 +72,75 @@ export function StatusPanel({ title, children }: PropsWithChildren<{ title: stri
   </View>
 }
 
+export function LoadingPanel({ compact = false }: { compact?: boolean }) {
+  return <View className={`loading-panel${compact ? ' loading-panel-compact' : ''}`}
+    aria-role='status' aria-label='页面正在加载' aria-live='polite'>
+    <View className='loading-illustration' aria-hidden>
+      <View className='loading-book'>
+        <View className='loading-book-page loading-book-page-left'><View className='loading-book-line' /><View className='loading-book-line short' /></View>
+        <View className='loading-book-page loading-book-page-right'><View className='loading-book-line' /><View className='loading-book-line short' /></View>
+        <View className='loading-book-spine' />
+      </View>
+      <View className='loading-book-shadow' />
+      <View className='loading-dots'><View className='loading-dot' /><View className='loading-dot' /><View className='loading-dot' /></View>
+    </View>
+  </View>
+}
+
+export type QuestionJumpItem = { questionId: string; index: number; isCorrect?: boolean; isAnswered?: boolean }
+
+export function QuestionNumberPicker({ items, currentQuestionId, onSelect, onOpenChange }: {
+  items: QuestionJumpItem[]
+  currentQuestionId: string
+  onSelect: (index: number) => void
+  onOpenChange?: (open: boolean) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const current = items.find((item) => item.questionId === currentQuestionId)
+  if (!current || items.length === 0) return null
+  return <>
+    <Button className='question-jump-trigger ui-button' hoverClass='press-offset'
+      aria-haspopup='dialog' aria-expanded={open} aria-label={`题目 ${current.index + 1}，共 ${items.length} 题，点击选择题号`}
+      onClick={() => { setOpen(true); onOpenChange?.(true) }}>
+      <Text className='question-jump-number'>{String(current.index + 1).padStart(2, '0')}</Text>
+      <Text className='question-jump-total'>/ {items.length}</Text>
+      <Text className='question-jump-chevron' aria-hidden>⌄</Text>
+    </Button>
+    {open && <View id='question-number-picker-panel' className='question-number-picker-panel' aria-label='题目切换'>
+      <View className='question-number-picker-header'>
+        <Text className='question-number-picker-title'>跳转到题目</Text>
+        <Button className='question-number-picker-close ui-button' hoverClass='row-press'
+          aria-label='收起题号列表' onClick={() => { setOpen(false); onOpenChange?.(false) }}>×</Button>
+      </View>
+      <View className='question-number-grid' aria-label='题号列表'>
+        {items.map((item) => {
+          const isCurrent = item.questionId === currentQuestionId
+          const answered = item.isAnswered ?? item.isCorrect !== undefined
+          const state = isCurrent ? 'current' : !answered ? 'unanswered' : item.isCorrect ? 'correct' : 'wrong'
+          const stateLabel = isCurrent ? '当前题' : !answered ? '待作答' : item.isCorrect ? '答对' : '答错'
+          return <Button key={item.questionId}
+            className={`question-number-cell ui-button ${state}`}
+            hoverClass='press-offset' aria-pressed={isCurrent}
+            aria-label={`第 ${item.index + 1} 题，${stateLabel}`}
+            onClick={() => {
+              setOpen(false)
+              onOpenChange?.(false)
+              if (!isCurrent) onSelect(item.index)
+            }}>
+            {String(item.index + 1).padStart(2, '0')}
+          </Button>
+        })}
+      </View>
+      <View className='question-number-legend' aria-label='题目状态说明'>
+        <View className='question-number-legend-item'><View className='question-number-dot correct' /><Text>答对</Text></View>
+        <View className='question-number-legend-item'><View className='question-number-dot wrong' /><Text>答错</Text></View>
+        <View className='question-number-legend-item'><View className='question-number-dot unanswered' /><Text>待作答</Text></View>
+        <View className='question-number-legend-item'><View className='question-number-dot current' /><Text>当前题</Text></View>
+      </View>
+    </View>}
+  </>
+}
+
 export function ErrorNote({ children }: PropsWithChildren) {
   return <Text className='field-error' aria-live='polite'>{children}</Text>
 }
@@ -72,7 +162,7 @@ export function EvidenceSheet({ evidence, onClose }: { evidence: Evidence[]; onC
       <Text className='source-caption'>{evidenceCaption(item.sourceType, item.location, item.sourceOrganization)}</Text>
       <Text className='source-quote' userSelect>{item.text}</Text>
       {item.sourceType === 'webpage' && sourceUrl && <Text className='source-url' userSelect>{sourceUrl}</Text>}
-      {sourceUrl && <Button className='source-link ui-button' hoverClass='none' onClick={() => {
+      {sourceUrl && <Button className='source-link ui-button' hoverClass='row-press' onClick={() => {
         const link = videoEvidenceLink(item.sourceType, sourceUrl, item.startTime)
         void copyLink(link)
       }}>
@@ -83,10 +173,11 @@ export function EvidenceSheet({ evidence, onClose }: { evidence: Evidence[]; onC
   </Sheet>
 }
 
-export function Sheet({ title, onClose, children, scrollable = true }: PropsWithChildren<{
+export function Sheet({ title, onClose, children, scrollable = true, placement = 'center' }: PropsWithChildren<{
   title: string
   onClose: () => void
   scrollable?: boolean
+  placement?: 'center' | 'bottom'
 }>) {
   const [closing, setClosing] = useState(false)
   const closeStarted = useRef(false)
@@ -103,9 +194,16 @@ export function Sheet({ title, onClose, children, scrollable = true }: PropsWith
   const safeBottom = safeArea ? Math.max(0, screenHeight - safeArea.bottom) : 0
   const maxHeight = Math.max(240, windowHeight - safeTop - safeBottom - 12 * scale)
   const contentMaxHeight = Math.max(120, maxHeight - 108 * scale)
-  return <View className='sheet-overlay' style={{ paddingTop: `${safeTop}px`, paddingBottom: `${safeBottom + 6 * scale}px` }}>
+  const bottomPlacement = placement === 'bottom'
+  return <View className={`sheet-overlay${bottomPlacement ? ' sheet-overlay-bottom' : ''}`} style={{
+    paddingTop: `${safeTop}px`,
+    paddingBottom: bottomPlacement ? '0px' : `${safeBottom + 6 * scale}px`,
+  }}>
     <View className={`sheet-mask${closing ? ' is-closing' : ''}`} onClick={close} />
-    <View className={`sheet${closing ? ' is-closing' : ''}`} style={{ maxHeight: `${maxHeight}px` }} aria-role='dialog' aria-label={title}>
+    <View className={`sheet${bottomPlacement ? ' sheet-bottom' : ''}${closing ? ' is-closing' : ''}`}
+      style={{ maxHeight: `${maxHeight}px`, ...(bottomPlacement ? { paddingBottom: `${safeBottom + 16 * scale}px` } : {}) }}
+      aria-role='dialog' aria-label={title}>
+      {bottomPlacement && <View className='sheet-grabber' aria-hidden />}
       <View className='sheet-header'>
         <Text className='h2'>{title}</Text>
         <Button className='sheet-close ui-button' hoverClass='row-press' aria-label='关闭' onClick={close}>×</Button>
@@ -144,14 +242,14 @@ export function Header({ title, layout, onBack }: {
     paddingTop: `${layout.statusBarHeight}px`,
     paddingRight: `${layout.headerRight}px`,
   }}>
-    {onBack && <Button className='back ui-button' hoverClass='none' aria-label='返回' onClick={onBack}>‹</Button>}
+    {onBack && <Button className='back ui-button' hoverClass='row-press' aria-label='返回' onClick={onBack}>‹</Button>}
     {title === '轻知闯关' ? (
       <View className='home-brand'>
         <View className='brand-main'><Text className='brand-letter brand-light'>轻</Text><Text className='brand-letter brand-know'>知</Text></View>
         <Text className='brand-tag'>闯关</Text>
       </View>
     ) : (
-      <Text className='screen-title'>{title}</Text>
+      <Text key={title} className='screen-title'>{title}</Text>
     )}
   </View>
 }

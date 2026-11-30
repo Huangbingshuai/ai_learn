@@ -1,5 +1,6 @@
 """Private document-library endpoints."""
 
+import re
 from datetime import datetime
 from io import BytesIO
 from pathlib import PurePath
@@ -13,9 +14,20 @@ from sqlalchemy import delete, select
 
 from app.api.dependencies import DB, CurrentUser
 from app.api.errors import ApiError, ErrorView, not_found
-from app.db import DocumentProcessingJob, KnowledgeDocument, new_id, utcnow
+from app.db import (
+    DocumentProcessingJob,
+    KnowledgeDocument,
+    KnowledgeDocumentImage,
+    new_id,
+    utcnow,
+)
 from app.services.document_storage import LocalPrivateDocumentStorage
-from app.services.knowledge_documents import DocumentInputError, validate_upload
+from app.services.knowledge_document_images import sign_document_image
+from app.services.knowledge_documents import (
+    DocumentInputError,
+    normalize_image_reference,
+    validate_upload,
+)
 
 router = APIRouter(
     responses={
@@ -24,6 +36,9 @@ router = APIRouter(
         413: {"model": ErrorView},
         422: {"model": ErrorView},
     }
+)
+_MARKDOWN_IMAGE_REFERENCE = re.compile(
+    r"!\[([^\]]*)\]\(\s*(?:<([^>]+)>|([^\s)]+))(?:\s+[^)]*)?\s*\)"
 )
 
 
@@ -51,6 +66,15 @@ class DocumentContent(BaseModel):
     documentId: str
     filename: str
     content: str
+    blocks: list["DocumentContentBlock"]
+
+
+class DocumentContentBlock(BaseModel):
+    type: Literal["text", "image", "placeholder"]
+    text: str | None = None
+    url: str | None = None
+    mimeType: str | None = None
+    alt: str | None = None
 
 
 class DocumentRename(BaseModel):
@@ -61,8 +85,18 @@ def _view(document: KnowledgeDocument, job: DocumentProcessingJob | None) -> Doc
     if document.status == "READY":
         progress = 100
     elif job and job.total_units:
-        stage_base = {"EXTRACTING": 5, "CHUNKING": 20, "EMBEDDING": 35}.get(job.stage, 0)
-        stage_weight = {"EXTRACTING": 15, "CHUNKING": 15, "EMBEDDING": 65}.get(job.stage, 0)
+        stage_base = {
+            "EXTRACTING": 5,
+            "ANALYZING_IMAGES": 20,
+            "CHUNKING": 35,
+            "EMBEDDING": 40,
+        }.get(job.stage, 0)
+        stage_weight = {
+            "EXTRACTING": 15,
+            "ANALYZING_IMAGES": 15,
+            "CHUNKING": 5,
+            "EMBEDDING": 55,
+        }.get(job.stage, 0)
         progress = min(95, stage_base + int(stage_weight * job.processed_units / job.total_units))
     else:
         progress = 0
@@ -152,11 +186,12 @@ async def upload_document(
         updated_at=now,
     )
     try:
-        with db.begin():
-            db.add(document)
-            db.flush()
-            db.add(job)
+        db.add(document)
+        db.flush()
+        db.add(job)
+        db.commit()
     except Exception:
+        db.rollback()
         storage.delete(storage_key)
         raise
     return _view(document, job)
@@ -181,12 +216,65 @@ def read_document(document_id: UUID, db: DB, user_id: CurrentUser) -> DocumentVi
 
 
 @router.get("/knowledge-documents/{document_id}/content")
-def read_content(document_id: UUID, db: DB, user_id: CurrentUser) -> DocumentContent:
+def read_content(
+    request: Request, document_id: UUID, db: DB, user_id: CurrentUser
+) -> DocumentContent:
     document, _ = _owned(db, user_id, document_id)
-    if document.status != "READY" or not document.extracted_text:
+    # During a bounded reindex, keep the last successfully extracted preview readable.
+    # New uploads have no extracted_text until the first parse completes.
+    if not document.extracted_text:
         raise ApiError(409, "DOCUMENT_NOT_READY", "资料处理完成后即可查看内容。", True)
+    if PurePath(document.filename).suffix.lower() in {".md", ".markdown", ".txt"}:
+        return DocumentContent(
+            documentId=document.id,
+            filename=document.filename,
+            content=document.extracted_text,
+            blocks=[DocumentContentBlock(type="text", text=document.extracted_text)],
+        )
+    assets = db.scalars(
+        select(KnowledgeDocumentImage).where(
+            KnowledgeDocumentImage.document_id == document.id,
+            KnowledgeDocumentImage.user_id == user_id,
+        )
+    ).all()
+    request_settings = request.app.state.settings
+    assets_by_reference = {asset.source_reference: asset for asset in assets}
+    blocks: list[DocumentContentBlock] = []
+    cursor = 0
+    for match in _MARKDOWN_IMAGE_REFERENCE.finditer(document.extracted_text):
+        if match.start() > cursor:
+            blocks.append(DocumentContentBlock(type="text", text=document.extracted_text[cursor : match.start()]))
+        alt = match.group(1).strip() or None
+        source_reference = normalize_image_reference(match.group(2) or match.group(3) or "")
+        image = assets_by_reference.get(source_reference) if source_reference else None
+        signed_url = (
+            sign_document_image(
+                request_settings,
+                user_id=user_id,
+                document_id=document.id,
+                object_key=image.object_key,
+            )
+            if image
+            else None
+        )
+        if signed_url and image:
+            blocks.append(
+                DocumentContentBlock(
+                    type="image", url=signed_url, mimeType=image.media_type, alt=alt
+                )
+            )
+        else:
+            blocks.append(DocumentContentBlock(type="placeholder", text="图片暂不可用。", alt=alt))
+        cursor = match.end()
+    if cursor < len(document.extracted_text):
+        blocks.append(DocumentContentBlock(type="text", text=document.extracted_text[cursor:]))
+    if not blocks:
+        blocks.append(DocumentContentBlock(type="text", text=document.extracted_text))
     return DocumentContent(
-        documentId=document.id, filename=document.filename, content=document.extracted_text
+        documentId=document.id,
+        filename=document.filename,
+        content=document.extracted_text,
+        blocks=blocks,
     )
 
 

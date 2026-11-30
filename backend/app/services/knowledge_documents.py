@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import io
+import posixpath
 import re
 from dataclasses import dataclass
 from pathlib import PurePath
+from urllib.parse import unquote, urlsplit
 from zipfile import BadZipFile, ZipFile
 
 from docx import Document
@@ -19,6 +21,17 @@ SUPPORTED_TYPES = {
     ".md": "text/markdown",
     ".markdown": "text/markdown",
 }
+SUPPORTED_IMAGE_TYPES = {
+    ".png": ("image/png", (b"\x89PNG\r\n\x1a\n",)),
+    ".jpg": ("image/jpeg", (b"\xff\xd8\xff",)),
+    ".jpeg": ("image/jpeg", (b"\xff\xd8\xff",)),
+    ".gif": ("image/gif", (b"GIF87a", b"GIF89a")),
+    ".bmp": ("image/bmp", (b"BM",)),
+    ".webp": ("image/webp", ()),
+}
+MAX_DOCUMENT_IMAGE_FILES = 20
+MAX_DOCUMENT_IMAGE_BYTES = 10 * 1024 * 1024
+MAX_DOCUMENT_IMAGE_TOTAL_BYTES = 30 * 1024 * 1024
 
 
 class DocumentInputError(ValueError):
@@ -32,6 +45,119 @@ class TextChunk:
     index: int
     content: str
     location: str
+
+
+@dataclass(frozen=True)
+class ImageInput:
+    filename: str
+    media_type: str
+    payload: bytes
+    source_reference: str | None = None
+
+
+@dataclass(frozen=True)
+class ValidatedImage:
+    filename: str
+    extension: str
+    media_type: str
+    payload: bytes
+    source_reference: str | None = None
+
+
+def normalize_image_reference(reference: str) -> str | None:
+    """Normalize a local Markdown/archive image path and reject traversal/remote URLs."""
+    if not isinstance(reference, str) or not reference.strip():
+        return None
+    raw = reference.strip()
+    if any(ord(character) < 32 or ord(character) == 127 for character in raw):
+        return None
+    parsed = urlsplit(raw)
+    if parsed.scheme or parsed.netloc:
+        return None
+    path = unquote(parsed.path).replace("\\", "/")
+    if any(ord(character) < 32 or ord(character) == 127 for character in path):
+        return None
+    if not path or path.startswith("/") or re.match(r"^[a-zA-Z]:", path):
+        return None
+    parts = path.split("/")
+    if any(part == ".." for part in parts):
+        return None
+    normalized = posixpath.normpath(path)
+    if normalized in {"", ".", ".."} or normalized.startswith("../"):
+        return None
+    return normalized
+
+
+def validate_image_upload(image: ImageInput) -> ValidatedImage:
+    if not image.payload:
+        raise DocumentInputError("EMPTY_IMAGE", "图片文件为空。")
+    if len(image.payload) > MAX_DOCUMENT_IMAGE_BYTES:
+        raise DocumentInputError("IMAGE_TOO_LARGE", "单张图片不能超过 10 MB。")
+    safe_filename = PurePath(image.filename.replace("\\", "/")).name.strip()
+    if not safe_filename or safe_filename in {".", ".."}:
+        raise DocumentInputError("INVALID_IMAGE_NAME", "图片文件名无效。")
+    safe_filename = safe_filename[:255]
+    extension = PurePath(safe_filename).suffix.lower()
+    image_type = SUPPORTED_IMAGE_TYPES.get(extension)
+    if image_type is None:
+        raise DocumentInputError(
+            "UNSUPPORTED_IMAGE", "图片仅支持 PNG、JPEG、GIF、BMP 和 WebP 格式。"
+        )
+    expected_media_type, signatures = image_type
+    supplied = (image.media_type or "application/octet-stream").split(";", 1)[0].strip().lower()
+    compatible_types = {expected_media_type, "application/octet-stream"}
+    if extension in {".jpg", ".jpeg"}:
+        compatible_types.add("image/pjpeg")
+    if supplied not in compatible_types:
+        raise DocumentInputError("IMAGE_TYPE_MISMATCH", "图片类型与文件扩展名不匹配。")
+    if extension == ".webp":
+        valid_signature = (
+            len(image.payload) >= 12
+            and image.payload[:4] == b"RIFF"
+            and image.payload[8:12] == b"WEBP"
+        )
+    else:
+        valid_signature = any(image.payload.startswith(signature) for signature in signatures)
+    if not valid_signature:
+        raise DocumentInputError("INVALID_IMAGE", "图片文件内容与格式不符或已损坏。")
+    return ValidatedImage(
+        filename=safe_filename,
+        extension=extension.lstrip("."),
+        media_type=expected_media_type,
+        payload=image.payload,
+        source_reference=image.source_reference,
+    )
+
+
+def validate_image_batch(
+    images: list[ImageInput],
+) -> tuple[list[ValidatedImage], list[tuple[str, DocumentInputError]]]:
+    """Keep valid siblings and return a per-file error list for rejected image inputs."""
+    accepted: list[ValidatedImage] = []
+    rejected: list[tuple[str, DocumentInputError]] = []
+    total_bytes = 0
+    for index, image in enumerate(images):
+        if index >= MAX_DOCUMENT_IMAGE_FILES:
+            rejected.append(
+                (image.filename, DocumentInputError("TOO_MANY_IMAGES", "一次最多添加 20 张图片。"))
+            )
+            continue
+        try:
+            validated = validate_image_upload(image)
+        except DocumentInputError as error:
+            rejected.append((image.filename, error))
+            continue
+        if total_bytes + len(validated.payload) > MAX_DOCUMENT_IMAGE_TOTAL_BYTES:
+            rejected.append(
+                (
+                    image.filename,
+                    DocumentInputError("IMAGE_BATCH_TOO_LARGE", "图片总大小不能超过 30 MB。"),
+                )
+            )
+            continue
+        accepted.append(validated)
+        total_bytes += len(validated.payload)
+    return accepted, rejected
 
 
 def validate_upload(

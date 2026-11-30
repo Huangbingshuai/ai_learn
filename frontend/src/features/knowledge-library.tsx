@@ -1,21 +1,15 @@
-import { Button, Input, Text, View } from '@tarojs/components'
+import { Button, Image, Input, Text, View } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useEffect, useRef, useState } from 'react'
-import type { KnowledgeDocument } from '../api/client'
+import type { KnowledgeDocument, KnowledgeDocumentContent } from '../api/client'
 import { api } from '../api/client'
 import { messageForError } from '../api/request'
-import { ErrorNote, Sheet } from '../components/comic'
+import { ErrorNote, LoadingPanel, Pagination, Sheet } from '../components/comic'
+import { stageName } from './knowledge-progress'
 
 const PROCESSING = new Set<KnowledgeDocument['status']>(['QUEUED', 'EXTRACTING', 'CHUNKING', 'EMBEDDING'])
-
-function stageName(stage?: string | null) {
-  if (stage === 'EXTRACTING') return '正在提取文字'
-  if (stage === 'CHUNKING') return '正在整理资料片段'
-  if (stage === 'EMBEDDING') return '正在建立检索索引'
-  if (stage === 'QUEUED') return '等待处理'
-  if (stage === 'READY') return '已完成'
-  return '处理失败'
-}
+const PAGE_SIZE = 20
+const DOCUMENT_EXTENSIONS = new Set(['pdf', 'docx', 'txt', 'md', 'markdown'])
 
 function formatSize(size: number) {
   return size >= 1024 * 1024
@@ -54,7 +48,10 @@ export function KnowledgeLibraryScreen() {
   const [error, setError] = useState('')
   const [uploadProgress, setUploadProgress] = useState<number>()
   const [reload, setReload] = useState(0)
-  const [preview, setPreview] = useState<{ filename: string; content: string }>()
+  const [pageIndex, setPageIndex] = useState(0)
+  const [preview, setPreview] = useState<KnowledgeDocumentContent>()
+  const [refreshedImageIndexes, setRefreshedImageIndexes] = useState<number[]>([])
+  const [failedImageIndexes, setFailedImageIndexes] = useState<number[]>([])
   const [renameTarget, setRenameTarget] = useState<KnowledgeDocument>()
   const [renameValue, setRenameValue] = useState('')
   const [renameError, setRenameError] = useState('')
@@ -69,7 +66,7 @@ export function KnowledgeLibraryScreen() {
     const load = async () => {
       try {
         const page = await api.knowledgeDocuments()
-        if (active) { documentsRef.current = page.items; setDocuments(page.items); setError('') }
+        if (active) { documentsRef.current = page.items; setDocuments(page.items); setPageIndex(0); setError('') }
       } catch (problem) {
         if (active) setError(messageForError(problem))
       } finally {
@@ -93,12 +90,19 @@ export function KnowledgeLibraryScreen() {
       const result = await Taro.chooseMessageFile({
         count: 1,
         type: 'file',
-        extension: ['pdf', 'docx', 'txt', 'md', 'markdown'],
       })
       const file = result.tempFiles[0]
-      if (!file) return
+      if (!file || !DOCUMENT_EXTENSIONS.has(file.name.split('.').pop()?.toLowerCase() || '')) {
+        setError('请选择 PDF、DOCX、TXT 或 Markdown 资料。')
+        return
+      }
       setUploadProgress(0)
-      await api.uploadKnowledgeDocument(file.path, file.name, setUploadProgress)
+      await api.uploadKnowledgeDocument(
+        file.path,
+        file.name,
+        setUploadProgress,
+      )
+      setUploadProgress(100)
       setUploadProgress(undefined)
       setReload((value) => value + 1)
     } catch (problem) {
@@ -110,6 +114,10 @@ export function KnowledgeLibraryScreen() {
       uploadInFlight.current = false
     }
   }
+
+  const pageCount = Math.max(1, Math.ceil(documents.length / PAGE_SIZE))
+  const currentPage = Math.min(pageIndex, pageCount - 1)
+  const visibleDocuments = documents.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE)
 
   async function saveName() {
     const name = renameValue.trim()
@@ -153,11 +161,33 @@ export function KnowledgeLibraryScreen() {
     try {
       setBusyDocumentId(document.documentId)
       const content = await api.knowledgeDocumentContent(document.documentId)
+      setRefreshedImageIndexes([])
+      setFailedImageIndexes([])
       setPreview(content)
     } catch (problem) {
       setError(messageForError(problem))
     } finally {
       setBusyDocumentId(undefined)
+    }
+  }
+
+  async function refreshPreviewImage(index: number) {
+    if (!preview) return
+    if (refreshedImageIndexes.includes(index)) {
+      setFailedImageIndexes((current) => current.includes(index) ? current : [...current, index])
+      return
+    }
+    setRefreshedImageIndexes((current) => current.includes(index) ? current : [...current, index])
+    try {
+      const updated = await api.knowledgeDocumentContent(preview.documentId)
+      const refreshedBlock = updated.blocks?.[index]
+      if (preview.documentId !== updated.documentId || refreshedBlock?.type !== 'image' || !refreshedBlock.url) {
+        setFailedImageIndexes((current) => current.includes(index) ? current : [...current, index])
+        return
+      }
+      setPreview((current) => current?.documentId === updated.documentId ? updated : current)
+    } catch {
+      setFailedImageIndexes((current) => current.includes(index) ? current : [...current, index])
     }
   }
 
@@ -204,19 +234,15 @@ export function KnowledgeLibraryScreen() {
         <Text className='knowledge-choose-file'>选择文件</Text>
       </Button>}
     {error && <ErrorNote>{error}</ErrorNote>}
-    <View className='knowledge-list-heading'>
-      <Text className='knowledge-list-title'>资料列表</Text>
-      <Text className='knowledge-sort'>最近添加　⌄</Text>
-    </View>
-    {loading && <View className='knowledge-empty'><Text>正在加载知识库…</Text></View>}
+    {loading && <LoadingPanel compact />}
     {!loading && !documents.length && <View className='knowledge-empty'>
       <Text className='knowledge-empty-title'>还没有学习资料</Text>
       <Text className='knowledge-empty-copy'>上传资料后，可在生成练习时选择引用。</Text>
     </View>}
     <View className='knowledge-documents'>
-      {documents.map((document, index) => {
+      {visibleDocuments.map((document, index) => {
         const date = formatDay(document.createdAt)
-        const previousDate = index > 0 ? formatDay(documents[index - 1].createdAt) : null
+        const previousDate = index > 0 ? formatDay(visibleDocuments[index - 1].createdAt) : null
         return <View className='knowledge-document-entry' key={document.documentId}>
         {date !== previousDate && <Text className='topic-date-divider'>{date}</Text>}
         <View className='knowledge-document'>
@@ -252,8 +278,23 @@ export function KnowledgeLibraryScreen() {
         </View>
       })}
     </View>
+    {!loading && pageCount > 1 && <Pagination page={currentPage + 1} hasPrevious={currentPage > 0}
+      hasNext={currentPage + 1 < pageCount} onPrevious={() => setPageIndex((value) => Math.max(0, value - 1))}
+      onNext={() => setPageIndex((value) => Math.min(pageCount - 1, value + 1))} />}
     {preview && <Sheet title={preview.filename} onClose={() => setPreview(undefined)}>
-      <Text className='knowledge-content' userSelect>{preview.content}</Text>
+      {(preview.blocks?.length ? preview.blocks : [{ type: 'text' as const, text: preview.content }]).map((block, index) => {
+        if (block.type === 'image' && block.url && !failedImageIndexes.includes(index)) {
+          return <Image key={`image-${index}`} className='knowledge-content-image' src={block.url} mode='widthFix'
+            aria-label={block.alt || '文档图片'} onError={() => { void refreshPreviewImage(index) }} />
+        }
+        if (block.type === 'placeholder' || (block.type === 'image' && failedImageIndexes.includes(index))) {
+          return <View key={`placeholder-${index}`} className='knowledge-content-placeholder'>
+            <Text className='knowledge-content-placeholder-title'>图片暂不可用</Text>
+            {block.alt && <Text className='knowledge-content-placeholder-copy'>{block.alt}</Text>}
+          </View>
+        }
+        return <Text key={`text-${index}`} className='knowledge-content' userSelect>{block.text || ''}</Text>
+      })}
     </Sheet>}
     {renameTarget && <Sheet title='重命名资料' scrollable={false} onClose={() => setRenameTarget(undefined)}>
       <View className='knowledge-rename-form'>
