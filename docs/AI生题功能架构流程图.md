@@ -5,7 +5,6 @@
 ## 1. AI 生题功能完整节点架构图
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk"}}}%%
 flowchart TB
     subgraph ENTRY[生题请求与 Worker 控制流]
         direction TB
@@ -135,11 +134,6 @@ flowchart TB
     DISPATCH --> R_START
     DISPATCH --> V_START
     DISPATCH --> W_START
-
-    %% 隐式排序约束：将四条独立来源图按纵向顺序排布，避免横向铺开。
-    T_END ~~~ R_START
-    R_END ~~~ V_START
-    V_END ~~~ W_START
 
     subgraph RESULT[LangGraph 输出、共用发布与异常恢复]
         direction TB
