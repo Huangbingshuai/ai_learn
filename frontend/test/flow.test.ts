@@ -45,12 +45,12 @@ test('uses the trimmed code point count for the topic limit', () => {
 })
 
 test('displays the server generation phase and caps polling delay at eight seconds', () => {
-  assert.equal(generationPhases.RESOLVING_TOPIC, '理解主题')
-  assert.equal(generationPhases.VERIFYING, '核验答案与讲解')
+  assert.equal(generationPhases.RESOLVING_TOPIC, '拆解主题与考点')
+  assert.equal(generationPhases.VERIFYING, '核对答案和解析')
   assert.equal(generationPhaseLabel('FETCHING_WEBPAGE', false), '读取网页链接')
   assert.equal(generationPhaseLabel('EXTRACTING_WEBPAGE', false), '提取网页正文')
   assert.equal(generationPhaseLabel('READING_SOURCES', true), '阅读整份资料并整理考点')
-  assert.equal(generationPhaseLabel('READING_SOURCES', false), '查找和核对资料')
+  assert.equal(generationPhaseLabel('READING_SOURCES', false), '搜索并核验资料')
   assert.equal(formatElapsed(1000, 0), '0 秒')
   assert.equal(formatElapsed(1000, 66000), '1 分 5 秒')
   assert.deepEqual([2000, 3000, 4500, 6750, 8000].map(nextPollDelay), [3000, 4500, 6750, 8000, 8000])
@@ -64,8 +64,8 @@ test('webpage progress advances through fetch and extraction phases', () => {
 test('generation progress never moves backward when verification returns to repair', () => {
   const verified = advanceGenerationProgress(81, 'GENERATING', 0)
   assert.equal(verified, 81)
-  assert.equal(advanceGenerationProgress(verified, 'GENERATING', 30_000), 81)
-  assert.equal(advanceGenerationProgress(verified, 'VERIFYING', 25_000), 83)
+  assert.equal(advanceGenerationProgress(verified, 'GENERATING', 30_000), 84)
+  assert.equal(advanceGenerationProgress(verified, 'VERIFYING', 25_000), 84)
 })
 
 test('whole-document reading progress follows completed planning batches', () => {

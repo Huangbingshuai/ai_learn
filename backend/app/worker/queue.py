@@ -708,6 +708,8 @@ class Worker:
             )
             document_title = document.filename if document is not None else None
         if source != "RAG":
+            if self.settings.question_illustration_ready:
+                self._set_phase(claim, "PREPARING_ILLUSTRATIONS")
             try:
                 from app.worker.question_illustrations import enrich_quiz
 
@@ -761,6 +763,7 @@ class Worker:
                     claim.row_id,
                     type(error).__name__,
                 )
+        self._set_phase(claim, "FINALIZING")
         with self.sessions.begin() as session:
             row = self._owned(session, claim, lock=True)
             assert isinstance(row, GenerationJob)

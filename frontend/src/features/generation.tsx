@@ -101,13 +101,15 @@ export function GenerationScreen({ intent, visible, inline = false, onCancel, on
     identity: string
     phase: GenerationJob['phase']
     phaseStartedAt: number
+    phaseStartPercent: number
     percent: number
-  }>({ identity: progressIdentity, phase: undefined, phaseStartedAt: Date.now(), percent: 0 })
+  }>({ identity: progressIdentity, phase: undefined, phaseStartedAt: Date.now(), phaseStartPercent: 0, percent: 0 })
   if (generationProgress.current.identity !== progressIdentity) {
     generationProgress.current = {
       identity: progressIdentity,
       phase: undefined,
       phaseStartedAt: now,
+      phaseStartPercent: 0,
       percent: 0,
     }
   }
@@ -233,11 +235,12 @@ export function GenerationScreen({ intent, visible, inline = false, onCancel, on
   if (generationProgress.current.phase !== status?.phase) {
     generationProgress.current.phase = status?.phase
     generationProgress.current.phaseStartedAt = now
+    generationProgress.current.phaseStartPercent = generationProgress.current.percent
   }
   const elapsedMs = Math.max(0, now - generationProgress.current.phaseStartedAt)
   const percent = status?.status === 'SUCCEEDED' ? 100
     : advanceGenerationProgress(
-      generationProgress.current.percent,
+      generationProgress.current.phaseStartPercent,
       status?.phase,
       elapsedMs,
       wholeDocument ? status?.coverageProgress ?? null : undefined,

@@ -94,16 +94,19 @@ export function topicInputError(input: string, options: { hasDocument?: boolean 
 }
 
 export const generationPhases = {
-  NO_QUIZ_ASSESSMENT: '检查学习请求',
-  RESOLVING_TOPIC: '理解主题',
-  READING_SOURCES: '查找和核对资料',
-  RESOLVING_VIDEO: '解析视频链接',
+  NO_QUIZ_ASSESSMENT: '理解学习请求',
+  RESOLVING_TOPIC: '拆解主题与考点',
+  READING_SOURCES: '搜索并核验资料',
+  RESOLVING_VIDEO: '识别并解析视频链接',
   READING_CAPTIONS: '读取字幕并整理视频内容',
   TRANSCRIBING_AUDIO: '转写视频音轨',
   FETCHING_WEBPAGE: '读取网页链接',
   EXTRACTING_WEBPAGE: '提取网页正文',
-  GENERATING: '生成题目',
-  VERIFYING: '核验答案与讲解',
+  GENERATING: '组织题目与选项',
+  VERIFYING: '核对答案和解析',
+  REPAIRING: '根据核验结果修正题目',
+  PREPARING_ILLUSTRATIONS: '挑选并生成题目配图',
+  FINALIZING: '整理题组并准备打开',
 } as const
 
 export function generationPhaseLabel(
@@ -166,20 +169,27 @@ export function videoEvidenceLink(sourceType: string, url: string, startTime?: n
 
 const generationProgressRanges: Record<keyof typeof generationPhases, [number, number]> = {
   NO_QUIZ_ASSESSMENT: [2, 10],
-  RESOLVING_TOPIC: [6, 22],
-  READING_SOURCES: [22, 48],
-  RESOLVING_VIDEO: [6, 22],
-  READING_CAPTIONS: [22, 48],
-  TRANSCRIBING_AUDIO: [22, 48],
-  FETCHING_WEBPAGE: [6, 22],
-  EXTRACTING_WEBPAGE: [22, 48],
-  GENERATING: [48, 73],
-  VERIFYING: [73, 95],
+  RESOLVING_TOPIC: [10, 20],
+  READING_SOURCES: [22, 40],
+  RESOLVING_VIDEO: [6, 20],
+  READING_CAPTIONS: [22, 40],
+  TRANSCRIBING_AUDIO: [22, 42],
+  FETCHING_WEBPAGE: [6, 20],
+  EXTRACTING_WEBPAGE: [22, 40],
+  GENERATING: [45, 68],
+  VERIFYING: [70, 80],
+  REPAIRING: [82, 88],
+  PREPARING_ILLUSTRATIONS: [90, 98],
+  FINALIZING: [99, 99],
+}
+
+function generationProgressInterval(phase: keyof typeof generationPhases | null | undefined): number {
+  return phase === 'PREPARING_ILLUSTRATIONS' ? 10_000 : 2500
 }
 
 export function generationProgressPercent(phase: keyof typeof generationPhases | null | undefined, elapsedMs: number): number {
   const [start, end] = phase ? generationProgressRanges[phase] : [2, 5]
-  return Math.min(end, start + Math.floor(Math.max(0, elapsedMs) / 2500))
+  return Math.min(end, start + Math.floor(Math.max(0, elapsedMs) / generationProgressInterval(phase)))
 }
 
 export type CoverageProgress = { completedBatches: number; totalBatches: number }
@@ -197,7 +207,17 @@ export function advanceGenerationProgress(
 ): number {
   const percent = phase === 'READING_SOURCES' && coverageProgress === null ? 22
     : phase === 'READING_SOURCES' ? coveredBatchPercent(coverageProgress) : undefined
-  return Math.max(previousPercent, percent ?? generationProgressPercent(phase, elapsedMs))
+  const [start, end] = phase ? generationProgressRanges[phase] : [2, 5]
+  const phasePercent = percent ?? generationProgressPercent(phase, elapsedMs)
+  const phaseWasAlreadyPassed = previousPercent >= end
+  const interval = generationProgressInterval(phase)
+  const extensionThreshold = Math.max(0, end - start) * interval
+  const extensionElapsed = phaseWasAlreadyPassed ? elapsedMs : Math.max(0, elapsedMs - extensionThreshold)
+  const extensionBase = phaseWasAlreadyPassed ? previousPercent : end
+  const gradualExtension = extensionElapsed > 0
+    ? Math.min(99, extensionBase + Math.floor(extensionElapsed / 8000))
+    : phasePercent
+  return Math.max(previousPercent, phasePercent, gradualExtension)
 }
 
 export function formatElapsed(startedAt: number, now = Date.now()): string {

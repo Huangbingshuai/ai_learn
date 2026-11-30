@@ -85,6 +85,9 @@ class GenerationView(BaseModel):
             "EXTRACTING_WEBPAGE",
             "GENERATING",
             "VERIFYING",
+            "REPAIRING",
+            "PREPARING_ILLUSTRATIONS",
+            "FINALIZING",
             "NO_QUIZ_ASSESSMENT",
         ]
         | None

@@ -636,6 +636,7 @@ def repair_candidate(state: GenerationState, runtime: Runtime[GenerationContext]
             state["issues"],
             slots_needed=2,
             repair=True,
+            phase="REPAIRING",
             operation_kwargs={"preserve_unaffected": True},
         )
     except AIError:
