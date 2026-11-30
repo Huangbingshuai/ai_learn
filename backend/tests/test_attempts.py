@@ -80,6 +80,7 @@ def test_attempt_projects_one_question_and_is_idempotent(client, play, login):
         "options",
         "index",
         "aiGenerated",
+        "illustration",
     }
     assert attempt["question"]["index"] == 0
     assert attempt["question"]["aiGenerated"] is False

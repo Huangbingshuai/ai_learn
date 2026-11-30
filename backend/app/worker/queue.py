@@ -513,9 +513,7 @@ class Worker:
         source_available = source in {"VIDEO", "WEBPAGE"} or (
             source == "RAG" and document_id is not None
         )
-        precheck = deterministic_assessment(
-            assessment_input, source_available=source_available
-        )
+        precheck = deterministic_assessment(assessment_input, source_available=source_available)
         cached_assessment = checkpoint.get("noQuizAssessment")
         if precheck is not None:
             assessment = precheck
@@ -546,9 +544,7 @@ class Worker:
             }
             reason = assessment.get("reason")
             if reason not in feedback:
-                raise AIError(
-                    "QUIZ_ASSESSMENT_UNAVAILABLE", "无法完成请求分类，请稍后重试。", True
-                )
+                raise AIError("QUIZ_ASSESSMENT_UNAVAILABLE", "无法完成请求分类，请稍后重试。", True)
             with self.sessions.begin() as session:
                 row = self._owned(session, claim, lock=True)
                 assert isinstance(row, GenerationJob)
@@ -562,9 +558,7 @@ class Worker:
                 row.source_document_id = None
                 row.review_diagnostics = None
                 _clear_lease(row)
-            logger.info(
-                "Worker task ended task=%s status=REJECTED code=%s", claim.row_id, reason
-            )
+            logger.info("Worker task ended task=%s status=REJECTED code=%s", claim.row_id, reason)
             return
 
         # A classifier response that arrives after lease loss must not start a source graph.
@@ -602,7 +596,9 @@ class Worker:
             )
         self._publish_generation(claim, result["topic"], result["quiz"], result["evidence"])
 
-    def _generate_webpage_graph(self, claim: _Claim, checkpoint: dict, question: str | None) -> None:
+    def _generate_webpage_graph(
+        self, claim: _Claim, checkpoint: dict, question: str | None
+    ) -> None:
         from app.worker.webpage_workflow import WEBPAGE_GENERATION_GRAPH, WebpageContext
 
         with tracing_context(enabled=False):
@@ -640,6 +636,12 @@ class Worker:
             row = self._owned(session, claim)
             assert isinstance(row, GenerationJob)
             return dict(row.checkpoint or {})
+
+    def _extend_lease(self, claim: _Claim, seconds: float) -> None:
+        """Keep a generation claim alive while optional image tasks are polled."""
+        with self.sessions.begin() as session:
+            row = self._owned(session, claim, lock=True)
+            row.lease_until = min(utcnow() + timedelta(seconds=seconds), row.expires_at)
 
     def _generate_graph(
         self,
@@ -684,6 +686,17 @@ class Worker:
     def _publish_generation(
         self, claim: _Claim, topic: dict, quiz: dict, evidence: list[dict]
     ) -> None:
+        # Optional enrichment must keep external calls outside the publication transaction.
+        try:
+            from app.worker.question_illustrations import enrich_quiz
+
+            quiz = enrich_quiz(self, claim, quiz)
+        except (ImportError, AIError, ValueError, TypeError) as error:
+            logger.info(
+                "Question illustration enrichment skipped task=%s error=%s",
+                claim.row_id,
+                type(error).__name__,
+            )
         with self.sessions.begin() as session:
             row = self._owned(session, claim, lock=True)
             assert isinstance(row, GenerationJob)

@@ -8,7 +8,7 @@ from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel
 from sqlalchemy import select, tuple_
 
-from app.api.attempts import AnswerReceipt
+from app.api.attempts import AnswerReceipt, _attach_receipt_illustration
 from app.api.dependencies import DB, CurrentUser, IdempotencyKey
 from app.api.errors import ApiError, ErrorView, not_found
 from app.db import Record, RecordSummary, utcnow
@@ -50,10 +50,16 @@ class RecordView(RecordItem):
 def _coin_snapshot(answers: list[dict], total: int) -> tuple[int | None, int | None]:
     if total <= 0 or len(answers) != total:
         return None, None
-    if any(type(a.get('coinSettlementNew')) is not bool or type(a.get('coinDelta')) is not int
-           or type(a.get('coinBalance')) is not int for a in answers):
+    if any(
+        type(a.get("coinSettlementNew")) is not bool
+        or type(a.get("coinDelta")) is not int
+        or type(a.get("coinBalance")) is not int
+        for a in answers
+    ):
         return None, None
-    return sum(a['coinDelta'] for a in answers if a['coinSettlementNew']), answers[-1]['coinBalance']
+    return sum(a["coinDelta"] for a in answers if a["coinSettlementNew"]), answers[-1][
+        "coinBalance"
+    ]
 
 
 def _record_item(record: Record) -> RecordItem:
@@ -109,12 +115,17 @@ def read_record(record_id: UUID, db: DB, user_id: CurrentUser, request: Request)
         raise not_found()
     record, summary = result
     coin_delta, coin_balance = _coin_snapshot(record.answers, record.total_questions)
+    settings = request.app.state.settings
+    answers = [
+        _attach_receipt_illustration(AnswerReceipt.model_validate(raw), raw, settings)
+        for raw in record.answers
+    ]
     return RecordView(
         **_record_item(record).model_dump(),
         attemptId=record.attempt_id,
         takeaways=record.takeaways,
         takeawayEvidence=record.takeaway_evidence,
-        answers=record.answers,
+        answers=answers,
         aiSummary=_summary_view(summary, request),
         coinDelta=coin_delta,
         coinBalance=coin_balance,

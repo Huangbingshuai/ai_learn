@@ -6,7 +6,7 @@ import {
 } from '../../api/client'
 import { messageForError, RequestError } from '../../api/request'
 import type { AnswerReceipt, Attempt, Evidence, LearningRecord, Topic, UserProfile } from '../../api/types'
-import { Action, EvidenceSheet, Header, Sheet, Tabs, getWindowLayout } from '../../components/comic'
+import { Action, EvidenceSheet, Header, LoadingPanel, Sheet, Tabs, getWindowLayout } from '../../components/comic'
 import { makeKey, PENDING_UNSUBMITTED_AGE, prunePendingGenerations } from '../../features/flow'
 import { GenerationScreen, type GenerationIntent } from '../../features/generation'
 import { HomeScreen } from '../../features/home'
@@ -20,7 +20,7 @@ import { HistoryScreen, RecordScreen } from '../../features/records'
 import { FavoritesScreen } from '../../features/favorites'
 import { MistakeBookScreen } from '../../features/mistake-book'
 import { KnowledgeLibraryScreen } from '../../features/knowledge-library'
-import { createMistakeBookState, removeMistakeFromBook, type MistakeBookState } from '../../features/mistakes'
+import { createMistakeBookState, removeMistakeFromBook, TAB_DESTINATIONS, type MistakeBookState } from '../../features/mistakes'
 import './index.css'
 
 type ResultScreen = { name: 'result' | 'record'; recordId: string }
@@ -34,6 +34,7 @@ type Screen =
   | ResultScreen
   | MistakesScreen
   | { name: 'review'; recordId: string; questionId: string; from: ResultScreen | MistakesScreen }
+type MainTab = typeof TAB_DESTINATIONS[number]['key']
 
 const titles: Record<Screen['name'], string> = {
   home: '轻知闯关',
@@ -81,6 +82,7 @@ export default function Index() {
   const [screen, setScreen] = useState<Screen>({ name: 'home' })
   const screenRef = useRef(screen)
   screenRef.current = screen
+  const rememberedTabScreens = useRef<Partial<Record<MainTab, Screen>>>({ home: screen })
   const [input, setInput] = useState('')
   const [selectedDocument, setSelectedDocument] = useState<KnowledgeDocument>()
   const [topicError, setTopicError] = useState('')
@@ -92,6 +94,8 @@ export default function Index() {
   const mistakeQueue = useRef<{ fingerprints: string[]; index: number; kind: 'mistakes' | 'favorites'; attempts: Record<number, ActiveAttempt>; receipts: Record<number, AnswerReceipt>; removed: Set<string> }>()
   const [visible, setVisible] = useState(true)
   const [evidence, setEvidence] = useState<Evidence[]>()
+  const [questionPickerTarget, setQuestionPickerTarget] = useState('')
+  const [promptToView, setPromptToView] = useState('')
   const [confirmExit, setConfirmExit] = useState(false)
   const historyReturn = useRef<'home' | 'profile'>('home')
   const [profile, setProfile] = useState<UserProfile>()
@@ -154,8 +158,24 @@ export default function Index() {
     setScreen({ name: 'history' })
   }
 
-  async function navigateTab(next: 'home' | 'questionBank' | 'knowledgeLibrary' | 'answer' | 'mistakeBook' | 'favorites' | 'profile') {
-    setScreen({ name: next })
+  function tabForScreen(target: Screen): MainTab | undefined {
+    if (target.name === 'mistakeQuiz' || target.name === 'mistakeFeedback') {
+      return mistakeQueue.current?.kind === 'favorites' ? 'favorites' : 'mistakeBook'
+    }
+    if (target.name === 'quiz' || target.name === 'feedback') return 'answer'
+    if (target.name === 'result' || (target.name === 'review' && target.from.name === 'result')) return 'answer'
+    if (target.name === 'home' || target.name === 'questionBank' || target.name === 'knowledgeLibrary'
+      || target.name === 'answer' || target.name === 'mistakeBook' || target.name === 'favorites' || target.name === 'profile') {
+      return target.name
+    }
+    return undefined
+  }
+
+  function navigateTab(next: MainTab) {
+    const current = screenRef.current
+    const currentTab = tabForScreen(current)
+    if (currentTab) rememberedTabScreens.current[currentTab] = current
+    setScreen(rememberedTabScreens.current[next] ?? { name: next })
   }
 
   function openAttempt(attempt: Attempt) {
@@ -172,6 +192,31 @@ export default function Index() {
     currentAttemptId.current = attempt.attemptId
     saveCurrentAttemptId(attempt.attemptId)
     setScreen({ name: 'quiz', attempt: { ...attempt, question: attempt.question } })
+  }
+
+  const navigatingQuestion = useRef(false)
+  async function navigateAttemptQuestion(attempt: ActiveAttempt, questionIndex: number) {
+    if (navigatingQuestion.current) return
+    navigatingQuestion.current = true
+    void Taro.showLoading({ title: '正在切换题目…', mask: true })
+    try {
+      const target = await api.attempt(attempt.attemptId, questionIndex)
+      if (target.answeredQuestionIndexes.includes(questionIndex)) {
+        const receipt = await api.attemptAnswer(attempt.attemptId, questionIndex)
+        setScreen({ name: 'feedback', attempt: { ...target, question: receipt.question }, receipt })
+      } else if (target.question) {
+        setScreen({ name: 'quiz', attempt: { ...target, question: target.question } })
+      }
+    } catch (problem) {
+      showTopicError(problem)
+    } finally {
+      void Taro.hideLoading()
+      navigatingQuestion.current = false
+    }
+  }
+
+  function onQuestionPickerToggle(open: boolean) {
+    setQuestionPickerTarget(open ? 'question-number-picker-panel' : '')
   }
 
   function forgetCurrentAttempt() {
@@ -229,7 +274,7 @@ export default function Index() {
       return
     }
     mistakePracticePending.current = true
-    void Taro.showLoading({ title: '正在打开题目…', mask: true })
+    void Taro.showLoading({ title: ' ', mask: true })
     try {
       const fingerprint = queue.fingerprints[nextIndex]
       const attempt = savedAttempt ? await api.attempt(savedAttempt.attemptId) : await (queue.kind === 'favorites' ? api.startFavoritePractice(fingerprint, makeKey()) : api.startMistakePractice(fingerprint, makeKey()))
@@ -439,7 +484,7 @@ export default function Index() {
             : { topic })} />
       }
       case 'questionBank':
-        return <QuestionBankScreen onHome={openHome} onRedo={(topic) => {
+        return <QuestionBankScreen onHome={openHome} onViewPrompt={setPromptToView} onRedo={(topic) => {
           void startNewAttemptForTopic(topic).catch(showTopicError)
         }} onTopic={(topic) => {
           updatePending((entries) => entries.filter((entry) => entry.title !== topic.title))
@@ -489,18 +534,35 @@ export default function Index() {
       }
       case 'quiz':
       case 'mistakeQuiz':
-        return <QuizScreen key={screen.attempt.attemptId} attempt={screen.attempt}
+        return <QuizScreen key={`${screen.attempt.attemptId}:${screen.attempt.question.index}`} attempt={screen.attempt}
           practicePosition={mistakeQueue.current && screen.practiceFingerprint ? { index: mistakeQueue.current.index, total: mistakeQueue.current.fingerprints.length } : undefined}
           onFavoriteChange={screen.practiceFingerprint && mistakeQueue.current?.kind === 'favorites' ? (favorited) => { if (favorited) mistakeQueue.current?.removed.delete(screen.practiceFingerprint!); else mistakeQueue.current?.removed.add(screen.practiceFingerprint!) } : undefined}
           onPreviousMistake={screen.name === 'mistakeQuiz' && (mistakeQueue.current?.index ?? 0) > 0 ? previousMistake : undefined}
+          onNavigateQuestion={screen.name === 'quiz' ? (index) => { void navigateAttemptQuestion(screen.attempt, index) } : undefined}
+          onQuestionPickerToggle={onQuestionPickerToggle}
           onRegenerate={() => launchGeneration(screen.attempt.topicTitle)} onAnswer={(receipt) => {
           if (screen.name === 'mistakeQuiz' && mistakeQueue.current) mistakeQueue.current.receipts[mistakeQueue.current.index] = receipt
           void api.profile().then(applyProfile).catch(() => {})
-          setScreen({ name: screen.name === 'mistakeQuiz' ? 'mistakeFeedback' : 'feedback', attempt: screen.attempt, receipt, practiceFingerprint: screen.practiceFingerprint })
+          const answered = new Set(screen.attempt.answeredQuestionIndexes ?? [])
+          answered.add(receipt.question.index)
+          const correct = new Set(screen.attempt.correctQuestionIndexes ?? [])
+          if (receipt.isCorrect) correct.add(receipt.question.index)
+          else correct.delete(receipt.question.index)
+          const nextAttempt: ActiveAttempt = {
+            ...screen.attempt,
+            answeredCount: receipt.answeredCount,
+            answeredQuestionIndexes: [...answered].sort((a, b) => a - b),
+            correctQuestionIndexes: [...correct].sort((a, b) => a - b),
+            status: receipt.recordId ? 'PASSED' : 'ACTIVE',
+            recordId: receipt.recordId ?? undefined,
+          }
+          setScreen({ name: screen.name === 'mistakeQuiz' ? 'mistakeFeedback' : 'feedback', attempt: nextAttempt, receipt, practiceFingerprint: screen.practiceFingerprint })
         }} />
       case 'feedback':
       case 'mistakeFeedback':
         return <FeedbackScreen key={`${screen.attempt.attemptId}:${screen.receipt.question.index}`} attempt={screen.attempt} receipt={screen.receipt} onOpen={openAttempt}
+          onNavigateQuestion={screen.name === 'feedback' ? (index) => { void navigateAttemptQuestion(screen.attempt, index) } : undefined}
+          onQuestionPickerToggle={onQuestionPickerToggle}
           onEvidence={setEvidence} onRegenerate={() => launchGeneration(screen.attempt.topicTitle)} onResult={(recordId) => setScreen({ name: 'result', recordId })}
           onPrevious={(index) => {
             if (screen.name === 'mistakeFeedback') { previousMistake(); return }
@@ -536,12 +598,12 @@ export default function Index() {
         return profile ? <ShopScreen userId={profile.userId} onChanged={() => {
           void api.profile().then(applyProfile).catch(() => {})
           void refreshAppearance(profile.userId)
-        }} onBackpack={() => setScreen({ name: 'backpack', from: 'shop' })} /> : <Text className='body-copy'>正在加载账户…</Text>
+        }} onBackpack={() => setScreen({ name: 'backpack', from: 'shop' })} /> : <LoadingPanel />
       case 'backpack':
         return profile ? <BackpackScreen userId={profile.userId} onChanged={() => {
           void api.profile().then(applyProfile).catch(() => {})
           void refreshAppearance(profile.userId)
-        }} /> : <Text className='body-copy'>正在加载账户…</Text>
+        }} /> : <LoadingPanel />
       case 'mistakeBook':
         return <MistakeBookScreen state={mistakeBook} onState={setMistakeBook}
           onHome={openHome} onQuestionBank={() => setScreen({ name: 'questionBank' })}
@@ -562,6 +624,7 @@ export default function Index() {
       case 'mistakes':
       case 'review':
         return <RecordScreen recordId={screen.recordId} mode={screen.name} visible={visible} cache={cache}
+          onQuestionPickerToggle={onQuestionPickerToggle}
           onReturnToQuestions={(record) => {
             void api.attempt(record.attemptId).then((attempt) => {
               const receipt = record.answers[record.answers.length - 1]
@@ -575,7 +638,8 @@ export default function Index() {
             }
           }}
           onReview={(questionId) => {
-            if (screen.name !== 'review') setScreen({ name: 'review', recordId: screen.recordId, questionId, from: screen })
+            if (screen.name === 'review') setScreen({ ...screen, questionId })
+            else setScreen({ name: 'review', recordId: screen.recordId, questionId, from: screen })
           }}
           onEvidence={setEvidence} onHome={openHome}
           onHistory={() => screen.name === 'result' ? openHistory() : setScreen({ name: 'history' })}
@@ -583,22 +647,22 @@ export default function Index() {
     }
   }
 
-  const tab = screen.name === 'mistakeQuiz' || screen.name === 'mistakeFeedback' ? (mistakeQueue.current?.kind === 'favorites' ? 'favorites' : 'mistakeBook')
-    : screen.name === 'quiz' || screen.name === 'feedback' ? 'answer'
-    : screen.name === 'result' || (screen.name === 'review' && screen.from.name === 'result') ? 'answer'
-    : screen.name === 'home' || screen.name === 'questionBank' || screen.name === 'knowledgeLibrary' || screen.name === 'answer' || screen.name === 'mistakeBook' || screen.name === 'favorites' || screen.name === 'profile'
-    ? screen.name
-    : undefined
+  const tab = tabForScreen(screen)
   const bodyHeight = Math.max(0, layout.windowHeight - layout.headerHeight - (tab ? layout.tabHeight + layout.safeBottom : 0))
   const routeKey = screen.name === 'quiz' || screen.name === 'mistakeQuiz'
-    ? `${screen.name}:${screen.attempt.question.questionId}`
-    : screen.name === 'feedback' || screen.name === 'mistakeFeedback' ? `${screen.name}:${screen.receipt.question.questionId}`
-    : screen.name === 'generation' ? `generation:${screen.intent.key}`
-      : screen.name
+    ? `${screen.name}:${screen.attempt.attemptId}:${screen.attempt.question.questionId}`
+    : screen.name === 'feedback' || screen.name === 'mistakeFeedback'
+      ? `${screen.name}:${screen.attempt.attemptId}:${screen.receipt.question.questionId}`
+      : screen.name === 'generation' ? `generation:${screen.intent.key}`
+        : screen.name === 'record' || screen.name === 'result' ? `${screen.name}:${screen.recordId}`
+          : screen.name === 'mistakes' ? `mistakes:${screen.recordId}`
+            : screen.name === 'review' ? `review:${screen.recordId}:${screen.questionId}`
+              : screen.name
   return <OutfitContext.Provider value={currentUserOutfit(outfit, profile?.userId)}>
     <BackgroundContext.Provider value={currentUserBackground(background, profile?.userId)}><View className='app-shell' style={{ height: `${layout.windowHeight}px` }}>
     <Header title={(screen.name === 'mistakeQuiz' || screen.name === 'mistakeFeedback') && mistakeQueue.current?.kind === 'favorites' ? '收藏练习' : titles[screen.name]} layout={layout} onBack={tab ? undefined : onBack} />
     <ScrollView className='app-scroll' key={routeKey} style={{ height: `${bodyHeight}px` }}
+      scrollIntoView={questionPickerTarget || undefined}
       enhanced showScrollbar={false} bounces={false} refresherEnabled={false}
       scrollY={!evidence && !confirmExit}
       scrollTop={screen.name === 'mistakeBook' ? mistakeBook.scrollTop : undefined}
@@ -633,6 +697,9 @@ export default function Index() {
           setScreen({ name: 'mistakeBook' })
         } else openHome()
       }}>退出练习</Action>
+    </Sheet>}
+    {promptToView && <Sheet title='当时的提问' onClose={() => setPromptToView('')}>
+      <Text className='body-copy topic-original-full' userSelect>{promptToView}</Text>
     </Sheet>}
     </View></BackgroundContext.Provider>
   </OutfitContext.Provider>

@@ -8,7 +8,7 @@ import thoughtful from '../assets/student-thoughtful.webp'
 import discover from '../assets/student-discover.webp'
 import confident from '../assets/student-confident.webp'
 import celebrate from '../assets/student-celebrate.webp'
-import { Action, ComicRow, ErrorNote, StatusPanel } from '../components/comic'
+import { Action, ComicRow, ErrorNote, LoadingPanel, QuestionNumberPicker, StatusPanel } from '../components/comic'
 import { FIRST_POLL_DELAY, formatCompletionDate, formatDateDivider, formatTimeOnly, makeKey, nextPollDelay, questionTypeLabels } from './flow'
 import { ProgressMeter, ReceiptView } from './quiz'
 import { resultTier, resultTitles } from './result-style'
@@ -101,7 +101,7 @@ export function HistoryScreen({ onHome, onQuestionBank, onRecord }: {
   }
 
   if (!items.length) {
-    if (pending) return <StatusPanel title='正在加载学习记录…' />
+    if (pending) return <LoadingPanel />
     if (error) return <StatusPanel title='暂时无法查看记录'>
       <ErrorNote>{error}</ErrorNote>
       <Action onClick={() => { void load() }}>重新加载</Action>
@@ -182,6 +182,7 @@ type RecordScreenProps = {
   cache: Map<string, LearningRecord>
   onMistakes: () => void
   onReview: (id: string) => void
+  onQuestionPickerToggle?: (open: boolean) => void
   onReturnToQuestions: (record: LearningRecord) => void
   onEvidence: (evidence: Evidence[]) => void
   onHome: () => void
@@ -194,7 +195,7 @@ function pendingSummary(summary: AiSummary) {
 }
 
 export function RecordScreen({ recordId, mode, questionId, visible, cache, onReturnToQuestions,
-  onMistakes, onReview, onEvidence, onHome, onHistory, onBack }: RecordScreenProps) {
+  onMistakes, onReview, onQuestionPickerToggle, onEvidence, onHome, onHistory, onBack }: RecordScreenProps) {
   const [record, setRecord] = useState(() => cache.get(recordId))
   const [loadError, setLoadError] = useState('')
   const [retryError, setRetryError] = useState('')
@@ -266,12 +267,11 @@ export function RecordScreen({ recordId, mode, questionId, visible, cache, onRet
     }
   }
 
-  if (!record) return <StatusPanel title={loadError ? '暂时无法查看记录' : '正在加载学习结果…'}>
-    {loadError && <>
+  if (!record && loadError) return <StatusPanel title='暂时无法查看记录'>
       <ErrorNote>{loadError}</ErrorNote>
       <Action onClick={() => setReload((revision) => revision + 1)}>重新加载</Action>
-    </>}
   </StatusPanel>
+  if (!record) return <LoadingPanel />
 
   if (mode === 'mistakes') {
     const mistakes = record.answers.filter((answer) => !answer.isCorrect)
@@ -295,7 +295,14 @@ export function RecordScreen({ recordId, mode, questionId, visible, cache, onRet
     </StatusPanel>
     return <>
       <ProgressMeter title={record.topicTitle} index={receipt.question.index}
-        total={record.totalQuestions} completed={record.totalQuestions} />
+        total={record.totalQuestions} completed={record.totalQuestions}
+        outcomes={record.answers.map((answer) => answer.isCorrect ? 'correct' : 'wrong')}
+        questionNavigation={<QuestionNumberPicker
+          items={record.answers.map((answer) => ({ questionId: answer.question.questionId, index: answer.question.index, isCorrect: answer.isCorrect }))}
+          currentQuestionId={receipt.question.questionId} onSelect={(index) => {
+            const target = record.answers.find((answer) => answer.question.index === index)
+            if (target) onReview(target.question.questionId)
+          }} onOpenChange={onQuestionPickerToggle} />} />
       <ReceiptView receipt={receipt} onEvidence={onEvidence} />
       <View className='actions'><Action secondary onClick={onBack}>返回本次回顾</Action></View>
     </>
@@ -326,7 +333,7 @@ export function RecordScreen({ recordId, mode, questionId, visible, cache, onRet
 
 function EvidenceLink({ evidence, onEvidence }: { evidence: Evidence[]; onEvidence: (evidence: Evidence[]) => void }) {
   if (!evidence.length) return null
-  return <Button className='summary-link ui-button' hoverClass='none'
+  return <Button className='summary-link ui-button' hoverClass='row-press'
     onClick={() => onEvidence(evidence)}>查看出处</Button>
 }
 
@@ -397,7 +404,7 @@ function SummaryList({ title, entries, record, onReview, onEvidence }: {
           <View className='summary-item-copy'>
             <Text>{entry.text}</Text>
             {answers.map(({ question }) => <Button className='summary-link ui-button' key={question.questionId}
-              hoverClass='none' onClick={() => onReview(question.questionId)}>查看第 {question.index + 1} 题</Button>)}
+              hoverClass='row-press' onClick={() => onReview(question.questionId)}>查看第 {question.index + 1} 题</Button>)}
             <EvidenceLink evidence={evidence} onEvidence={onEvidence} />
           </View>
         </View>

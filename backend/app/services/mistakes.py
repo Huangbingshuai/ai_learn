@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 
 def _question_snapshot_from_receipt(receipt: dict) -> dict:
     projected = receipt["question"]
-    return {
+    question = {
         "questionId": projected["questionId"],
         "type": projected["type"],
         "stem": projected["stem"],
@@ -37,6 +37,10 @@ def _question_snapshot_from_receipt(receipt: dict) -> dict:
         "evidenceIds": [item["evidenceId"] for item in receipt["evidence"]],
         "aiGenerated": projected["aiGenerated"],
     }
+    illustration = projected.get("illustrationRef")
+    if illustration:
+        question["illustration"] = illustration
+    return question
 
 
 def record_wrong_answer(
@@ -152,7 +156,9 @@ def record_wrong_answer(
     return True
 
 
-def _topic_key(db: Session, attempt_id: str, fallback_title: str) -> tuple[str, str, datetime | None]:
+def _topic_key(
+    db: Session, attempt_id: str, fallback_title: str
+) -> tuple[str, str, datetime | None]:
     quiz = db.scalar(
         select(Quiz).join(Attempt, Quiz.id == Attempt.quiz_id).where(Attempt.id == attempt_id)
     )
@@ -162,7 +168,9 @@ def _topic_key(db: Session, attempt_id: str, fallback_title: str) -> tuple[str, 
 
 
 def _backfill_record(db: Session, record: Record) -> int:
-    topic_key, topic_title, question_created_at = _topic_key(db, record.attempt_id, record.topic_title)
+    topic_key, topic_title, question_created_at = _topic_key(
+        db, record.attempt_id, record.topic_title
+    )
     imported = 0
     for receipt in record.answers:
         if not isinstance(receipt, dict):
