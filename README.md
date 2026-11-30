@@ -35,17 +35,9 @@
 - 在金币小铺兑换学习伙伴和主页背景，在背包中预览、切换装扮，并查看金币收支明细。
 - 微信登录；本地开发可启用开发会话。
 
-## 技术结构
+## 技术栈与代码目录
 
-```mermaid
-flowchart LR
-    MiniProgram[微信小程序<br/>Taro · React · TypeScript] -->|REST API| API[FastAPI]
-    API --> DB[(PostgreSQL)]
-    Worker[Python 工作进程] --> DB
-    Worker --> Sources[主题 · 网页 · 视频 · 知识库]
-    Sources --> Search[检索与资料解析]
-    Worker --> Model[AI 模型<br/>千问默认 · DeepSeek 可选]
-```
+AI 生题由 FastAPI 接收异步作业，Python Worker 按 `TOPIC`、`RAG`、`VIDEO`、`WEBPAGE` 分派到对应 LangGraph，并统一处理质量核验、发布和失败恢复。完整节点与条件边见[生题功能全流程架构](docs/AI生题功能架构流程图.md)。
 
 | 目录 | 内容 |
 | --- | --- |

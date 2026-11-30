@@ -1,209 +1,182 @@
 # 生题功能全流程架构
 
-本文描述当前代码中的生题链路：用户提交主题、知识库资料、视频或网页后，系统如何创建异步作业、读取资料、生成并核验题目，最后将题组交给答题界面。知识库资料的上传和索引是 RAG 生题的前置流程，也一并说明。
+本文只描述 AI 生题功能：用户提交主题、已就绪的知识库资料、视频或网页后，生题 API 与 Worker 如何选择对应 LangGraph，生成并核验题目，再将结果发布给答题界面。知识库上传和索引不属于本图范围；RAG 路由从 READY 资料开始。
 
 ## 1. AI 生题功能完整节点架构图
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk"}}}%%
 flowchart TB
-    subgraph ENTRY[入口与作业控制]
+    subgraph ENTRY[生题请求与 Worker 控制流]
         direction TB
-        USER[用户输入主题/问题<br/>选择知识库资料或提交链接] --> UI[微信小程序生题界面]
+        USER[用户输入主题/问题<br/>或选择 READY 知识库资料、提交链接] --> UI[小程序生题页]
         UI --> API[POST /v1/generation-jobs]
-        API --> API_CHECK[认证、字段校验<br/>幂等、并发、配额检查]
-        API_CHECK -->|无效| API_422[返回 4xx<br/>不创建作业]
-        API_CHECK --> INPUT{识别输入类型}
-        INPUT -->|documentId| SRC_RAG[RAG]
-        INPUT -->|topicKey| SRC_TOPIC[TOPIC]
-        INPUT -->|自由文本| VIDEO_CLASSIFY[classify_video_text]
+        API --> API_CHECK[校验输入、权限、幂等键、并发与配额]
+        API_CHECK -->|无效| API_422[返回 4xx<br/>不创建 GenerationJob]
+        API_CHECK -->|有效| SOURCE{确定 source}
+        SOURCE -->|documentId| SRC_RAG[RAG]
+        SOURCE -->|topicKey / 普通主题| SRC_TOPIC[TOPIC]
+        SOURCE -->|自由文本| VIDEO_CLASSIFY[classify_video_text]
         VIDEO_CLASSIFY -->|视频链接| SRC_VIDEO[VIDEO]
-        VIDEO_CLASSIFY -->|不是视频| WEB_CLASSIFY[classify_webpage_text]
+        VIDEO_CLASSIFY -->|非视频| WEB_CLASSIFY[classify_webpage_text]
         WEB_CLASSIFY -->|网页链接| SRC_WEB[WEBPAGE]
-        WEB_CLASSIFY -->|普通主题/问题| SRC_TOPIC
-        SRC_RAG --> JOB[(PostgreSQL<br/>GenerationJob + checkpoint<br/>规则/模型策略快照)]
+        WEB_CLASSIFY -->|普通主题 / 问题| SRC_TOPIC
+        SRC_RAG --> JOB[(GenerationJob<br/>QUEUED + checkpoint + 策略快照)]
         SRC_TOPIC --> JOB
         SRC_VIDEO --> JOB
         SRC_WEB --> JOB
-        JOB --> CLAIM[Python Worker 领取<br/>行锁 + lease token<br/>租约到期可重领并恢复 checkpoint]
-        CLAIM --> PRECHECK[deterministic_assessment]
-        PRECHECK --> PRECHECK_RESULT{已有确定结论?}
+        JOB --> CLAIM[Worker._claim<br/>行锁 + lease token]
+        CLAIM --> GENERATE[Worker._generate]
+        GENERATE --> PRECHECK[deterministic_assessment]
+        PRECHECK --> PRECHECK_RESULT{确定性判断有结论?}
         PRECHECK_RESULT -->|有| ALLOWED{allowed?}
-        PRECHECK_RESULT -->|无| NQ_CLASSIFY[classify_request]
+        PRECHECK_RESULT -->|无| NOQUIZ[调用 NO_QUIZ_ASSESSMENT_GRAPH]
+        NOQUIZ --> NQ_CLASSIFY[classify_request]
         NQ_CLASSIFY --> NQ_ROUTE{route_assessment}
-        NQ_ROUTE -->|允许| NQ_ALLOW[allow_request]
-        NQ_ROUTE -->|拒绝| NQ_REJECT[reject_request]
-        ALLOWED -->|否| REJECT[REJECTED]
+        NQ_ROUTE -->|allow| NQ_ALLOW[allow_request]
+        NQ_ROUTE -->|reject| NQ_REJECT[reject_request]
+        ALLOWED -->|否| REJECT[GenerationJob → REJECTED]
         NQ_REJECT --> REJECT
-        ALLOWED -->|是| DISPATCH{四大生题路由}
+        REJECT --> REJECT_NOTICE[小程序显示拒绝原因]
+        ALLOWED -->|是| DISPATCH{按 source 分派 LangGraph}
         NQ_ALLOW --> DISPATCH
-        REJECT --> REJECT_NOTICE[前端展示拒绝原因]
     end
 
-        subgraph TOPIC_FLOW[TOPIC｜主题 / 已保存主题]
-            direction TB
-            T_PREP[prepare_input] --> T_ROUTE{input_route}
-            T_ROUTE -->|已批准 checkpoint| T_FINAL[finalize_quiz]
-            T_ROUTE -->|稳定已保存主题| T_LOAD[load_saved_evidence]
-            T_ROUTE -->|新主题/需刷新| T_RESOLVE[resolve_topic<br/>规划范围、考点、查询词]
-            T_RESOLVE --> T_SEARCH[search_sources<br/>Tavily Search / Extract]
-            T_LOAD --> T_ASSESS[assess_evidence<br/>时效、覆盖、冲突、可信度]
-            T_SEARCH --> T_ASSESS
-            T_ASSESS --> T_AFTER_EVIDENCE{after_evidence}
-            T_AFTER_EVIDENCE -->|补查未完成| T_MORE[retrieve_more_evidence]
-            T_MORE --> T_AFTER_SUPP{after_supplement}
-            T_AFTER_SUPP -->|coverage 补查| T_ASSESS
-            T_AFTER_SUPP -->|review 补查| T_VALIDATE[validate_structure]
-            T_AFTER_EVIDENCE -->|证据足够 / 无候选| T_GENERATE[generate_candidate]
-            T_AFTER_EVIDENCE -->|已有候选| T_VALIDATE
-            T_GENERATE --> T_VALIDATE
-            T_VALIDATE --> T_AFTER_STRUCT{after_structure}
-            T_AFTER_STRUCT -->|结构通过| T_REVIEW[review_candidate<br/>逐题核答案和引用]
-            T_AFTER_STRUCT -->|结构问题 / 有修复预算| T_REPAIR[repair_candidate]
-            T_AFTER_STRUCT -->|部分题组可发布| T_FINAL
-            T_REPAIR --> T_VALIDATE
-            T_REVIEW --> T_AFTER_REVIEW{after_review}
-            T_AFTER_REVIEW -->|通过| T_FINAL
-            T_AFTER_REVIEW -->|需补事实| T_MORE
-            T_AFTER_REVIEW -->|可修复 / 有预算| T_REPAIR
-            T_AFTER_REVIEW -->|无法核验或补证| T_ERROR[TOPIC 错误出口]
-            T_ASSESS -. 资料不足/搜索异常 .-> T_ERROR
-            T_REPAIR -. 修复失败/预算耗尽 .-> T_ERROR
-        end
+    subgraph TOPIC_FLOW[TOPIC｜主题与已保存主题 LangGraph]
+        direction TB
+        T_START((START)) --> T_PREP[prepare_input]
+        T_PREP --> T_ROUTE{input_route}
+        T_ROUTE -->|approvedQuiz 已在 checkpoint| T_FINAL[finalize_quiz]
+        T_ROUTE -->|有可复用 retrievalPlan| T_LOAD[load_saved_evidence]
+        T_ROUTE -->|新主题或需重规划| T_RESOLVE[resolve_topic<br/>规划范围、考点和查询词]
+        T_RESOLVE --> T_SEARCH[search_sources<br/>Tavily Search / Extract]
+        T_LOAD --> T_ASSESS[assess_evidence<br/>时效、覆盖、冲突、可信度]
+        T_SEARCH --> T_ASSESS
+        T_ASSESS --> T_AFTER_EVIDENCE{after_evidence}
+        T_AFTER_EVIDENCE -->|存在待执行补查| T_MORE[retrieve_more_evidence]
+        T_MORE --> T_AFTER_SUPP{after_supplement}
+        T_AFTER_SUPP -->|coverage 补查| T_ASSESS
+        T_AFTER_SUPP -->|review 补查| T_VALIDATE[validate_structure]
+        T_AFTER_EVIDENCE -->|有候选题| T_VALIDATE
+        T_AFTER_EVIDENCE -->|证据足够，无候选题| T_GENERATE[generate_candidate]
+        T_GENERATE --> T_VALIDATE
+        T_VALIDATE --> T_AFTER_STRUCT{after_structure}
+        T_AFTER_STRUCT -->|结构通过| T_REVIEW[review_candidate<br/>逐题核答案与引用]
+        T_AFTER_STRUCT -->|有结构问题且可修复| T_REPAIR[repair_candidate]
+        T_AFTER_STRUCT -->|部分题组可发布| T_FINAL
+        T_REPAIR --> T_VALIDATE
+        T_REVIEW --> T_AFTER_REVIEW{after_review}
+        T_AFTER_REVIEW -->|通过| T_FINAL
+        T_AFTER_REVIEW -->|需要事实补查| T_MORE
+        T_AFTER_REVIEW -->|有可修复问题| T_REPAIR
+        T_FINAL --> T_END((END))
+    end
 
-        subgraph RAG_FLOW[RAG｜知识库资料]
-            direction TB
-            R_UPLOAD[知识库 API 上传 PDF / DOCX / TXT / Markdown] --> R_DOC_JOB[(独立 DocumentProcessingJob)]
-            R_UPLOAD --> R_FILE_STORE[(原文件对象存储)]
-            R_DOC_JOB --> R_DOC_WORKER[资料处理 Worker]
-            R_FILE_STORE --> R_DOC_WORKER
-            R_DOC_WORKER --> R_PARSE[提取正文、位置、图片]
-            R_PARSE --> R_CHUNK[分块并写入 KnowledgeChunk]
-            R_CHUNK --> R_EMBED[批量生成 embedding]
-            R_EMBED --> R_READY[(文档 READY<br/>PostgreSQL + pgvector)]
-            R_PARSE -. 解析失败 .-> R_DOC_FAILED[资料处理 FAILED]
-            R_EMBED -. 向量化失败 .-> R_DOC_FAILED
-            R_SCOPE[select_study_scope] --> R_ROUTE{学习范围}
-            R_READY -. 完成预处理后可用于生题 .-> R_SCOPE
-            R_ROUTE -->|FOCUSED 聚焦问题| R_REWRITE[rewrite_query]
-            R_REWRITE --> R_RETRIEVE[retrieve_evidence<br/>pgvector + 词面匹配 + 邻近块]
-            R_RETRIEVE --> R_ASSESS[assess_evidence<br/>相关性、覆盖、独立考点]
-            R_ASSESS --> R_AFTER_ASSESS{after_assessment}
-            R_AFTER_ASSESS -->|需要更多证据| R_EXPAND[expand_retrieval]
-            R_EXPAND --> R_AFTER_EXPAND{route_after_expand}
-            R_AFTER_EXPAND -->|有新块| R_ASSESS
-            R_AFTER_EXPAND -->|有考点但已到上限| R_PREP[prepare_quiz]
-            R_AFTER_ASSESS -->|覆盖足够| R_PREP
-            R_ROUTE -->|WHOLE_DOCUMENT 整份资料| R_LOAD[load_document_chunks]
-            R_LOAD --> R_PLAN[plan_document_coverage]
-            R_PLAN --> R_PREP_ALL[prepare_whole_document_quiz]
-            R_PREP_ALL --> R_GEN_ALL[generate_quiz]
-            R_PREP --> R_GEN[generate_quiz]
-            R_GEN --> R_VALIDATE[validate_candidate]
-            R_GEN_ALL --> R_VALIDATE
-            R_VALIDATE --> R_REVIEW[review_candidate<br/>核答案和文档块引用]
-            R_REVIEW --> R_AFTER_REVIEW{after_review}
-            R_AFTER_REVIEW -->|通过| R_FINAL[finalize_quiz]
-            R_AFTER_REVIEW -->|有修复预算| R_REPAIR[repair_candidate]
-            R_REPAIR --> R_REVIEW
-            R_AFTER_ASSESS -->|不相关/无支持考点| R_FAIL[fail_generation]
-            R_AFTER_EXPAND -->|无新依据/不相关| R_FAIL
-            R_AFTER_REVIEW -->|仍未通过| R_FAIL
-            R_REWRITE -. 调用错误 .-> R_ERROR[RAG 错误出口]
-            R_RETRIEVE -. 检索错误 .-> R_ERROR
-            R_GEN -. 模型错误 .-> R_ERROR
-            R_REVIEW -. 核验错误 .-> R_ERROR
-        end
+    subgraph RAG_FLOW[RAG｜已就绪知识库资料 LangGraph]
+        direction TB
+        R_START((START)) --> R_SCOPE[select_study_scope<br/>基于 READY documentId 与问题]
+        R_SCOPE --> R_SCOPE_ROUTE{route_after_study_scope}
+        R_SCOPE_ROUTE -->|FOCUSED| R_REWRITE[进入 focused 子图<br/>rewrite_query]
+        R_SCOPE_ROUTE -->|WHOLE_DOCUMENT| R_LOAD[进入 whole_document 子图<br/>load_document_chunks]
+        R_REWRITE --> R_RETRIEVE[retrieve_evidence<br/>pgvector + 词面匹配 + 邻近块]
+        R_RETRIEVE --> R_ASSESS[assess_evidence<br/>相关性、覆盖、独立考点]
+        R_ASSESS --> R_AFTER_ASSESS{after_assessment}
+        R_AFTER_ASSESS -->|需要扩展检索| R_EXPAND[expand_retrieval]
+        R_AFTER_ASSESS -->|覆盖足够| R_PREP[prepare_quiz]
+        R_AFTER_ASSESS -->|无支持考点| R_FAIL[fail_generation<br/>抛出 AIError]
+        R_EXPAND --> R_AFTER_EXPAND{route_after_expand}
+        R_AFTER_EXPAND -->|发现新块| R_ASSESS
+        R_AFTER_EXPAND -->|有考点但达到上限| R_PREP
+        R_AFTER_EXPAND -->|无新依据 / 不相关| R_FAIL
+        R_PREP --> R_GEN[generate_quiz]
+        R_LOAD --> R_PLAN[plan_document_coverage]
+        R_PLAN --> R_PREP_ALL[prepare_whole_document_quiz]
+        R_PREP_ALL --> R_GEN_ALL[generate_quiz]
+        R_GEN --> R_VALIDATE[validate_candidate]
+        R_GEN_ALL --> R_VALIDATE
+        R_VALIDATE --> R_REVIEW[review_candidate<br/>核答案和文档块引用]
+        R_REVIEW --> R_AFTER_REVIEW{after_review}
+        R_AFTER_REVIEW -->|通过| R_FINAL[finalize_quiz]
+        R_AFTER_REVIEW -->|有修复预算| R_REPAIR[repair_candidate]
+        R_AFTER_REVIEW -->|仍未通过| R_FAIL
+        R_REPAIR --> R_REVIEW
+        R_FINAL --> R_END((END))
+    end
 
-        subgraph VIDEO_FLOW[VIDEO｜视频链接]
-            direction TB
-            V_ROUTE{_video_platform_route}
-            V_ROUTE -->|BILIBILI| V_BILI[prepare_bilibili_video]
-            V_ROUTE -->|DOUYIN| V_DOUYIN[prepare_douyin_video]
-            V_ROUTE -->|KUAISHOU| V_KS[prepare_kuaishou_video]
-            V_ROUTE -->|XIAOHONGSHU| V_XHS[prepare_xiaohongshu_video]
-            V_ROUTE -->|未知平台| V_UNSUPPORTED[unsupported_video_source]
-            V_BILI --> V_MEDIA[解析安全链接/视频信息<br/>先读字幕；必要时提取音频并 ASR]
-            V_DOUYIN --> V_MEDIA
-            V_KS --> V_MEDIA
-            V_XHS --> V_MEDIA
-            V_MEDIA --> V_ASSESS[assess_video_evidence<br/>整理带时间戳的学习点]
-            V_ASSESS --> V_GEN[generate_video_quiz]
-            V_GEN --> V_REVIEW[validate_and_review_video<br/>结构、答案、证据核验]
-            V_REVIEW -->|有通过题目| V_FINAL[输出题组 + 视频证据]
-            V_REVIEW -->|无题通过| V_ERROR[VIDEO 错误出口]
-            V_UNSUPPORTED --> V_ERROR
-            V_MEDIA -. 字幕/音频/ASR 不可用 .-> V_ERROR
-            V_ASSESS -. 无可用学习点 .-> V_ERROR
-            V_GEN -. 模型错误 .-> V_ERROR
-        end
+    subgraph VIDEO_FLOW[VIDEO｜视频链接 LangGraph]
+        direction TB
+        V_START((START)) --> V_ROUTE{_video_platform_route}
+        V_ROUTE -->|BILIBILI| V_BILI[prepare_bilibili_video]
+        V_ROUTE -->|DOUYIN| V_DOUYIN[prepare_douyin_video]
+        V_ROUTE -->|KUAISHOU| V_KS[prepare_kuaishou_video]
+        V_ROUTE -->|XIAOHONGSHU| V_XHS[prepare_xiaohongshu_video]
+        V_ROUTE -->|不支持的平台| V_UNSUPPORTED[unsupported_video_source<br/>抛出 AIError]
+        V_BILI --> V_ASSESS[assess_video_evidence<br/>字幕优先；必要时音频 / ASR<br/>整理时间戳证据]
+        V_DOUYIN --> V_ASSESS
+        V_KS --> V_ASSESS
+        V_XHS --> V_ASSESS
+        V_ASSESS --> V_GEN[generate_video_quiz]
+        V_GEN --> V_REVIEW[validate_and_review_video<br/>结构、答案、证据核验]
+        V_REVIEW --> V_END((END))
+    end
 
-        subgraph WEBPAGE_FLOW[WEBPAGE｜网页链接]
-            direction TB
-            W_FETCH[fetch_webpage：Tavily basic] --> W_BASIC{正文够用?}
-            W_BASIC -->|是| W_PREP[prepare_evidence<br/>清洗、切分、绑定 URL]
-            W_BASIC -->|否| W_ADVANCED[尝试 Tavily advanced]
-            W_ADVANCED --> W_ADVANCED_OK{正文够用?}
-            W_ADVANCED_OK -->|是| W_PREP
-            W_ADVANCED_OK -->|否| W_FALLBACK[SafeWebFetcher 本地兜底]
-            W_FALLBACK --> W_PREP
-            W_PREP --> W_ASSESS[assess_webpage]
-            W_ASSESS --> W_GEN[generate_webpage_quiz]
-            W_GEN --> W_REVIEW[review_webpage_quiz<br/>结构核验、答案审查、必要时修复]
-            W_REVIEW -->|通过| W_FINAL[finalize_webpage<br/>只保留引用证据]
-            W_REVIEW -->|无题通过| W_ERROR[WEBPAGE 错误出口]
-            W_ADVANCED_OK -->|无正文| W_ERROR
-            W_FALLBACK -. 读取失败/正文不足 .-> W_ERROR
-            W_ASSESS -. 证据不足 .-> W_ERROR
-            W_GEN -. 模型错误 .-> W_ERROR
-        end
-    DISPATCH --> T_PREP
-    DISPATCH --> R_SCOPE
-    DISPATCH --> V_ROUTE
-    DISPATCH --> W_FETCH
+    subgraph WEBPAGE_FLOW[WEBPAGE｜网页链接 LangGraph]
+        direction TB
+        W_START((START)) --> W_FETCH[fetch_webpage<br/>Tavily basic / advanced；SafeWebFetcher 兜底]
+        W_FETCH --> W_PREP[prepare_evidence<br/>清洗、切分、绑定 URL]
+        W_PREP --> W_ASSESS[assess_webpage]
+        W_ASSESS --> W_GEN[generate_webpage_quiz]
+        W_GEN --> W_REVIEW[review_webpage_quiz<br/>结构、答案审查和必要修复]
+        W_REVIEW --> W_FINAL[finalize_webpage]
+        W_FINAL --> W_END((END))
+    end
 
-    subgraph FINALIZE[共用发布与失败恢复]
+    DISPATCH --> T_START
+    DISPATCH --> R_START
+    DISPATCH --> V_START
+    DISPATCH --> W_START
+
+    subgraph RESULT[LangGraph 输出、共用发布与异常恢复]
         direction TB
         PUBLISH[Worker._publish_generation]
         PUBLISH --> IMAGE_ROUTE{来源类型}
         IMAGE_ROUTE -->|非 RAG| ILLUSTRATE[可选 enrich_quiz 题目插图]
-        IMAGE_ROUTE -->|RAG| RAG_IMAGE[可选匹配文档原图]
+        IMAGE_ROUTE -->|RAG| RAG_IMAGE[可选关联资料原图]
         ILLUSTRATE --> LEASE{lease token 仍有效?}
         RAG_IMAGE --> LEASE
-        LEASE -->|是| TX[事务写 Quiz + evidence<br/>保存 SavedTopic / SUCCEEDED]
+        LEASE -->|是| TX[事务保存 Quiz + evidence<br/>保存 SavedTopic / SUCCEEDED]
         LEASE -->|否| STALE[丢弃迟到结果，不发布]
-        TX --> STATUS["GET /v1/generation-jobs/{jobId}<br/>返回状态和 quizId"]
-        STATUS --> RESULT[小程序打开题组并开始答题]
-        WORKER_ERROR[Worker 统一错误处理]
-        WORKER_ERROR -->|可重试且未过期| RETRY[指数退避<br/>状态恢复 QUEUED / next_run_at]
-        RETRY --> RECLAIM[回到队列<br/>后续 Worker 重新领取]
-        WORKER_ERROR -->|不可重试 / 预算耗尽 / 过期| FAILED[FAILED<br/>写入错误码和用户提示]
+        TX --> STATUS["GET /v1/generation-jobs/{jobId}<br/>返回状态与 quizId"]
+        STATUS --> RESULT_UI[小程序打开题组并答题]
+        WORKER_ERROR[process_once 捕获 AIError / 异常]
+        WORKER_ERROR --> RETRY_CHECK{可恢复、可重试<br/>预算未耗尽且未过期?}
+        RETRY_CHECK -->|是| RETRY[写入 QUEUED + next_run_at<br/>退避后由 Worker 重领并恢复 checkpoint]
+        RETRY_CHECK -->|否| FAILED[FAILED<br/>保存错误码与用户提示]
     end
-    T_FINAL -->|核验通过| PUBLISH
-    R_FINAL -->|核验通过| PUBLISH
-    V_FINAL -->|核验通过| PUBLISH
-    W_FINAL -->|核验通过| PUBLISH
-    T_ERROR -. AIError .-> WORKER_ERROR
-    R_FAIL -. AIError .-> WORKER_ERROR
-    R_ERROR -. AIError .-> WORKER_ERROR
-    V_ERROR -. AIError .-> WORKER_ERROR
-    W_ERROR -. AIError .-> WORKER_ERROR
-    NQ_CLASSIFY -. 分类服务异常 .-> WORKER_ERROR
+
+    T_END -->|输出 topic / quiz / evidence| PUBLISH
+    R_END -->|输出 topic / quiz / evidence| PUBLISH
+    V_END -->|输出 topic / quiz / evidence| PUBLISH
+    W_END -->|输出 topic / quiz / evidence| PUBLISH
+    TOPIC_FLOW -. LangGraph 节点抛错 .-> WORKER_ERROR
+    RAG_FLOW -. fail_generation / 节点抛错 .-> WORKER_ERROR
+    VIDEO_FLOW -. unsupported_video_source / 节点抛错 .-> WORKER_ERROR
+    WEBPAGE_FLOW -. 节点抛错 .-> WORKER_ERROR
+    NQ_CLASSIFY -. 分类异常 .-> WORKER_ERROR
 
     style ENTRY fill:#eef3ff,stroke:#536dce,stroke-width:2px
     style TOPIC_FLOW fill:#f3f5ff,stroke:#536dce,stroke-width:2px
     style RAG_FLOW fill:#eefaf5,stroke:#329978,stroke-width:2px
     style VIDEO_FLOW fill:#fff8e8,stroke:#d69b2d,stroke-width:2px
     style WEBPAGE_FLOW fill:#f4efff,stroke:#8b62c9,stroke-width:2px
-    style FINALIZE fill:#ecfaf4,stroke:#329978,stroke-width:2px
+    style RESULT fill:#ecfaf4,stroke:#329978,stroke-width:2px
 ```
 
-这张图按“入口与作业控制 → 四条来源泳道 → 共用发布与失败恢复”自上而下阅读。四类来源工作流中的 LangGraph 节点、分支/回路、错误处理和最终发布均在同一张图中；知识库预处理放在 RAG 泳道顶部，并标明它是独立作业，文档 READY 后才可开始 RAG 生题。节点名与当前实现保持一致；节点抛出的服务异常由 Worker 统一执行退避重试或终态失败处理。
+按自上而下顺序阅读：请求与安全评估、四条 LangGraph 来源路由、共用发布与异常恢复。每条泳道对应实际 StateGraph 的 START、节点、条件边和 END；节点异常由外层 Worker 捕获，不伪装成 LangGraph 节点。
 
 ## 2. 端到端总览
 
 
-生题是异步作业。创建接口完成输入校验并返回 `jobId`，Worker 在后台执行；前端查询作业状态及阶段，成功后取得 `quizId` 并进入答题流程。输入文字会先识别是否为视频链接或网页链接；文件资料则由独立的资料处理作业预先解析、分块和建索引。
+生题是异步作业。创建接口完成输入校验并返回 `jobId`，Worker 在后台执行；前端查询作业状态及阶段，成功后取得 `quizId` 并进入答题流程。输入文字会先识别是否为视频链接或网页链接；RAG 输入使用用户已就绪的知识库资料。
 
 ## 3. 输入、识别与任务创建
 
@@ -220,12 +193,9 @@ flowchart TB
 
 新作业将来源、输入摘要、规则版本、模型策略快照及路由所需信息放入作业记录。`GenerationJob.checkpoint` 保存可恢复的来源处理结果和工作流进度；查询接口通过 `phase` 提供如读取资料、生成、核验、修复等状态。
 
-## 4. 知识库资料的前置处理
+## 4. RAG 生题的输入边界
 
-知识库上传不直接生成题目。上传后由资料处理 Worker 独立完成解析和向量索引，文档达到 `READY` 后才能被 RAG 生题作业引用。
-
-
-RAG 生题只检索当前用户所拥有、且已就绪的文档块；向量检索结合词面匹配，并可补入相邻块恢复上下文。整份资料路线读取文档全部分块并规划考点覆盖。若资料处理尚未完成，生题 API 返回可重试的 `DOCUMENT_NOT_READY`，而不启动 RAG 工作流。
+RAG 路由从当前用户拥有且状态为 `READY` 的资料开始；上传、解析与索引不属于 AI 生题流程图。聚焦问题路线检索文档块、词面匹配和相邻块；整份资料路线读取可用文档块并规划考点覆盖。
 
 ## 5. Worker 公共入口：安全评估和分派
 
@@ -284,8 +254,7 @@ RAG 先根据用户的问题判断学习范围。未提供问题时走整份文�
 | 环节 | 实现位置 | 作用 |
 | --- | --- | --- |
 | 作业创建、来源识别及查询 | [jobs.py](../backend/app/api/jobs.py) | 校验请求并持久化异步作业，提供状态查询。 |
-| 资料上传和状态查询 | [knowledge.py](../backend/app/api/knowledge.py) | 接收文件、创建资料处理任务并报告处理状态。 |
-| 资料解析与索引 | [documents.py](../backend/app/worker/documents.py)、[knowledge_retrieval.py](../backend/app/worker/knowledge_retrieval.py) | 提取文档内容、分块/向量化并检索资料证据。 |
+| RAG 生题检索 | [knowledge_retrieval.py](../backend/app/worker/knowledge_retrieval.py) | 从 READY 文档块检索生题证据。 |
 | 生题任务队列和发布 | [queue.py](../backend/app/worker/queue.py) | 领取租约、执行安全评估、分派工作流、重试及事务发布。 |
 | 主题生题 | [workflow.py](../backend/app/worker/workflow.py) | 规划主题、搜索/评估证据、生成、核验和修复。 |
 | 知识库生题 | [rag_workflow.py](../backend/app/worker/rag_workflow.py) | 聚焦检索或整份文档覆盖规划，并生成有原文依据的题目。 |
