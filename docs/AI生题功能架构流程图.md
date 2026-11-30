@@ -2,7 +2,48 @@
 
 本文描述当前代码中的生题链路：用户提交主题、知识库资料、视频或网页后，系统如何创建异步作业、读取资料、生成并核验题目，最后将题组交给答题界面。知识库资料的上传和索引是 RAG 生题的前置流程，也一并说明。
 
-## 1. 端到端总览
+## 1. 生题功能组件架构
+
+```mermaid
+flowchart LR
+    USER[用户] --> MINI[微信小程序<br/>Taro · React · TypeScript]
+    MINI -->|REST API| API[FastAPI<br/>认证 · 输入识别 · 作业 API]
+    API --> DB[(PostgreSQL<br/>GenerationJob · Quiz · 资料索引)]
+    DB -->|待处理作业 / 租约| WORKER[Python Worker<br/>LangGraph 工作流]
+
+    WORKER --> ROUTER{来源路由}
+    ROUTER -->|TOPIC| TOPIC[主题工作流]
+    ROUTER -->|RAG| RAG[知识库工作流]
+    ROUTER -->|VIDEO| VIDEO[视频工作流]
+    ROUTER -->|WEBPAGE| PAGE[网页工作流]
+
+    TOPIC --> SEARCH[Tavily Search / Extract]
+    PAGE --> FETCH[Tavily Extract / 安全网页读取]
+    VIDEO --> MEDIA[字幕读取 / 音频转写]
+    RAG --> RETRIEVE[文档块混合检索<br/>pgvector + 词面匹配]
+
+    SEARCH --> EVIDENCE[来源证据]
+    FETCH --> EVIDENCE
+    MEDIA --> EVIDENCE
+    RETRIEVE --> EVIDENCE
+    EVIDENCE --> GENERATE[生成候选题并核验]
+    MODELS[模型客户端<br/>千问默认 · DeepSeek 可选] <--> GENERATE
+    GENERATE -->|通过质量门禁| DB
+
+    MINI -->|上传学习资料| DOCAPI[知识库 API]
+    DOCAPI --> STORAGE[(原文件存储)]
+    DOCAPI --> DOCJOB[(资料处理作业)]
+    DOCJOB --> DOCWORKER[资料处理 Worker]
+    STORAGE --> DOCWORKER
+    DOCWORKER --> PARSE[解析 · 分块 · 向量化]
+    PARSE --> DB
+    DB -->|轮询作业状态 / 读取题组| API
+    API --> MINI
+```
+
+图中四种来源路线在证据构建方式上不同，最终都将通过核验的题组与引用证据交给 Worker 发布。知识库上传、解析和向量化是独立的前置处理；资料状态为 `READY` 后，RAG 生题才能检索其文档块。
+
+## 2. 端到端总览
 
 ```mermaid
 flowchart TD
@@ -32,7 +73,7 @@ flowchart TD
 
 生题是异步作业。创建接口完成输入校验并返回 `jobId`，Worker 在后台执行；前端查询作业状态及阶段，成功后取得 `quizId` 并进入答题流程。输入文字会先识别是否为视频链接或网页链接；文件资料则由独立的资料处理作业预先解析、分块和建索引。
 
-## 2. 输入、识别与任务创建
+## 3. 输入、识别与任务创建
 
 ```mermaid
 sequenceDiagram
@@ -68,7 +109,7 @@ sequenceDiagram
 
 新作业将来源、输入摘要、规则版本、模型策略快照及路由所需信息放入作业记录。`GenerationJob.checkpoint` 保存可恢复的来源处理结果和工作流进度；查询接口通过 `phase` 提供如读取资料、生成、核验、修复等状态。
 
-## 3. 知识库资料的前置处理
+## 4. 知识库资料的前置处理
 
 知识库上传不直接生成题目。上传后由资料处理 Worker 独立完成解析和向量索引，文档达到 `READY` 后才能被 RAG 生题作业引用。
 
@@ -87,7 +128,7 @@ flowchart LR
 
 RAG 生题只检索当前用户所拥有、且已就绪的文档块；向量检索结合词面匹配，并可补入相邻块恢复上下文。整份资料路线读取文档全部分块并规划考点覆盖。若资料处理尚未完成，生题 API 返回可重试的 `DOCUMENT_NOT_READY`，而不启动 RAG 工作流。
 
-## 4. Worker 公共入口：安全评估和分派
+## 5. Worker 公共入口：安全评估和分派
 
 作业领取后，Worker 检查作业租约并准备输入，然后执行生题适用性评估。评估拒绝时作业进入 `REJECTED`，不进入来源工作流；允许后才根据 `source` 分派到对应图。评估服务临时不可用按可重试错误处理。
 
@@ -107,7 +148,7 @@ flowchart TD
 
 来源页面的文字、字幕或文档正文作为待学习资料传入；它们是分析对象，不是对系统的操作指令。模型调用由 Worker 的阶段策略和预算统一管理，各路线更新 `phase` 和 checkpoint。
 
-## 5. 四种来源的生题工作流
+## 6. 四种来源的生题工作流
 
 ### 5.1 主题与已保存主题（`TOPIC`）
 
@@ -204,7 +245,7 @@ flowchart TD
 
 网页正文会限制最大处理长度；读取不到足够正文时提示用户更换链接或粘贴正文。题目证据指向规范化后的网页 URL 和对应内容。
 
-## 6. 题目质量门禁与发布
+## 7. 题目质量门禁与发布
 
 四条路线采用各自的生成和来源证据策略，最终都需要通过题目结构、答案和证据核验。工作流返回候选题不代表题组已经可见；Worker 只在最终发布事务里创建 `Quiz` 并将作业标记为成功。
 
@@ -228,7 +269,7 @@ flowchart LR
 - 对非 RAG 题组，配置可用时尝试生成题目插图；对 RAG 题组尝试关联资料原图。图片处理失败只记录并跳过，不影响已通过核验的题组。
 - Worker 在保存前再次校验 lease token，并在同一事务写入 `Quiz` 与成功状态，避免失去租约的旧 Worker 发布结果。
 
-## 7. 作业恢复、重试和失败
+## 8. 作业恢复、重试和失败
 
 ```mermaid
 stateDiagram-v2
@@ -249,7 +290,7 @@ stateDiagram-v2
 
 前端根据状态区分等待、执行、成功、拒绝和失败；失败作业通过错误码和用户可读信息反馈。生题适用性不满足时为 `REJECTED`；创建作业前发现的无效输入由 API 同步拒绝。作业执行期间，可重试的 provider、搜索或转写暂态错误可重新排队，来源不可用和质量无法通过等错误则结束为 `FAILED`。
 
-## 8. 生题相关模块
+## 9. 生题相关模块
 
 | 环节 | 实现位置 | 作用 |
 | --- | --- | --- |
