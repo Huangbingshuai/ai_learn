@@ -522,3 +522,82 @@ def test_quiz_request_content_filter_becomes_retryable_assessment_failure(ai_mod
     assert raised.value.code == "QUIZ_ASSESSMENT_UNAVAILABLE"
     assert raised.value.retryable is True
     assert len(requests) == 1
+
+
+def test_question_illustration_selector_uses_quiz_context_and_structured_visual_direction(
+    ai_module, monkeypatch
+):
+    adapter = object.__new__(ai_module.ChatAI)
+    captured = {}
+
+    def request(task, instructions, data, max_tokens, schema):
+        captured.update(
+            task=task, instructions=instructions, data=data, max_tokens=max_tokens, schema=schema
+        )
+        return {"choices": []}
+
+    monkeypatch.setattr(adapter, "_request", request)
+    quiz = {
+        "title": "植物的水分运输",
+        "takeaways": [
+            {"text": "水分可经植物体内的导管运输。", "evidenceIds": ["e1"], "private": True},
+            {"text": "蒸腾作用与叶片气孔有关。"},
+        ],
+        "questions": [
+            {
+                "questionId": "q01",
+                "stem": "水分如何从根部运输到叶片？",
+                "options": [{"optionId": "A", "text": "通过导管"}],
+                "explanation": "导管参与水分运输。",
+                "correctOptionIds": ["A"],
+            }
+        ],
+    }
+
+    assert adapter.select_question_illustrations(quiz, 2) == {"choices": []}
+    assert captured["data"] == {
+        "maximum": 2,
+        "title": "植物的水分运输",
+        "takeaways": [
+            {"text": "水分可经植物体内的导管运输。"},
+            {"text": "蒸腾作用与叶片气孔有关。"},
+        ],
+        "questions": [
+            {
+                "questionId": "q01",
+                "stem": "水分如何从根部运输到叶片？",
+                "options": [{"optionId": "A", "text": "通过导管"}],
+                "explanation": "导管参与水分运输。",
+            }
+        ],
+    }
+    assert "视觉风格" in captured["instructions"]
+    assert "固定学科风格表" in captured["instructions"]
+    assert "简单事实判断题" in captured["instructions"]
+    assert "图像会泄露答案" in captured["instructions"]
+    assert captured["schema"] is ai_module._IllustrationSelection
+
+
+def test_illustration_selection_schema_requires_grounded_visual_fields(ai_module):
+    selection = ai_module._IllustrationSelection.model_validate(
+        {
+            "choices": [
+                {
+                    "questionId": "q01",
+                    "subject": "物理",
+                    "coreConcept": "光的反射",
+                    "visualForm": "用简洁光线路径示意镜面反射关系",
+                    "factualAnchors": ["入射光经镜面反射"],
+                    "exclusions": ["不添加题目未给出的光源或器材"]
+                }
+            ]
+        }
+    )
+    assert selection.choices[0].subject == "物理"
+    assert selection.choices[0].visualForm.startswith("用简洁")
+    assert selection.choices[0].exclusions
+
+    with pytest.raises(ai_module.ValidationError):
+        ai_module._IllustrationSelection.model_validate(
+            {"choices": [{"questionId": "q01", "visualBrief": "自由文本画图描述"}]}
+        )

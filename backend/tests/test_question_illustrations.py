@@ -95,6 +95,17 @@ def _quiz(count: int = 4) -> dict:
     }
 
 
+def _choice(question_id: str, concept: str = "水分在植物体内的运输") -> dict:
+    return {
+        "questionId": question_id,
+        "subject": "生物",
+        "coreConcept": concept,
+        "visualForm": "以自然观察插画表现植物器官与水分运动关系",
+        "factualAnchors": ["水分沿植物体内的导管运输"],
+        "exclusions": ["不添加题目未说明的植物种类或答案标记"],
+    }
+
+
 def test_illustration_service_is_ready_only_with_storage_and_provider_configured():
     unconfigured = Settings(
         dashscope_api_key="",
@@ -131,16 +142,10 @@ def test_enrich_quiz_fails_closed_for_unknown_ids_and_caps_per_quiz(monkeypatch)
         settings,
         {
             "choices": [
-                {
-                    "questionId": "q01",
-                    "visualBrief": "A clear visual representation of a structure",
-                },
-                {
-                    "questionId": "unknown",
-                    "visualBrief": "A clear visual representation of a structure",
-                },
-                {"questionId": "q02", "visualBrief": "A clear visual representation of a process"},
-                {"questionId": "q03", "visualBrief": "A clear visual representation of a process"},
+                _choice("q01", "植物根、茎、叶之间的水分运输关系"),
+                _choice("unknown"),
+                _choice("q02"),
+                _choice("q03"),
             ]
         },
     )
@@ -172,10 +177,30 @@ def test_enrich_quiz_skips_all_images_when_selection_fails():
     assert all("illustration" not in question for question in result["questions"])
 
 
+def test_enrich_quiz_omits_ambiguous_visual_direction_and_keeps_questions():
+    quiz = _quiz()
+    worker = _Worker(_ready_settings(), {"choices": []})
+    result = illustration_worker.enrich_quiz(worker, object(), quiz)
+    assert result is quiz
+    assert all("illustration" not in question for question in result["questions"])
+
+
+def test_enrich_quiz_omits_unfounded_visual_direction_without_dropping_quiz():
+    quiz = _quiz()
+    worker = _Worker(
+        _ready_settings(),
+        {"choices": [{"questionId": "q01", "subject": "", "coreConcept": ""}]},
+    )
+    result = illustration_worker.enrich_quiz(worker, object(), quiz)
+    assert result is quiz
+    assert len(result["questions"]) == 4
+    assert all("illustration" not in question for question in result["questions"])
+
+
 def test_enrich_quiz_uses_configured_concurrency_cap(monkeypatch):
     settings = _ready_settings(question_illustration_concurrency=2)
     choices = [
-        {"questionId": f"q{i:02}", "visualBrief": "A clear visual representation of a process"}
+        _choice(f"q{i:02}")
         for i in range(1, 5)
     ]
     worker = _Worker(settings, {"choices": choices})
@@ -204,8 +229,7 @@ def test_illustration_cap_scales_with_variable_quiz_size(monkeypatch):
     quiz = _quiz(20)
     choices = [
         {
-            "questionId": question["questionId"],
-            "visualBrief": "A clear visual representation of a process",
+            **_choice(question["questionId"]),
         }
         for question in quiz["questions"]
     ]
@@ -232,11 +256,8 @@ def test_unexpected_single_image_error_does_not_drop_other_quiz_images(monkeypat
         settings,
         {
             "choices": [
-                {"questionId": "q01", "visualBrief": "A clear visual representation of a process"},
-                {
-                    "questionId": "q02",
-                    "visualBrief": "A clear visual representation of a structure",
-                },
+                _choice("q01"),
+                _choice("q02", "叶片气孔与蒸腾作用的关系"),
             ]
         },
     )
@@ -258,10 +279,11 @@ def test_unexpected_single_image_error_does_not_drop_other_quiz_images(monkeypat
 def test_generate_one_stores_only_valid_png_as_private_object(monkeypatch):
     settings = _ready_settings()
     monkeypatch.setattr(illustration_worker, "_reserve_request", lambda *_args: True)
+    prompts = []
     monkeypatch.setattr(
         illustration_worker,
         "_image_url_for_prompt",
-        lambda *_args: "https://image.example/result.png",
+        lambda _settings, prompt: prompts.append(prompt) or "https://image.example/result.png",
     )
     monkeypatch.setattr(illustration_worker, "fetch_public_bytes", lambda *_args, **_kwargs: _png())
 
@@ -274,18 +296,92 @@ def test_generate_one_stores_only_valid_png_as_private_object(monkeypatch):
     result = illustration_worker._generate_one(
         _Worker(settings, {}),
         settings,
-        "A clear visual representation of a cell structure",
+        illustration_worker._format_visual_brief(_choice("q01")),
         "question-illustrations/b3ee292e-f79f-4b68-a1ed-54136cc21a54/q01.png",
     )
 
     assert result["objectKey"].endswith("/q01.png")
     assert bucket.headers["x-oss-object-acl"] == "private"
     assert bucket.headers["Content-Type"] == "image/png"
+    assert "媒介、色彩、写实程度和构图" in prompts[0]
+    assert "学科：生物" in prompts[0]
+    assert "水分沿植物体内的导管运输" in prompts[0]
+    assert "不添加题目未说明的植物种类" in prompts[0]
+    assert "不套用固定画风" in prompts[0]
+    assert "不凭常见模板补出可辨认的具体细节" in prompts[0]
+    assert "不按学科常见场景自行补充物体" in prompts[0]
 
 
-def test_image_provider_async_task_is_polled_and_returns_temporary_url(monkeypatch):
+@pytest.mark.parametrize(
+    ("subject", "concept", "visual_form", "anchor", "exclusion"),
+    [
+        (
+            "生物",
+            "植物蒸腾",
+            "自然观察插画，突出叶片和水汽运动",
+            "水汽经叶片气孔散出",
+            "不画题目未提及的植物品种",
+        ),
+        (
+            "物理",
+            "光的反射",
+            "简洁光路图，准确呈现入射光与反射光关系",
+            "光线经平面镜反射",
+            "不增加题目未提及的光学器材",
+        ),
+        (
+            "历史",
+            "古代丝路贸易",
+            "依据题目时代背景的克制历史场景插画",
+            "商队通过陆路进行货物交换",
+            "不虚构具体人物、服饰细节或地名",
+        ),
+        (
+            "语文",
+            "诗歌中的秋日意象",
+            "淡彩文学插画，呈现题干明确提到的景物关系",
+            "题干出现落叶与秋风意象",
+            "不把象征意义画成题目没有说明的事实",
+        ),
+    ],
+)
+def test_generation_prompt_preserves_subject_specific_visual_direction(
+    subject, concept, visual_form, anchor, exclusion
+):
+    visual_brief = illustration_worker._format_visual_brief(
+        {
+            "subject": subject,
+            "coreConcept": concept,
+            "visualForm": visual_form,
+            "factualAnchors": [anchor],
+            "exclusions": [exclusion],
+        }
+    )
+    prompt = illustration_worker._build_generation_prompt(visual_brief)
+
+    assert f"学科：{subject}" in prompt
+    assert f"核心概念：{concept}" in prompt
+    assert visual_form in prompt
+    assert anchor in prompt
+    assert exclusion in prompt
+    assert "不套用固定画风" in prompt
+    assert "不添加额外事实或结论" in prompt
+    assert "不凭常见模板补出可辨认的具体细节" in prompt
+    assert "不按学科常见场景自行补充物体" in prompt
+    assert "不含文字、标签" in prompt
+
+
+@pytest.mark.parametrize(
+    ("model", "expected_negative_prompt"),
+    [("qwen-image-3.0", True), ("qwen-image-3.0-plus", True), ("qwen-image-edit-v2", False)],
+)
+def test_image_provider_async_task_is_polled_and_gates_negative_prompt(
+    monkeypatch, model, expected_negative_prompt
+):
     settings = _ready_settings(
-        question_illustration_timeout_seconds=10, question_illustration_poll_seconds=1
+        question_illustration_model=model,
+        question_illustration_timeout_seconds=10,
+        question_illustration_poll_seconds=1,
     )
     requests: list[tuple[str, dict]] = []
     statuses = iter(["RUNNING", "SUCCEEDED"])
@@ -336,11 +432,16 @@ def test_image_provider_async_task_is_polled_and_returns_temporary_url(monkeypat
     result = illustration_worker._image_url_for_prompt(settings, "教育插图")
     assert result == "https://result.example/image.png"
     assert requests[0][1]["headers"]["X-DashScope-Async"] == "enable"
-    assert requests[0][1]["json"]["model"] == "qwen-image-3.0"
+    assert requests[0][1]["json"]["model"] == model
     assert requests[0][1]["json"]["input"]["messages"] == [
         {"role": "user", "content": [{"text": "教育插图"}]}
     ]
-    assert requests[0][1]["json"]["parameters"] == {"size": "1024*1024", "n": 1}
+    parameters = requests[0][1]["json"]["parameters"]
+    assert parameters["size"] == "1024*1024"
+    assert parameters["n"] == 1
+    assert ("negative_prompt" in parameters) is expected_negative_prompt
+    if expected_negative_prompt:
+        assert "塑料质感" in parameters["negative_prompt"]
     assert requests[-1][0].endswith("/api/v1/tasks/task-123")
 
 

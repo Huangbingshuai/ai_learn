@@ -18,7 +18,7 @@ from app.config import Settings
 from app.db import utcnow
 from app.quota import QuotaReached, reserve_quota
 from app.services.question_illustrations import illustration_bucket
-from app.worker.ai import AIError
+from app.worker.ai import AIError, _IllustrationSelection
 from app.worker.video_sources import fetch_public_bytes
 
 logger = logging.getLogger(__name__)
@@ -26,6 +26,50 @@ _QUESTION_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 _MAX_IMAGE_BYTES = 10 * 1024 * 1024
 _MAX_IMAGE_PIXELS = 4_000_000
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+_QWEN_IMAGE_3_NEGATIVE_PROMPT = (
+    "通用 AI 插画模板感，塑料质感，过度光泽，泛滥渐变和发光效果，"
+    "无意义漂浮图标，重复装饰元素，杂乱构图，伪文字，错误标签，水印，答案线索"
+)
+
+
+def _supports_negative_prompt(model: str) -> bool:
+    return model.strip().lower().startswith("qwen-image-3.0")
+
+
+def _format_visual_brief(choice: dict) -> str | None:
+    subject = choice.get("subject")
+    concept = choice.get("coreConcept")
+    visual_form = choice.get("visualForm")
+    anchors = choice.get("factualAnchors")
+    exclusions = choice.get("exclusions")
+    if not all(isinstance(value, str) and value.strip() for value in (subject, concept, visual_form)):
+        return None
+    if not isinstance(anchors, list) or not anchors or not all(
+        isinstance(value, str) and value.strip() for value in anchors
+    ):
+        return None
+    if not isinstance(exclusions, list) or not exclusions or not all(
+        isinstance(value, str) and value.strip() for value in exclusions
+    ):
+        return None
+    return (
+        f"学科：{subject.strip()}。核心概念：{concept.strip()}。"
+        f"视觉形式与构图：{visual_form.strip()}。"
+        f"题目支持的事实依据：{'；'.join(value.strip() for value in anchors)}。"
+        f"本题排除项：{'；'.join(value.strip() for value in exclusions)}。"
+    )
+
+
+def _build_generation_prompt(visual_brief: str) -> str:
+    return (
+        "生成一张用于帮助理解题目知识点的教学配图。严格遵循视觉描述中的学科、概念和画面指导，"
+        "由该题决定媒介、色彩、写实程度和构图，不套用固定画风。主体明确，关系准确，材质与比例可信，"
+        "构图简洁克制，避免塑料质感、套路化渐变或发光效果、无意义漂浮图标和重复装饰。"
+        "只画视觉形式和事实依据明确支持的对象，不添加额外事实或结论，不按学科常见场景自行补充物体。"
+        "题目没有明确的物种、年代、服饰、地点、建筑或器具，就用中性、简化的表达，"
+        "不凭常见模板补出可辨认的具体细节；不含文字、标签、字母、数字、选项标记、答案提示、边框或水印。"
+        "视觉描述：" + visual_brief
+    )
 
 
 def _reserve_request(worker, settings: Settings) -> bool:
@@ -107,23 +151,27 @@ def _image_url_for_prompt(settings: Settings, prompt: str) -> str:
         "X-DashScope-Async": "enable",
         "Content-Type": "application/json",
     }
+    parameters = {"size": "1024*1024", "n": 1}
+    if _supports_negative_prompt(settings.question_illustration_model):
+        parameters["negative_prompt"] = _QWEN_IMAGE_3_NEGATIVE_PROMPT
+    payload = {
+        "model": settings.question_illustration_model,
+        "input": {
+            "messages": [
+                {
+                    "role": "user",
+                    "content": [{"text": prompt}],
+                }
+            ]
+        },
+        "parameters": parameters,
+    }
     timeout = httpx.Timeout(15, connect=5)
     with httpx.Client(timeout=timeout, trust_env=False) as client:
         response = client.post(
             url,
             headers=headers,
-            json={
-                "model": settings.question_illustration_model,
-                "input": {
-                    "messages": [
-                        {
-                            "role": "user",
-                            "content": [{"text": prompt}],
-                        }
-                    ]
-                },
-                "parameters": {"size": "1024*1024", "n": 1},
-            },
+            json=payload,
         )
         response.raise_for_status()
         body = response.json()
@@ -166,11 +214,7 @@ def _image_url_for_prompt(settings: Settings, prompt: str) -> str:
 def _generate_one(worker, settings: Settings, prompt: str, object_key: str) -> dict | None:
     if not _reserve_request(worker, settings):
         return None
-    prompt = (
-        "生成一张用于帮助理解题目知识点的简洁中文教育插图，风格清晰、准确、克制。"
-        "只画概念关系或过程，不含文字、字母、数字、选项标记、答案提示、边框水印或装饰文字。"
-        "内容只依据以下视觉描述，不增加事实或结论：" + prompt
-    )
+    prompt = _build_generation_prompt(prompt)
     # The generated image URL is provider-owned and short lived; copy it to private OSS immediately.
     try:
         provider_url = _image_url_for_prompt(settings, prompt)
@@ -209,7 +253,9 @@ def enrich_quiz(worker, claim, quiz: dict) -> dict:
         return quiz
     max_images = max(1, math.floor(len(questions) * settings.question_illustration_max_ratio))
     try:
-        selected = worker.ai.select_question_illustrations(quiz, max_images)
+        selected = _IllustrationSelection.model_validate(
+            worker.ai.select_question_illustrations(quiz, max_images)
+        ).model_dump()
     except (AIError, ValueError, TypeError) as error:
         logger.info("Question illustration selection skipped error=%s", type(error).__name__)
         return quiz
@@ -218,18 +264,18 @@ def enrich_quiz(worker, claim, quiz: dict) -> dict:
         for item in questions
         if isinstance(item, dict) and isinstance(item.get("questionId"), str)
     }
-    choices = selected.get("choices", []) if isinstance(selected, dict) else []
+    choices = selected["choices"]
     candidates: list[tuple[str, str]] = []
     for choice in choices:
         if not isinstance(choice, dict):
             continue
-        question_id, prompt = choice.get("questionId"), choice.get("visualBrief")
+        question_id, prompt = choice.get("questionId"), _format_visual_brief(choice)
         if (
             isinstance(question_id, str)
             and question_id in by_id
             and _QUESTION_ID.fullmatch(question_id)
             and isinstance(prompt, str)
-            and 20 <= len(prompt.strip()) <= 500
+            and 20 <= len(prompt.strip()) <= 1200
             and not by_id[question_id].get("illustration")
         ):
             candidates.append((question_id, prompt.strip()))
