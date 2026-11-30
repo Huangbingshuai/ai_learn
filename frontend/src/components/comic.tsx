@@ -147,10 +147,9 @@ export function QuestionNumberPicker({ items, currentQuestionId, onSelect, onOpe
       <View className='question-number-grid' aria-label='题号列表'>
         {items.map((item) => {
           const isCurrent = item.questionId === currentQuestionId
-          const isAhead = item.index > current.index
-          const answered = !isAhead && (item.isAnswered ?? item.isCorrect !== undefined)
+          const answered = item.isAnswered ?? item.isCorrect !== undefined
           const state = isCurrent ? 'current' : !answered ? 'unanswered' : item.isCorrect ? 'correct' : 'wrong'
-          const stateLabel = isCurrent ? '当前题' : isAhead ? '未到达' : !answered ? '待作答' : item.isCorrect ? '答对' : '答错'
+          const stateLabel = isCurrent ? '当前题' : !answered ? '待作答' : item.isCorrect ? '答对' : '答错'
           // Keep each status visible on WeChat's native Button as well as in CSS.
           // Some base button styles can suppress class-based borders/backgrounds.
           const stateStyle = isCurrent
