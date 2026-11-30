@@ -199,6 +199,35 @@ def test_dashscope_result_dns_allows_only_public_or_clash_fake_ips(monkeypatch, 
         assert error.value.code == "VIDEO_INVALID_LINK"
 
 
+def test_dashscope_result_dns_accepts_unqualified_result_hostname(monkeypatch):
+    monkeypatch.setattr(
+        video_sources.socket,
+        "getaddrinfo",
+        lambda *_args, **_kwargs: [(None, None, None, None, ("198.18.0.239", 0))],
+    )
+    video_sources._resolve_dashscope_result_host("dashscope-result.oss-cn-beijing.aliyuncs.com")
+
+
+def test_dashscope_result_dns_accepts_accelerated_result_hostname(monkeypatch):
+    monkeypatch.setattr(
+        video_sources.socket,
+        "getaddrinfo",
+        lambda *_args, **_kwargs: [(None, None, None, None, ("198.18.0.239", 0))],
+    )
+    video_sources._resolve_dashscope_result_host("dashscope-a717.oss-accelerate.aliyuncs.com")
+
+
+def test_dashscope_result_dns_rejects_other_fake_ip_hostname(monkeypatch):
+    monkeypatch.setattr(
+        video_sources.socket,
+        "getaddrinfo",
+        lambda *_args, **_kwargs: [(None, None, None, None, ("198.18.0.239", 0))],
+    )
+    with pytest.raises(AIError) as error:
+        video_sources._resolve_dashscope_result_host("evil.example")
+    assert error.value.code == "VIDEO_INVALID_LINK"
+
+
 @pytest.mark.parametrize(
     ("host", "address", "accepted"),
     [

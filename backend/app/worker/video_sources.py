@@ -256,6 +256,13 @@ def _resolve_kuaishou_host(host: str) -> None:
 
 def _resolve_dashscope_result_host(host: str) -> None:
     """Allow Clash fake-IP DNS only for DashScope's result bucket hostname."""
+    normalized_host = host.lower().rstrip(".")
+    allowed_patterns = (
+        r"dashscope-result(?:-[a-z0-9-]+)?\.oss-[a-z0-9-]+\.aliyuncs\.com",
+        r"dashscope-[a-z0-9-]+\.oss-accelerate\.aliyuncs\.com",
+    )
+    if not any(re.fullmatch(pattern, normalized_host) for pattern in allowed_patterns):
+        raise AIError("VIDEO_INVALID_LINK", "语音识别结果地址无效。", False)
     try:
         addresses = {
             ipaddress.ip_address(item[4][0])
@@ -348,10 +355,7 @@ def fetch_public_bytes(
                 or parsed.password
             ):
                 raise AIError("VIDEO_INVALID_LINK", "视频媒体链接无效。", False)
-            if re.fullmatch(
-                r"dashscope-result-[a-z0-9-]+\.oss-[a-z0-9-]+\.aliyuncs\.com",
-                parsed.hostname.lower(),
-            ):
+            if parsed.hostname.lower().startswith("dashscope-") and ".oss-" in parsed.hostname:
                 _resolve_dashscope_result_host(parsed.hostname)
             else:
                 _resolve_public(parsed.hostname)
