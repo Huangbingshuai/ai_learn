@@ -53,7 +53,7 @@ flowchart TB
         T_LOAD --> T_ASSESS[assess_evidence<br/>时效、覆盖、冲突、可信度]
         T_SEARCH --> T_ASSESS
         T_ASSESS --> T_AFTER_EVIDENCE{after_evidence}
-        T_AFTER_EVIDENCE -->|证据不足且可补查| T_MORE[retrieve_more_evidence]
+        T_AFTER_EVIDENCE -->|存在待执行补查| T_MORE[retrieve_more_evidence]
         T_MORE --> T_AFTER_SUPP{after_supplement}
         T_AFTER_SUPP -->|coverage 补查| T_ASSESS
         T_AFTER_SUPP -->|review 补查| T_VALIDATE[validate_structure]
