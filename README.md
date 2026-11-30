@@ -20,6 +20,16 @@
     <td><img src="docs/images/readme-mistakes.png" width="250" alt="按题组回顾错题"></td>
     <td><img src="docs/images/readme-coin-shop.png" width="250" alt="浏览学习伙伴和主页背景"></td>
   </tr>
+  <tr><th>答题反馈</th><th>本次结果</th></tr>
+  <tr>
+    <td><img src="docs/images/readme-practice-feedback.png" width="250" alt="查看作答对错和题目配图"></td>
+    <td><img src="docs/images/readme-result.png" width="250" alt="查看练习正确率、金币和 AI 学习总结"></td>
+  </tr>
+  <tr><th>个人主页</th><th></th></tr>
+  <tr>
+    <td><img src="docs/images/readme-profile.png" width="250" alt="查看学习统计、金币和最近学习记录"></td>
+    <td></td>
+  </tr>
 </table>
 
 ## 功能
