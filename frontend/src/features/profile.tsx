@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { api } from '../api/client'
 import { messageForError } from '../api/request'
 import type { ProfileStats, RecordItem, UserProfile } from '../api/types'
-import { Action, ComicRow, ErrorNote, Sheet, StatusPanel } from '../components/comic'
+import { Action, ComicRow, ErrorNote, LoadingPanel, Sheet, StatusPanel } from '../components/comic'
 import { CoinIcon } from '../components/coin'
 import { formatCompletionDate } from './flow'
 
@@ -83,9 +83,9 @@ export function ProfileScreen({ profile, onProfile, onHistory, onRecord, onShop,
       <View className='profile-identity-copy'>
         <View className='profile-name-row'>
           <Text className='profile-display-name'>{displayName}</Text>
-          <Button className='profile-edit-link ui-button' hoverClass='none' onClick={() => setEditing(true)}>编辑资料</Button>
+          <Button className='profile-edit-link ui-button' hoverClass='row-press' onClick={() => setEditing(true)}>编辑资料</Button>
         </View>
-        <Button className='profile-signature ui-button' hoverClass='none' onClick={() => setEditing(true)}>
+        <Button className='profile-signature ui-button' hoverClass='row-press' onClick={() => setEditing(true)}>
           {signature || '写一句签名，介绍一下自己'}<Text className='profile-signature-mark' aria-hidden>✎</Text>
         </Button>
       </View>
@@ -94,7 +94,7 @@ export function ProfileScreen({ profile, onProfile, onHistory, onRecord, onShop,
       <View className='profile-stat'><Text className='profile-stat-value'>{stats.completedSets}</Text><Text className='profile-stat-label'>闯关次数</Text></View>
       <View className='profile-stat'><Text className='profile-stat-value'>{stats.correctAnswers}</Text><Text className='profile-stat-label'>答对题数</Text></View>
       <View className='profile-stat'><Text className='profile-stat-value'>{stats.accuracyPercent}%</Text><Text className='profile-stat-label'>平均正确率</Text></View>
-    </View> : <StatusPanel title={error ? '学习统计暂不可用' : '正在加载学习统计…'} />}
+    </View> : error ? <StatusPanel title='学习统计暂不可用' /> : <LoadingPanel compact />}
     <View className='profile-wallet'>
       <View><Text className='profile-wallet-title'>金币</Text><Text className='profile-wallet-note'>答题积攒的学习奖励</Text></View>
       <View className='profile-wallet-value'><CoinIcon /><Text>{profile?.coinBalance ?? 0}</Text></View>
@@ -114,7 +114,7 @@ export function ProfileScreen({ profile, onProfile, onHistory, onRecord, onShop,
     {saved && <Text className='profile-success'>资料已保存</Text>}
     <View className='profile-records-head'>
       <Text className='h2'>最近学习</Text>
-      <Button className='profile-link ui-button' hoverClass='none' onClick={onHistory}>全部记录 ›</Button>
+      <Button className='profile-link ui-button' hoverClass='row-press' onClick={onHistory}>全部记录 ›</Button>
     </View>
     {recentRecords.length ? <View className='comic-row-list history-list'>
       {recentRecords.map((record) => <ComicRow key={record.recordId}

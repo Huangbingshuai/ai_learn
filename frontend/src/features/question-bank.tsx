@@ -3,12 +3,13 @@ import { useEffect, useState } from 'react'
 import { api } from '../api/client'
 import { messageForError } from '../api/request'
 import type { Topic } from '../api/types'
-import { Action, ComicRow, ErrorNote, Sheet, StatusPanel } from '../components/comic'
+import { Action, ComicRow, ErrorNote, LoadingPanel, Pagination, Sheet, StatusPanel } from '../components/comic'
 
-export function QuestionBankScreen({ onTopic, onRedo, onHome }: {
+export function QuestionBankScreen({ onTopic, onRedo, onHome, onViewPrompt }: {
   onTopic: (topic: Topic) => void
   onRedo: (topic: Topic) => void
   onHome: () => void
+  onViewPrompt: (prompt: string) => void
 }) {
   const [topicPages, setTopicPages] = useState<Topic[][]>([])
   const [pageCursors, setPageCursors] = useState<(string | null)[]>([])
@@ -157,7 +158,7 @@ export function QuestionBankScreen({ onTopic, onRedo, onHome }: {
         hoverClass='row-press' aria-pressed={selectionMode} onClick={toggleSelectionMode}>选择</Button>}
     </View>}
     {error && <ErrorNote>{error}</ErrorNote>}
-    {loading ? <StatusPanel title='正在加载题库…' />
+    {loading ? <LoadingPanel />
       : topics.length === 0 && allLoadedTopics.length === 0 && !pageCursors.some(Boolean) ? <StatusPanel title='题库空空的'>
       <View className='empty-actions'>
         <Action onClick={onHome}>去学习</Action>
@@ -174,33 +175,34 @@ export function QuestionBankScreen({ onTopic, onRedo, onHome }: {
         return <View className='topic-library-entry' key={topic.quizId}>
         {date !== previousDate && <Text className='topic-date-divider'>{date}</Text>}
         <View className='topic-library-row'>
-        <Button className={`topic ui-button topic-library-card user-topic${selectedKeys.has(topic.quizId) ? ' is-selected' : ''}`}
-          hoverClass='press-offset' aria-pressed={selectionMode ? selectedKeys.has(topic.quizId) : undefined}
-          onClick={() => selectionMode ? toggleSelection(topic) : onTopic(topic)}>
-          {selectionMode && topic.canDelete && <Text className={`topic-select-mark${selectedKeys.has(topic.quizId) ? ' checked' : ''}`} aria-hidden>
-            {selectedKeys.has(topic.quizId) ? '✓' : ''}
-          </Text>}
-          <View className='topic-library-copy'>
-            <Text className='topic-title'>{topic.title}</Text>
-            <Text className='topic-created-date'>{time} · {topic.totalQuestions ?? 0} 题</Text>
-            {topic.attemptId && typeof topic.answeredCount === 'number'
-              && typeof topic.totalQuestions === 'number'
-              && <Text className='topic-progress'>{topic.attemptStatus === 'PASSED' ? '已完成' : '已答'} {topic.answeredCount}/{topic.totalQuestions} 题</Text>}
-            {topic.originalInput && topic.originalInput.trim() !== topic.title.trim()
-              && <Text className='topic-original-input'>原始提问：{topic.originalInput}</Text>}
-          </View>
-          <Text className='mistake-topic-arrow' aria-hidden>›</Text>
-        </Button>
+        <View className={`topic topic-library-card user-topic${selectedKeys.has(topic.quizId) ? ' is-selected' : ''}`}>
+          <Button className='topic-library-main ui-button' hoverClass='press-offset'
+            aria-pressed={selectionMode ? selectedKeys.has(topic.quizId) : undefined}
+            onClick={() => selectionMode ? toggleSelection(topic) : onTopic(topic)}>
+            {selectionMode && topic.canDelete && <Text className={`topic-select-mark${selectedKeys.has(topic.quizId) ? ' checked' : ''}`} aria-hidden>
+              {selectedKeys.has(topic.quizId) ? '✓' : ''}
+            </Text>}
+            <View className='topic-library-copy'>
+              <Text className='topic-title'>{topic.title}</Text>
+              <Text className='topic-created-date'>{time} · {topic.totalQuestions ?? 0} 题</Text>
+              {topic.attemptId && typeof topic.answeredCount === 'number'
+                && typeof topic.totalQuestions === 'number'
+                && <Text className='topic-progress'>{topic.attemptStatus === 'PASSED' ? '已完成' : '已答'} {topic.answeredCount}/{topic.totalQuestions} 题</Text>}
+            </View>
+            <Text className='mistake-topic-arrow' aria-hidden>›</Text>
+          </Button>
+          {topic.originalInput && <View className='topic-original-row'>
+            <Text className='topic-original-input'>提问：{topic.originalInput}</Text>
+            <Button className='topic-prompt-view ui-button' hoverClass='row-press'
+              onClick={() => { if (topic.originalInput) onViewPrompt(topic.originalInput) }}>查看</Button>
+          </View>}
+        </View>
         </View>
         </View>
       })}
-      {(pageIndex > 0 || hasNextPage) && <View className='topic-pagination'>
-        <Button className='topic-page-button ui-button' hoverClass='row-press' disabled={pageIndex === 0 || loadingPage || deleting}
-          onClick={goToPreviousPage}>上一页</Button>
-        <Text className='topic-page-index'>第 {pageIndex + 1} 页</Text>
-        <Button className='topic-page-button ui-button' hoverClass='row-press' disabled={!hasNextPage || loadingPage || deleting}
-          onClick={() => { void goToNextPage() }}>{loadingPage ? '加载中…' : '下一页'}</Button>
-      </View>}
+      {(topicPages.length > 1 || hasNextPage) && <Pagination page={pageIndex + 1} hasPrevious={pageIndex > 0}
+        hasNext={hasNextPage} loading={loadingPage || deleting} onPrevious={goToPreviousPage}
+        onNext={() => { void goToNextPage() }} />}
     </View>}
     {error && !loading && <Action secondary onClick={() => setReload((value) => value + 1)}>重新加载</Action>}
     {redoPickerOpen && <Sheet title='重新做题' onClose={() => setRedoPickerOpen(false)}>

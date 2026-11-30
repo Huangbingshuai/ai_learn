@@ -117,6 +117,7 @@ export function HomeScreen({
     <View className='comic-cover'>
       <View className='cover-companion-zone'>
           <View className={`cover-companion-hitbox cover-expression-${expression}`}
+            hoverClass='companion-press'
             onClick={() => setTurnIndex((current) => current + 1)}
           role='button' aria-label={`学习伙伴：${companionDialogue}，点击切换动作表情`} aria-pressed={expression !== 'greeting'}>
             <View key={`${outfit || 'default'}-${expression}`} className='cover-companion-pose'>
@@ -175,7 +176,7 @@ export function HomeScreen({
     <View className='home-ideas'>
       <View className='home-ideas-head'>
         <Text className='home-ideas-title'>还没想好学什么？</Text>
-        <Button className='home-ideas-refresh ui-button' hoverClass='none' disabled={generating}
+        <Button className='home-ideas-refresh ui-button' hoverClass='row-press' disabled={generating}
           onClick={() => setIdeaPage((page) => (page + 1) % topicIdeas.length)}>换一组 ↻</Button>
       </View>
       <View key={ideaPage} className='home-idea-list'>
@@ -206,7 +207,7 @@ export function HomeScreen({
       {documentError && <ErrorNote>{documentError}</ErrorNote>}
       {!documentsLoading && !documentError && !documents.some((document) => document.status === 'READY')
         && <View className='citation-empty'><Text className='body-copy'>还没有处理完成的资料。</Text>
-          <Button className='citation-library-link ui-button' hoverClass='none' onClick={() => {
+          <Button className='citation-library-link ui-button' hoverClass='row-press' onClick={() => {
             setCitationPickerOpen(false); onNavigate('knowledgeLibrary')
           }}>前往知识库上传 ›</Button>
         </View>}

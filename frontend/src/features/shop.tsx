@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api, type ShopBackgroundItem, type ShopItem, type ShopView } from '../api/client'
 import { messageForError, RequestError } from '../api/request'
 import defaultPortrait from '../assets/student-happy.webp'
-import { Action, ErrorNote, Sheet, StatusPanel } from '../components/comic'
+import { Action, ErrorNote, LoadingPanel, Sheet, StatusPanel } from '../components/comic'
 import { CoinIcon } from '../components/coin'
 import { makeKey } from './flow'
 import { shopCardLabel, backpackItems, redemptionKey, shouldRetainRedemption, type PendingRedemption } from './shop-state'
@@ -119,9 +119,9 @@ export function ShopScreen({ userId, onChanged, onBackpack }: { userId: string; 
     } finally { lock.current = false; if (mounted.current) setBusy(false) }
   }
 
-  if (!shop) return <StatusPanel title={error ? '暂时无法打开金币小铺' : '正在打开金币小铺…'}>
-    {error && <><ErrorNote>{error}</ErrorNote><Action onClick={() => { void refresh() }}>重新加载</Action></>}
-  </StatusPanel>
+  if (!shop) return error ? <StatusPanel title='暂时无法打开金币小铺'>
+    <ErrorNote>{error}</ErrorNote><Action onClick={() => { void refresh() }}>重新加载</Action>
+  </StatusPanel> : <LoadingPanel />
 
   const character = shop.items.find(item => item.id === shop.equippedItemId)
   const background = shop.backgrounds.find(item => item.id === shop.equippedBackgroundId)
@@ -138,7 +138,7 @@ export function ShopScreen({ userId, onChanged, onBackpack }: { userId: string; 
     <View className='shop-current-wrap'>
       <CoverPreview outfitId={shop.equippedItemId} backgroundId={shop.equippedBackgroundId} />
       <View className='shop-current-meta'><Text>人物：{character?.name ?? '经典小知'}</Text><Text>背景：{background?.name ?? '默认背景'}</Text>
-        <Button className='shop-filter-link ui-button' onClick={onBackpack}>打开我的背包 ›</Button></View>
+        <Button className='shop-filter-link ui-button' hoverClass='row-press' onClick={onBackpack}>打开我的背包 ›</Button></View>
     </View>
     <View className='shop-categories'>
       <Button className={`shop-category ui-button ${category === 'character' ? 'shop-category-active' : ''}`} hoverClass='row-press' aria-pressed={category === 'character'} onClick={() => setCategory('character')}>人物</Button>
@@ -232,9 +232,9 @@ export function BackpackScreen({ userId, onChanged }: { userId: string; onChange
     }
   }
 
-  if (!shop) return <StatusPanel title={error ? '暂时无法打开背包' : '正在打开背包…'}>
-    {error && <><ErrorNote>{error}</ErrorNote><Action onClick={() => { void refresh() }}>重新加载</Action></>}
-  </StatusPanel>
+  if (!shop) return error ? <StatusPanel title='暂时无法打开背包'>
+    <ErrorNote>{error}</ErrorNote><Action onClick={() => { void refresh() }}>重新加载</Action>
+  </StatusPanel> : <LoadingPanel />
 
   const owned = category === 'character' ? backpackItems(shop.items) : backpackItems(shop.backgrounds)
   return <>
