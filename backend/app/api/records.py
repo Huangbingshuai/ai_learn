@@ -117,7 +117,9 @@ def read_record(record_id: UUID, db: DB, user_id: CurrentUser, request: Request)
     coin_delta, coin_balance = _coin_snapshot(record.answers, record.total_questions)
     settings = request.app.state.settings
     answers = [
-        _attach_receipt_illustration(AnswerReceipt.model_validate(raw), raw, settings)
+        _attach_receipt_illustration(
+            AnswerReceipt.model_validate(raw), raw, settings, db, record.user_id
+        )
         for raw in record.answers
     ]
     return RecordView(

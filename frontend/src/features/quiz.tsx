@@ -17,9 +17,12 @@ function QuestionIllustration({ illustration }: { illustration: Question['illust
   const [failed, setFailed] = useState(false)
   useEffect(() => setFailed(false), [illustration?.url])
   if (!illustration?.url || failed) return null
-  return <View className='question-illustration'>
-    <Image className='question-illustration-image' src={illustration.url} mode='aspectFit'
-      ariaLabel='题目配图' onError={() => setFailed(true)} />
+  return <View className='question-illustration-wrap'>
+    <View className='question-illustration'>
+      <Image className='question-illustration-image' src={illustration.url} mode='aspectFit'
+        ariaLabel='题目配图' onError={() => setFailed(true)} />
+    </View>
+    {illustration.sourceText && <Text className='question-illustration-source'>{illustration.sourceText}</Text>}
   </View>
 }
 

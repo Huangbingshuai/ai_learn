@@ -14,7 +14,7 @@ from sqlalchemy import and_, exists, func, or_, select
 from app.api.dependencies import DB, CurrentUser
 from app.api.errors import ApiError, ErrorView, not_found
 from app.db import MistakeItem, MistakeStatus, SavedTopic, utcnow
-from app.services.question_illustrations import public_illustration
+from app.services.question_illustrations import public_question_illustration
 
 router = APIRouter(responses={401: {"model": ErrorView}, 404: {"model": ErrorView}})
 StatusValue = Literal["to_review", "mastered"]
@@ -56,12 +56,12 @@ def _status_value(status: str) -> StatusValue:
     return "mastered" if status == MistakeStatus.MASTERED.value else "to_review"
 
 
-def _view(item: MistakeItem, settings) -> MistakeView:
+def _view(item: MistakeItem, settings, db: DB | None = None) -> MistakeView:
     question = dict(item.question_snapshot)
     receipt = dict(item.latest_receipt)
     receipt_question = dict(receipt.get("question") or {})
     reference = question.pop("illustration", None) or receipt_question.get("illustrationRef")
-    illustration = public_illustration(settings, reference)
+    illustration = public_question_illustration(db, settings, item.user_id, reference)
     if illustration:
         question["illustration"] = illustration
         receipt_question["illustration"] = illustration
@@ -162,7 +162,7 @@ def list_mistakes(
         .order_by(SavedTopic.title, SavedTopic.topic_key)
     ).all()
     return MistakePage(
-        items=[_view(item, request.app.state.settings) for item in items],
+        items=[_view(item, request.app.state.settings, db) for item in items],
         nextCursor=_encode_cursor(items[-1]) if has_more and items else None,
         pendingCount=pending_count or 0,
         topics=[MistakeTopic(topicKey=key, title=title) for key, title in topics],
@@ -185,7 +185,7 @@ def get_mistake(
     )
     if item is None:
         raise not_found()
-    return _view(item, request.app.state.settings)
+    return _view(item, request.app.state.settings, db)
 
 
 @router.patch("/mistakes/{fingerprint}", response_model=MistakeView)
@@ -212,7 +212,7 @@ def update_mistake_status(
         item.mastered_at = utcnow() if body.status == "mastered" else None
         item.updated_at = utcnow()
         db.flush()
-        return _view(item, request.app.state.settings)
+        return _view(item, request.app.state.settings, db)
 
 
 @router.delete("/mistakes/{fingerprint}", status_code=204)

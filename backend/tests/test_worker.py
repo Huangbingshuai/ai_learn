@@ -89,6 +89,340 @@ def queue_generation(database, settings, **overrides):
         return job.id
 
 
+@pytest.mark.parametrize(
+    ("source", "should_enrich"),
+    [("RAG", False), ("TOPIC", True), ("VIDEO", True), ("WEBPAGE", True)],
+)
+def test_publication_routes_question_illustration_enrichment_by_source(
+    worker_module, database, settings, quiz, monkeypatch, source, should_enrich
+):
+    now = db.utcnow()
+    token = db.new_id()
+    with database.begin() as session:
+        user = db.User(app_id="test-wechat", openid=uuid4().hex)
+        session.add(user)
+        session.flush()
+        job = db.GenerationJob(
+            user_id=user.id,
+            source=source,
+            topic_title="发布来源测试",
+            input_digest=uuid4().hex.ljust(64, "0"),
+            idempotency_key=uuid4().hex,
+            status="RUNNING",
+            next_run_at=now,
+            lease_token=token,
+            lease_until=now + timedelta(minutes=1),
+            created_at=now,
+            expires_at=now + timedelta(minutes=10),
+            model_name=settings.ai_model,
+            rules_version="test-v1",
+        )
+        session.add(job)
+        session.flush()
+        job_id = job.id
+
+    calls = []
+    illustration_module = importlib.import_module("app.worker.question_illustrations")
+    monkeypatch.setattr(
+        illustration_module,
+        "enrich_quiz",
+        lambda _worker, _claim, result: calls.append(source) or result,
+    )
+    worker = worker_module.Worker(settings, database, FakeAI(), search=object())
+    worker._publish_generation(
+        worker_module._Claim(db.GenerationJob, job_id, token),
+        {"topicKey": f"publish-{source.lower()}", "title": "发布来源测试", "version": "test-v1"},
+        quiz,
+        [],
+    )
+
+    assert calls == ([source] if should_enrich else [])
+
+
+def test_rag_publication_persists_stable_source_image_reference(
+    worker_module, database, settings, quiz
+):
+    now = db.utcnow()
+    token = db.new_id()
+    quiz = deepcopy(quiz)
+    quiz["questions"][0]["evidenceIds"] = ["e1"]
+    legacy_illustration = {
+        "objectKey": "question-illustrations/legacy/q02.png",
+        "mimeType": "image/png",
+        "width": 1024,
+        "height": 1024,
+    }
+    quiz["questions"][1]["illustration"] = legacy_illustration
+    with database.begin() as session:
+        user = db.User(app_id="test-wechat", openid=uuid4().hex)
+        session.add(user)
+        session.flush()
+        document = db.KnowledgeDocument(
+            user_id=user.id,
+            filename="地理资料.pdf",
+            media_type="application/pdf",
+            size_bytes=100,
+            storage_key=f"knowledge-documents/{user.id}/doc.pdf",
+            status="READY",
+            created_at=now,
+            updated_at=now,
+        )
+        session.add(document)
+        session.flush()
+        session.add(
+            db.KnowledgeDocumentImage(
+                document_id=document.id,
+                user_id=user.id,
+                source_reference="images/tide.png",
+                original_filename="tide.png",
+                object_key=f"knowledge-images/{document.id}/tide.png",
+                media_type="image/jpeg",
+                size_bytes=100,
+                created_at=now,
+            )
+        )
+        session.add(
+            db.KnowledgeDocumentImageCaption(
+                document_id=document.id,
+                user_id=user.id,
+                source_reference="images/tide.png",
+                image_sha256="a" * 64,
+                caption="潮汐发电流程",
+                model="caption-model",
+                created_at=now,
+                updated_at=now,
+            )
+        )
+        job = db.GenerationJob(
+            user_id=user.id,
+            source="RAG",
+            source_document_id=document.id,
+            topic_title="潮汐发电",
+            input_digest="1" * 64,
+            idempotency_key=uuid4().hex,
+            status="RUNNING",
+            next_run_at=now,
+            lease_token=token,
+            lease_until=now + timedelta(minutes=1),
+            created_at=now,
+            expires_at=now + timedelta(minutes=10),
+            model_name=settings.ai_model,
+            rules_version="test-v1",
+        )
+        session.add(job)
+        session.flush()
+        job_id = job.id
+        document_id = document.id
+        user_id = user.id
+
+    worker = worker_module.Worker(settings, database, FakeAI(), search=object())
+    worker._publish_generation(
+        worker_module._Claim(db.GenerationJob, job_id, token),
+        {"topicKey": "rag-source-image", "title": "潮汐发电", "version": "test-v1"},
+        quiz,
+        [
+            {
+                "evidenceId": "e1",
+                "sourceTitle": "地理资料.pdf",
+                "location": "第2页",
+                "text": "图片内容描述：潮汐发电流程。",
+            }
+        ],
+    )
+
+    with database() as session:
+        published = session.scalar(select(db.Quiz).where(db.Quiz.job_id == job_id))
+        assert published is not None
+        illustration = published.content["questions"][0]["illustration"]
+        assert illustration == {
+            "kind": "knowledge_document_image",
+            "documentId": document_id,
+            "sourceReference": "images/tide.png",
+            "sourceTitle": "地理资料.pdf",
+            "location": "第2页",
+        }
+        serialized = json.dumps(published.content)
+        assert "knowledge-images/" not in serialized
+        assert "https://" not in serialized
+        assert published.user_id == user_id
+        assert published.content["questions"][1]["illustration"] == legacy_illustration
+
+
+@pytest.mark.parametrize("study_scope", ["FOCUSED", "WHOLE_DOCUMENT"])
+@pytest.mark.parametrize("include_images", [True, False])
+def test_rag_scopes_publish_only_cited_unique_images_and_allow_no_image(
+    worker_module, database, settings, quiz, study_scope, include_images
+):
+    now = db.utcnow()
+    token = db.new_id()
+    quiz = deepcopy(quiz)
+    for question in quiz["questions"]:
+        question["evidenceIds"] = []
+    quiz["questions"][0]["evidenceIds"] = ["e1"]
+    quiz["questions"][1]["evidenceIds"] = ["e1"]
+    quiz["questions"][2]["evidenceIds"] = ["e2"]
+    evidence = [
+        {
+            "evidenceId": "e1",
+            "sourceTitle": "科学资料.pdf",
+            "location": "第1页",
+            "text": "图片内容描述：潮汐发电机组。",
+        },
+        {
+            "evidenceId": "e2",
+            "sourceTitle": "科学资料.pdf",
+            "location": "第2页",
+            "text": "图片内容描述：海岸潮汐观测站。",
+        },
+        {
+            "evidenceId": "e3",
+            "sourceTitle": "科学资料.pdf",
+            "location": "第3页",
+            "text": "图片内容描述：未被题目引用的图。",
+        },
+    ]
+    with database.begin() as session:
+        user = db.User(app_id="test-wechat", openid=uuid4().hex)
+        session.add(user)
+        session.flush()
+        document = db.KnowledgeDocument(
+            user_id=user.id,
+            filename="科学资料.pdf",
+            media_type="application/pdf",
+            size_bytes=100,
+            storage_key=f"knowledge-documents/{user.id}/science.pdf",
+            status="READY",
+            created_at=now,
+            updated_at=now,
+        )
+        session.add(document)
+        session.flush()
+        if include_images:
+            for reference, filename in (
+                ("figures/tidal.png", "潮汐发电机组"),
+                ("figures/station.png", "海岸潮汐观测站"),
+                ("figures/uncited.png", "未被题目引用的图"),
+            ):
+                session.add(
+                    db.KnowledgeDocumentImage(
+                        document_id=document.id,
+                        user_id=user.id,
+                        source_reference=reference,
+                        original_filename=reference.rsplit("/", 1)[-1],
+                        object_key=f"knowledge-document-images/{user.id}/{document.id}/{'a' * 32}.png",
+                        media_type="image/png",
+                        size_bytes=100,
+                        created_at=now,
+                    )
+                )
+                session.add(
+                    db.KnowledgeDocumentImageCaption(
+                        document_id=document.id,
+                        user_id=user.id,
+                        source_reference=reference,
+                        image_sha256="b" * 64,
+                        caption=filename,
+                        model="caption-model",
+                        created_at=now,
+                        updated_at=now,
+                    )
+                )
+        job = db.GenerationJob(
+            user_id=user.id,
+            source="RAG",
+            source_document_id=document.id,
+            checkpoint={"ragStudyScope": study_scope},
+            topic_title="潮汐",
+            input_digest="2" * 64,
+            idempotency_key=uuid4().hex,
+            status="RUNNING",
+            next_run_at=now,
+            lease_token=token,
+            lease_until=now + timedelta(minutes=1),
+            created_at=now,
+            expires_at=now + timedelta(minutes=10),
+            model_name=settings.ai_model,
+            rules_version="test-v1",
+        )
+        session.add(job)
+        session.flush()
+        job_id = job.id
+
+    worker = worker_module.Worker(settings, database, FakeAI(), search=object())
+    worker._publish_generation(
+        worker_module._Claim(db.GenerationJob, job_id, token),
+        {"topicKey": "rag-cited-images", "title": "潮汐", "version": "test-v1"},
+        quiz,
+        evidence,
+    )
+
+    with database() as session:
+        published = session.scalar(select(db.Quiz).where(db.Quiz.job_id == job_id))
+        assert published is not None
+        questions = published.content["questions"]
+        if include_images:
+            assert questions[0]["illustration"]["sourceReference"] == "figures/tidal.png"
+            assert "illustration" not in questions[1]
+            assert questions[2]["illustration"]["sourceReference"] == "figures/station.png"
+            assigned = [
+                question["illustration"]["sourceReference"]
+                for question in questions
+                if question.get("illustration", {}).get("kind") == "knowledge_document_image"
+            ]
+            assert len(assigned) == len(set(assigned)) == 2
+            assert "figures/uncited.png" not in assigned
+        else:
+            assert all("illustration" not in question for question in questions)
+
+
+@pytest.mark.parametrize("source", ["TOPIC", "VIDEO", "WEBPAGE"])
+def test_other_routes_publish_when_optional_illustration_enrichment_fails(
+    worker_module, database, settings, quiz, monkeypatch, source
+):
+    now = db.utcnow()
+    token = db.new_id()
+    with database.begin() as session:
+        user = db.User(app_id="test-wechat", openid=uuid4().hex)
+        session.add(user)
+        session.flush()
+        job = db.GenerationJob(
+            user_id=user.id,
+            source=source,
+            topic_title="配图失败仍发布",
+            input_digest="3" * 64,
+            idempotency_key=uuid4().hex,
+            status="RUNNING",
+            next_run_at=now,
+            lease_token=token,
+            lease_until=now + timedelta(minutes=1),
+            created_at=now,
+            expires_at=now + timedelta(minutes=10),
+            model_name=settings.ai_model,
+            rules_version="test-v1",
+        )
+        session.add(job)
+        session.flush()
+        job_id = job.id
+
+    def fail_enrichment(*_args):
+        raise AIError("QUESTION_ILLUSTRATION_UNAVAILABLE", "配图失败。", True)
+
+    illustration_module = importlib.import_module("app.worker.question_illustrations")
+    monkeypatch.setattr(illustration_module, "enrich_quiz", fail_enrichment)
+    worker = worker_module.Worker(settings, database, FakeAI(), search=object())
+    worker._publish_generation(
+        worker_module._Claim(db.GenerationJob, job_id, token),
+        {"topicKey": f"failed-illustration-{source.lower()}", "title": "配图失败仍发布", "version": "test-v1"},
+        quiz,
+        [],
+    )
+
+    with database() as session:
+        published = session.scalar(select(db.Quiz).where(db.Quiz.job_id == job_id))
+        assert published is not None
+        assert published.content == quiz
+
+
 def queue_summary(database, settings, quiz, *, retry_count=0, call_count=0):
     now = db.utcnow()
     topic = json.loads((DATA / "seasons.v1.json").read_text(encoding="utf-8"))

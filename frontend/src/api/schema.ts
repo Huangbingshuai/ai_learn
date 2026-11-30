@@ -1030,15 +1030,14 @@ export interface components {
         QuestionIllustrationView: {
             /** Url */
             url: string;
-            /**
-             * Mimetype
-             * @constant
-             */
-            mimeType: "image/png";
+            /** Mimetype */
+            mimeType: "image/png" | "image/jpeg" | "image/gif" | "image/bmp" | "image/webp";
             /** Width */
             width?: number | null;
             /** Height */
             height?: number | null;
+            /** Sourcetext */
+            sourceText?: string | null;
         };
         /** QuestionView */
         QuestionView: {

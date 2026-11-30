@@ -19,6 +19,9 @@ from app.db import (
     Attempt,
     GenerationJob,
     GenerationModelCall,
+    KnowledgeDocument,
+    KnowledgeDocumentImage,
+    KnowledgeDocumentImageCaption,
     Quiz,
     RateLimit,
     Record,
@@ -686,17 +689,78 @@ class Worker:
     def _publish_generation(
         self, claim: _Claim, topic: dict, quiz: dict, evidence: list[dict]
     ) -> None:
-        # Optional enrichment must keep external calls outside the publication transaction.
-        try:
-            from app.worker.question_illustrations import enrich_quiz
-
-            quiz = enrich_quiz(self, claim, quiz)
-        except (ImportError, AIError, ValueError, TypeError) as error:
-            logger.info(
-                "Question illustration enrichment skipped task=%s error=%s",
-                claim.row_id,
-                type(error).__name__,
+        # Route-specific image work must stay outside the publication transaction.
+        with self.sessions() as session:
+            row = self._owned(session, claim)
+            assert isinstance(row, GenerationJob)
+            source = row.source
+            user_id = row.user_id
+            document_id = row.source_document_id
+            document = (
+                session.scalar(
+                    select(KnowledgeDocument).where(
+                        KnowledgeDocument.id == document_id,
+                        KnowledgeDocument.user_id == user_id,
+                    )
+                )
+                if source == "RAG" and document_id is not None
+                else None
             )
+            document_title = document.filename if document is not None else None
+        if source != "RAG":
+            try:
+                from app.worker.question_illustrations import enrich_quiz
+
+                quiz = enrich_quiz(self, claim, quiz)
+            except (ImportError, AIError, ValueError, TypeError) as error:
+                logger.info(
+                    "Question illustration enrichment skipped task=%s error=%s",
+                    claim.row_id,
+                    type(error).__name__,
+                )
+        elif document_id is not None and document_title is not None:
+            try:
+                from app.worker.rag_source_images import match_rag_source_images
+
+                with self.sessions() as session:
+                    images = session.scalars(
+                        select(KnowledgeDocumentImage).where(
+                            KnowledgeDocumentImage.document_id == document_id,
+                            KnowledgeDocumentImage.user_id == user_id,
+                        )
+                    ).all()
+                    captions = session.scalars(
+                        select(KnowledgeDocumentImageCaption).where(
+                            KnowledgeDocumentImageCaption.document_id == document_id,
+                            KnowledgeDocumentImageCaption.user_id == user_id,
+                        )
+                    ).all()
+                assignments = match_rag_source_images(
+                    quiz,
+                    evidence,
+                    document_id=document_id,
+                    document_title=document_title,
+                    image_references={image.source_reference for image in images},
+                    captions=[
+                        {
+                            "sourceReference": caption.source_reference,
+                            "caption": caption.caption,
+                        }
+                        for caption in captions
+                    ],
+                )
+                for question in quiz.get("questions", []):
+                    if isinstance(question, dict):
+                        question_id = question.get("questionId")
+                        if question_id in assignments and not question.get("illustration"):
+                            question["illustration"] = assignments[question_id]
+            except Exception as error:  # noqa: BLE001
+                # This optional source-image path must never block publishing a quiz.
+                logger.info(
+                    "RAG source image association skipped task=%s error=%s",
+                    claim.row_id,
+                    type(error).__name__,
+                )
         with self.sessions.begin() as session:
             row = self._owned(session, claim, lock=True)
             assert isinstance(row, GenerationJob)

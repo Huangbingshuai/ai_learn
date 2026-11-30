@@ -32,7 +32,7 @@ from app.domain.summaries import RULES_VERSION as SUMMARY_RULES_VERSION
 from app.domain.topics import EvidenceView
 from app.quota import QuotaReached, reserve_quota
 from app.services.mistakes import record_wrong_answer
-from app.services.question_illustrations import public_illustration
+from app.services.question_illustrations import public_question_illustration
 
 router = APIRouter(
     responses={
@@ -52,9 +52,12 @@ class QuizView(BaseModel):
 
 class QuestionIllustrationView(BaseModel):
     url: str
-    mimeType: Literal["image/png"]
+    mimeType: Literal[
+        "image/png", "image/jpeg", "image/gif", "image/bmp", "image/webp"
+    ]
     width: int | None = None
     height: int | None = None
+    sourceText: str | None = None
 
 
 class QuestionView(BaseModel):
@@ -93,8 +96,19 @@ class ActiveAttempts(BaseModel):
     items: list[AttemptView]
 
 
-def project_question(question: dict, index: int, ai_generated: bool, settings=None) -> QuestionView:
-    illustration = public_illustration(settings, question.get("illustration")) if settings else None
+def project_question(
+    question: dict,
+    index: int,
+    ai_generated: bool,
+    settings=None,
+    db: DB | None = None,
+    user_id: str | None = None,
+) -> QuestionView:
+    illustration = (
+        public_question_illustration(db, settings, user_id, question.get("illustration"))
+        if settings
+        else None
+    )
     return QuestionView(
         questionId=question["questionId"],
         type=question["type"],
@@ -144,7 +158,12 @@ def _attempt_view(db: DB, attempt: Attempt, quiz: Quiz, settings, question_index
         raise not_found()
     current = (
         project_question(
-            questions[selected_index], selected_index, quiz.ai_generated, settings
+            questions[selected_index],
+            selected_index,
+            quiz.ai_generated,
+            settings,
+            db,
+            attempt.user_id,
         )
         if status == "ACTIVE" and selected_index is not None
         else None
@@ -540,9 +559,11 @@ def _receipt_snapshot(receipt: AnswerReceipt, question: dict) -> dict:
     return snapshot
 
 
-def _attach_receipt_illustration(receipt: AnswerReceipt, raw: dict, settings) -> AnswerReceipt:
+def _attach_receipt_illustration(
+    receipt: AnswerReceipt, raw: dict, settings, db: DB | None = None, user_id: str | None = None
+) -> AnswerReceipt:
     reference = (raw.get("question") or {}).get("illustrationRef")
-    illustration = public_illustration(settings, reference)
+    illustration = public_question_illustration(db, settings, user_id, reference)
     receipt.question.illustration = (
         QuestionIllustrationView.model_validate(illustration) if illustration else None
     )
@@ -568,7 +589,9 @@ def read_attempt_answer(
         raise not_found()
     receipt = AnswerReceipt.model_validate(answer.receipt)
     receipt.coinSettlementNew = False
-    return _attach_receipt_illustration(receipt, answer.receipt, request.app.state.settings)
+    return _attach_receipt_illustration(
+        receipt, answer.receipt, request.app.state.settings, db, user_id
+    )
 
 
 def _settle_coins(db: DB, user_id: str, question: dict, is_correct: bool) -> tuple[int, int, bool]:
@@ -665,7 +688,7 @@ def submit_answer(
             receipt = AnswerReceipt.model_validate(previous.receipt)
             receipt.coinSettlementNew = False
             return _attach_receipt_illustration(
-                receipt, previous.receipt, request.app.state.settings
+                receipt, previous.receipt, request.app.state.settings, db, user_id
             )
         if attempt.status != "ACTIVE":
             raise ApiError(409, "ATTEMPT_CLOSED", "本次练习已结束。")
@@ -717,7 +740,9 @@ def submit_answer(
         attempt.draft_answers = drafts
         attempt.draft_option_ids = []
         receipt = AnswerReceipt(
-            question=project_question(question, index, quiz.ai_generated),
+            question=project_question(
+                question, index, quiz.ai_generated, request.app.state.settings, db, user_id
+            ),
             selectedOptionIds=[item for item in ordered if item in chosen],
             correctOptionIds=[item for item in ordered if item in correct],
             isCorrect=chosen == correct,
@@ -767,4 +792,6 @@ def submit_answer(
             receipt,
             _receipt_snapshot(receipt, question),
             request.app.state.settings,
+            db,
+            user_id,
         )
