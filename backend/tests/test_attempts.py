@@ -1,5 +1,6 @@
 import json
 from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
 from datetime import timedelta
 from pathlib import Path
 
@@ -495,6 +496,63 @@ def test_history_snapshot_survives_quiz_removal_and_is_private(
     other = login("device-888888")
     assert client.get("/v1/records", headers=other).json()["items"] == []
     assert client.get(f"/v1/records/{rid}", headers=other).status_code == 404
+
+
+def test_history_and_attempt_reads_restore_illustration_from_stable_reference(
+    client, play, fixed_data, database, monkeypatch
+):
+    from app.db import AttemptAnswer, Record
+
+    headers, _, attempt = play
+    aid = attempt["attemptId"]
+    rid = finish(client, headers, aid, fixed_data)[-1]["recordId"]
+    question_id = fixed_data["questions"][0]["questionId"]
+    reference = {
+        "objectKey": "question-illustrations/test/q01.png",
+        "mimeType": "image/png",
+        "width": 1024,
+        "height": 1024,
+    }
+    incomplete_projection = {
+        "mimeType": "image/png",
+        "width": 1024,
+        "height": 1024,
+        "sourceText": None,
+    }
+    with database.begin() as db:
+        answer = db.get(AttemptAnswer, (aid, question_id))
+        receipt = deepcopy(answer.receipt)
+        receipt["question"]["illustrationRef"] = reference
+        receipt["question"]["illustration"] = incomplete_projection
+        answer.receipt = receipt
+
+        record = db.get(Record, rid)
+        snapshots = deepcopy(record.answers)
+        snapshots[0]["question"]["illustrationRef"] = reference
+        snapshots[0]["question"]["illustration"] = incomplete_projection
+        record.answers = snapshots
+
+    monkeypatch.setattr(
+        "app.api.attempts.public_question_illustration",
+        lambda *_args: {
+            "url": "https://private.example/refreshed.png",
+            "mimeType": "image/png",
+            "width": 1024,
+            "height": 1024,
+            "sourceText": None,
+        },
+    )
+
+    history = client.get(f"/v1/records/{rid}", headers=headers)
+    attempt_answer = client.get(f"/v1/attempts/{aid}/answers/0", headers=headers)
+    assert history.status_code == 200
+    assert history.json()["answers"][0]["question"]["illustration"]["url"] == (
+        "https://private.example/refreshed.png"
+    )
+    assert attempt_answer.status_code == 200
+    assert attempt_answer.json()["question"]["illustration"]["url"] == (
+        "https://private.example/refreshed.png"
+    )
 
 
 def test_history_keyset_handles_identical_completion_times(client, play, fixed_data, database):

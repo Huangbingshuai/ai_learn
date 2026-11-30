@@ -1,6 +1,6 @@
 import { Button, Image, Input, Text, View } from '@tarojs/components'
 import Taro from '@tarojs/taro'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api } from '../api/client'
 import { messageForError } from '../api/request'
 import type { ProfileStats, RecordItem, UserProfile } from '../api/types'
@@ -11,12 +11,13 @@ import { formatCompletionDate } from './flow'
 const profileStorageKey = (userId: string | undefined, field: 'signature' | 'avatar') =>
   `qingzhi.profile.${userId ?? 'unresolved'}.${field}`
 
-export function ProfileScreen({ profile, onProfile, onHistory, onRecord, onShop, onBackpack }: {
+export function ProfileScreen({ profile, onProfile, onHistory, onRecord, onShop, onBackpack, onCoinLedger }: {
   profile?: UserProfile
   onProfile: (nickname: string | null) => Promise<UserProfile>
   onHistory: () => void
   onShop: () => void
   onBackpack: () => void
+  onCoinLedger: () => void
   onRecord: (recordId: string) => void
 }) {
   const [stats, setStats] = useState<ProfileStats>()
@@ -26,9 +27,12 @@ export function ProfileScreen({ profile, onProfile, onHistory, onRecord, onShop,
   const [nickname, setNickname] = useState(profile?.nickname ?? '')
   const [signature, setSignature] = useState('')
   const [avatarUrl, setAvatarUrl] = useState('')
+  const [avatarError, setAvatarError] = useState('')
+  const [avatarSaving, setAvatarSaving] = useState(false)
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
+  const avatarSavingRef = useRef(false)
 
   useEffect(() => {
     setNickname(profile?.nickname ?? '')
@@ -65,17 +69,43 @@ export function ProfileScreen({ profile, onProfile, onHistory, onRecord, onShop,
     }
   }
 
-  function chooseAvatar(event: { detail?: { avatarUrl?: string } }) {
-    const nextAvatar = event.detail?.avatarUrl
-    if (!nextAvatar) return
-    setAvatarUrl(nextAvatar)
-    Taro.setStorageSync(profileStorageKey(profile?.userId, 'avatar'), nextAvatar)
+  async function chooseAvatar(event: { detail?: { avatarUrl?: string } }) {
+    const temporaryAvatarPath = event.detail?.avatarUrl
+    if (!temporaryAvatarPath || avatarSavingRef.current) return
+    avatarSavingRef.current = true
+    setAvatarSaving(true)
+    setAvatarError('')
+    const key = profileStorageKey(profile?.userId, 'avatar')
+    const previousAvatarPath = Taro.getStorageSync<string>(key) || ''
+    try {
+      const savedAvatarPath = await new Promise<string>((resolve, reject) => {
+        Taro.getFileSystemManager().saveFile({
+          tempFilePath: temporaryAvatarPath,
+          success: (result) => resolve(result.savedFilePath),
+          fail: reject,
+        })
+      })
+      if (!savedAvatarPath) throw new Error('头像文件保存失败')
+      Taro.setStorageSync(key, savedAvatarPath)
+      setAvatarUrl(savedAvatarPath)
+      setAvatarError('')
+      void Taro.showToast({ title: '头像已保存', icon: 'success' })
+      if (previousAvatarPath.startsWith('wxfile://') && previousAvatarPath !== savedAvatarPath) {
+        void Taro.removeSavedFile({ filePath: previousAvatarPath }).catch(() => {})
+      }
+    } catch {
+      setAvatarError('头像保存失败，请重新选择。')
+      void Taro.showToast({ title: '头像保存失败，请重试', icon: 'none' })
+    } finally {
+      avatarSavingRef.current = false
+      setAvatarSaving(false)
+    }
   }
 
   const displayName = profile?.nickname || '学习者'
   return <>
     <View className='profile-identity'>
-      <Button className='profile-avatar-picker ui-button' openType='chooseAvatar' hoverClass='press-offset' onChooseAvatar={chooseAvatar}>
+      <Button className='profile-avatar-picker ui-button' disabled={avatarSaving} openType='chooseAvatar' hoverClass='press-offset' onChooseAvatar={chooseAvatar}>
         {avatarUrl ? <Image className='profile-avatar-image' src={avatarUrl} mode='aspectFill' />
           : <Text className='profile-avatar-letter'>{displayName.slice(0, 1)}</Text>}
         <Text className='profile-avatar-edit' aria-hidden>✎</Text>
@@ -90,14 +120,24 @@ export function ProfileScreen({ profile, onProfile, onHistory, onRecord, onShop,
         </Button>
       </View>
     </View>
+    {avatarError && <View className='profile-error'><ErrorNote>{avatarError}</ErrorNote></View>}
     {stats ? <View className='profile-stats'>
       <View className='profile-stat'><Text className='profile-stat-value'>{stats.completedSets}</Text><Text className='profile-stat-label'>闯关次数</Text></View>
       <View className='profile-stat'><Text className='profile-stat-value'>{stats.correctAnswers}</Text><Text className='profile-stat-label'>答对题数</Text></View>
       <View className='profile-stat'><Text className='profile-stat-value'>{stats.accuracyPercent}%</Text><Text className='profile-stat-label'>平均正确率</Text></View>
     </View> : error ? <StatusPanel title='学习统计暂不可用' /> : <LoadingPanel compact />}
     <View className='profile-wallet'>
-      <View><Text className='profile-wallet-title'>金币</Text><Text className='profile-wallet-note'>答题积攒的学习奖励</Text></View>
-      <View className='profile-wallet-value'><CoinIcon /><Text>{profile?.coinBalance ?? 0}</Text></View>
+      <View className='profile-wallet-summary'>
+        <View>
+          <Text className='profile-wallet-title'>金币</Text>
+          <Text className='profile-wallet-note'>答题积攒的学习奖励</Text>
+        </View>
+        <View className='profile-wallet-value'><CoinIcon /><Text>{profile?.coinBalance ?? 0}</Text></View>
+      </View>
+      <Button className='profile-ledger-button ui-button' hoverClass='press-offset' onClick={onCoinLedger}>
+        <View className='profile-ledger-label'><View className='profile-ledger-icon' aria-hidden><Text>≡</Text></View><Text>收支记录</Text></View>
+        <Text className='profile-shortcut-arrow' aria-hidden>›</Text>
+      </Button>
     </View>
     <View className='profile-shortcuts'>
       <Button className='profile-shortcut shop-shortcut ui-button' hoverClass='row-press' onClick={onShop}>
@@ -124,11 +164,12 @@ export function ProfileScreen({ profile, onProfile, onHistory, onRecord, onShop,
     {error && <View className='profile-error'><ErrorNote>{error}</ErrorNote><Action secondary onClick={() => setReload((value) => value + 1)}>重新加载</Action></View>}
     {editing && <Sheet title='编辑个人资料' scrollable={false} onClose={() => setEditing(false)}>
       <View className='profile-editor'>
-        <Button className='profile-editor-avatar ui-button' openType='chooseAvatar' hoverClass='press-offset' onChooseAvatar={chooseAvatar}>
+        <Button className='profile-editor-avatar ui-button' disabled={avatarSaving} openType='chooseAvatar' hoverClass='press-offset' onChooseAvatar={chooseAvatar}>
           {avatarUrl ? <Image className='profile-avatar-image' src={avatarUrl} mode='aspectFill' />
             : <Text className='profile-avatar-letter'>{displayName.slice(0, 1)}</Text>}
-          <Text className='profile-avatar-edit'>更换头像</Text>
+          <Text className='profile-avatar-edit'>{avatarSaving ? '保存头像…' : '更换头像'}</Text>
         </Button>
+        {avatarError && <ErrorNote>{avatarError}</ErrorNote>}
         <Text className='profile-editor-label'>昵称</Text>
         <Input className='profile-input' type='text' defaultValue={nickname} maxlength={30}
           placeholder='给自己起个名字' onInput={(event) => setNickname(event.detail.value)} />

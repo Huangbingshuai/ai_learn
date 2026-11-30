@@ -10,8 +10,10 @@ from app.db import (
     OwnedBackground,
     OwnedOutfit,
     User,
+    new_id,
     utcnow,
 )
+from app.services.coin_ledger import add_coin_ledger_entry
 
 router = APIRouter()
 CATALOG = {
@@ -124,10 +126,23 @@ def redeem(body: RedeemRequest, db: DB, user_id: CurrentUser,
             raise ApiError(409, 'INSUFFICIENT_COINS', '金币不足，继续学习积攒金币吧。')
         user.coin_balance -= item['price']
         now = utcnow()
+        redemption_id = new_id()
         db.add(OwnedOutfit(user_id=user_id, item_id=body.itemId, created_at=now))
-        db.add(OutfitRedemption(user_id=user_id, item_id=body.itemId, item_name=item['name'],
+        db.add(OutfitRedemption(id=redemption_id, user_id=user_id, item_id=body.itemId, item_name=item['name'],
                                 price=item['price'], balance_after=user.coin_balance,
                                 idempotency_key=idempotency_key, created_at=now))
+        add_coin_ledger_entry(
+            db,
+            user_id=user_id,
+            source_type="OUTFIT_REDEMPTION",
+            source_id=redemption_id,
+            entry_type="OUTFIT_REDEMPTION",
+            title="兑换学习伙伴",
+            description=item['name'],
+            coin_delta=-item['price'],
+            balance_after=user.coin_balance,
+            created_at=now,
+        )
         return RedemptionView(itemId=body.itemId, price=item['price'], coinBalance=user.coin_balance)
 
 
@@ -171,8 +186,10 @@ def redeem_background(body: RedeemRequest, db: DB, user_id: CurrentUser,
             raise ApiError(409, 'INSUFFICIENT_COINS', '金币不足，继续学习积攒金币吧。')
         user.coin_balance -= item['price']
         now = utcnow()
+        redemption_id = new_id()
         db.add(OwnedBackground(user_id=user_id, item_id=body.itemId, created_at=now))
         db.add(BackgroundRedemption(
+            id=redemption_id,
             user_id=user_id,
             item_id=body.itemId,
             item_name=item['name'],
@@ -181,6 +198,18 @@ def redeem_background(body: RedeemRequest, db: DB, user_id: CurrentUser,
             idempotency_key=idempotency_key,
             created_at=now,
         ))
+        add_coin_ledger_entry(
+            db,
+            user_id=user_id,
+            source_type="BACKGROUND_REDEMPTION",
+            source_id=redemption_id,
+            entry_type="BACKGROUND_REDEMPTION",
+            title="兑换主页背景",
+            description=item['name'],
+            coin_delta=-item['price'],
+            balance_after=user.coin_balance,
+            created_at=now,
+        )
         return RedemptionView(itemId=body.itemId, price=item['price'], coinBalance=user.coin_balance)
 
 

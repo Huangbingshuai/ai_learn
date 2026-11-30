@@ -5,7 +5,18 @@ from time import monotonic
 
 from fastapi import FastAPI
 
-from app.api import attempts, favorites, jobs, knowledge, mistakes, profile, records, shop, topics
+from app.api import (
+    attempts,
+    coin_ledger,
+    favorites,
+    jobs,
+    knowledge,
+    mistakes,
+    profile,
+    records,
+    shop,
+    topics,
+)
 from app.api.auth import exchange_wechat_code, local_router, router
 from app.api.errors import RequestBodyLimit, install_errors
 from app.config import Settings
@@ -73,6 +84,7 @@ def create_app(
     api.include_router(router, prefix="/v1")
     api.include_router(profile.router, prefix="/v1")
     api.include_router(shop.router, prefix="/v1")
+    api.include_router(coin_ledger.router, prefix="/v1")
     api.include_router(mistakes.router, prefix="/v1")
     api.include_router(favorites.router, prefix="/v1")
     api.include_router(attempts.router, prefix="/v1")

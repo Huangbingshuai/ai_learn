@@ -633,8 +633,7 @@ def test_rag_source_receipt_snapshot_keeps_stable_reference_not_signed_url():
     stored = _receipt_snapshot(receipt, question)
 
     assert stored["question"]["illustrationRef"] == reference
-    assert "url" not in stored["question"]["illustration"]
-    assert stored["question"]["illustration"]["sourceText"] == "物理资料.pdf · 第4页"
+    assert stored["question"]["illustration"] is None
     assert (
         _question_snapshot_from_receipt(stored)["illustration"] == reference
     )

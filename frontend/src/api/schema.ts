@@ -141,6 +141,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/coin-ledger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Coin Ledger */
+        get: operations["list_coin_ledger_v1_coin_ledger_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/mistakes": {
         parameters: {
             query?: never;
@@ -709,12 +726,12 @@ export interface components {
             purpose: "LEARNING" | "PRACTICE";
             /** Answeredcount */
             answeredCount: number;
-            /** Answeredquestionindexes */
-            answeredQuestionIndexes: number[];
-            /** Correctquestionindexes */
-            correctQuestionIndexes: number[];
             /** Totalquestions */
             totalQuestions: number;
+            /** Answeredquestionindexes */
+            answeredQuestionIndexes?: number[];
+            /** Correctquestionindexes */
+            correctQuestionIndexes?: number[];
             question?: components["schemas"]["QuestionView"] | null;
             /** Draftoptionids */
             draftOptionIds?: string[];
@@ -727,6 +744,40 @@ export interface components {
             file: string;
             /** Original Filename */
             original_filename?: string | null;
+        };
+        /** CoinLedgerItem */
+        CoinLedgerItem: {
+            /** Transactionid */
+            transactionId: string;
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "GAIN" | "SPEND";
+            /** Entrytype */
+            entryType: string;
+            /** Title */
+            title: string;
+            /** Description */
+            description?: string | null;
+            /** Coindelta */
+            coinDelta: number;
+            /** Balanceafter */
+            balanceAfter: number;
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
+        };
+        /** CoinLedgerPage */
+        CoinLedgerPage: {
+            /** Coinbalance */
+            coinBalance: number;
+            /** Items */
+            items: components["schemas"]["CoinLedgerItem"][];
+            /** Nextcursor */
+            nextCursor?: string | null;
         };
         /** DeviceLogin */
         DeviceLogin: {
@@ -741,6 +792,24 @@ export interface components {
             filename: string;
             /** Content */
             content: string;
+            /** Blocks */
+            blocks: components["schemas"]["DocumentContentBlock"][];
+        };
+        /** DocumentContentBlock */
+        DocumentContentBlock: {
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "text" | "image" | "placeholder";
+            /** Text */
+            text?: string | null;
+            /** Url */
+            url?: string | null;
+            /** Mimetype */
+            mimeType?: string | null;
+            /** Alt */
+            alt?: string | null;
         };
         /** DocumentList */
         DocumentList: {
@@ -895,7 +964,7 @@ export interface components {
              */
             source: "TOPIC" | "RAG" | "VIDEO" | "WEBPAGE";
             /** Phase */
-            phase?: ("RESOLVING_TOPIC" | "READING_SOURCES" | "RESOLVING_VIDEO" | "READING_CAPTIONS" | "TRANSCRIBING_AUDIO" | "FETCHING_WEBPAGE" | "EXTRACTING_WEBPAGE" | "GENERATING" | "VERIFYING" | "NO_QUIZ_ASSESSMENT") | null;
+            phase?: ("RESOLVING_TOPIC" | "READING_SOURCES" | "RESOLVING_VIDEO" | "READING_CAPTIONS" | "TRANSCRIBING_AUDIO" | "FETCHING_WEBPAGE" | "EXTRACTING_WEBPAGE" | "GENERATING" | "VERIFYING" | "REPAIRING" | "PREPARING_ILLUSTRATIONS" | "FINALIZING" | "NO_QUIZ_ASSESSMENT") | null;
             /** Studyscope */
             studyScope?: ("FOCUSED" | "WHOLE_DOCUMENT" | "WHOLE_PAGE") | null;
             /** Coverageprogress */
@@ -1030,7 +1099,10 @@ export interface components {
         QuestionIllustrationView: {
             /** Url */
             url: string;
-            /** Mimetype */
+            /**
+             * Mimetype
+             * @enum {string}
+             */
             mimeType: "image/png" | "image/jpeg" | "image/gif" | "image/bmp" | "image/webp";
             /** Width */
             width?: number | null;
@@ -1622,6 +1694,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_coin_ledger_v1_coin_ledger_get: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+                category?: ("GAIN" | "SPEND") | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoinLedgerPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorView"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorView"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorView"];
                 };
             };
         };

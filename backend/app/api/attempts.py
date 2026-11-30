@@ -31,6 +31,7 @@ from app.domain.quizzes import RULES_VERSION, Identifier, Option, QuestionType
 from app.domain.summaries import RULES_VERSION as SUMMARY_RULES_VERSION
 from app.domain.topics import EvidenceView
 from app.quota import QuotaReached, reserve_quota
+from app.services.coin_ledger import add_coin_ledger_entry
 from app.services.mistakes import record_wrong_answer
 from app.services.question_illustrations import public_question_illustration
 
@@ -555,8 +556,16 @@ def _receipt_snapshot(receipt: AnswerReceipt, question: dict) -> dict:
     illustration = question.get("illustration")
     if illustration:
         snapshot["question"]["illustrationRef"] = illustration
-        (snapshot["question"].get("illustration") or {}).pop("url", None)
+        snapshot["question"]["illustration"] = None
     return snapshot
+
+
+def _receipt_from_snapshot(raw: dict) -> AnswerReceipt:
+    """Validate stored receipts while ignoring stale URL-less illustration projections."""
+    question = raw.get("question") if isinstance(raw, dict) else None
+    if isinstance(question, dict) and question.get("illustrationRef"):
+        raw = {**raw, "question": {**question, "illustration": None}}
+    return AnswerReceipt.model_validate(raw)
 
 
 def _attach_receipt_illustration(
@@ -587,7 +596,7 @@ def read_attempt_answer(
     )
     if answer is None:
         raise not_found()
-    receipt = AnswerReceipt.model_validate(answer.receipt)
+    receipt = _receipt_from_snapshot(answer.receipt)
     receipt.coinSettlementNew = False
     return _attach_receipt_illustration(
         receipt, answer.receipt, request.app.state.settings, db, user_id
@@ -609,14 +618,29 @@ def _settle_coins(db: DB, user_id: str, question: dict, is_correct: bool) -> tup
         return 0, user.coin_balance, False
     delta = 10 if is_correct else -min(5, user.coin_balance)
     user.coin_balance += delta
+    settled_at = utcnow()
+    settlement_id = new_id()
     db.add(
         CoinSettlement(
+            id=settlement_id,
             user_id=user_id,
             question_fingerprint=fingerprint,
             is_correct=is_correct,
             coin_delta=delta,
-            created_at=utcnow(),
+            created_at=settled_at,
         )
+    )
+    add_coin_ledger_entry(
+        db,
+        user_id=user_id,
+        source_type="ANSWER",
+        source_id=settlement_id,
+        entry_type="ANSWER_CORRECT" if is_correct else "ANSWER_WRONG",
+        title="答对新题" if is_correct else "答错新题",
+        description=question.get("stem") if isinstance(question.get("stem"), str) else None,
+        coin_delta=delta,
+        balance_after=user.coin_balance,
+        created_at=settled_at,
     )
     return delta, user.coin_balance, True
 
@@ -685,7 +709,7 @@ def submit_answer(
             raise not_found()
         previous = db.get(AttemptAnswer, (attempt.id, question_id))
         if previous is not None:
-            receipt = AnswerReceipt.model_validate(previous.receipt)
+            receipt = _receipt_from_snapshot(previous.receipt)
             receipt.coinSettlementNew = False
             return _attach_receipt_illustration(
                 receipt, previous.receipt, request.app.state.settings, db, user_id

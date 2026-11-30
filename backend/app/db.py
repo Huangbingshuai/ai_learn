@@ -229,6 +229,28 @@ class CoinSettlement(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class CoinLedgerEntry(Base):
+    __tablename__ = "coin_ledger_entries"
+    __table_args__ = (
+        UniqueConstraint("user_id", "source_type", "source_id", name="uq_coin_ledger_source"),
+        CheckConstraint("coin_delta <> 0", name="ck_coin_ledger_nonzero_delta"),
+        CheckConstraint("category IN ('GAIN', 'SPEND')", name="ck_coin_ledger_category"),
+        Index("ix_coin_ledger_user_created", "user_id", "created_at", "id"),
+    )
+
+    id: Mapped[str] = mapped_column(Uuid(as_uuid=False), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    source_type: Mapped[str] = mapped_column(String(24))
+    source_id: Mapped[str] = mapped_column(Uuid(as_uuid=False))
+    category: Mapped[str] = mapped_column(String(8))
+    entry_type: Mapped[str] = mapped_column(String(32))
+    title: Mapped[str] = mapped_column(String(80))
+    description: Mapped[str | None] = mapped_column(String(300))
+    coin_delta: Mapped[int] = mapped_column(Integer)
+    balance_after: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class MistakeStatus(StrEnum):
     TO_REVIEW = "TO_REVIEW"
     MASTERED = "MASTERED"

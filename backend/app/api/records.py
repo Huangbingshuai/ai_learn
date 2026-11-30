@@ -8,7 +8,7 @@ from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel
 from sqlalchemy import select, tuple_
 
-from app.api.attempts import AnswerReceipt, _attach_receipt_illustration
+from app.api.attempts import AnswerReceipt, _attach_receipt_illustration, _receipt_from_snapshot
 from app.api.dependencies import DB, CurrentUser, IdempotencyKey
 from app.api.errors import ApiError, ErrorView, not_found
 from app.db import Record, RecordSummary, utcnow
@@ -118,7 +118,7 @@ def read_record(record_id: UUID, db: DB, user_id: CurrentUser, request: Request)
     settings = request.app.state.settings
     answers = [
         _attach_receipt_illustration(
-            AnswerReceipt.model_validate(raw), raw, settings, db, record.user_id
+            _receipt_from_snapshot(raw), raw, settings, db, record.user_id
         )
         for raw in record.answers
     ]
