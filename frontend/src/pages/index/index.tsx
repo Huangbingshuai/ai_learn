@@ -12,6 +12,7 @@ import { GenerationScreen, type GenerationIntent } from '../../features/generati
 import { HomeScreen } from '../../features/home'
 import { QuestionBankScreen } from '../../features/question-bank'
 import { ProfileScreen } from '../../features/profile'
+import { CoinLedgerScreen } from '../../features/coin-ledger'
 import { BackpackScreen, ShopScreen } from '../../features/shop'
 import { BackgroundContext, OutfitContext } from '../../features/outfits'
 import { currentUserBackground, currentUserOutfit } from '../../features/shop-state'
@@ -26,7 +27,7 @@ import './index.css'
 type ResultScreen = { name: 'result' | 'record'; recordId: string }
 type MistakesScreen = { name: 'mistakes'; recordId: string; from: ResultScreen }
 type Screen =
-  | { name: 'home' | 'questionBank' | 'knowledgeLibrary' | 'answer' | 'history' | 'mistakeBook' | 'favorites' | 'profile' | 'shop' }
+  | { name: 'home' | 'questionBank' | 'knowledgeLibrary' | 'answer' | 'history' | 'mistakeBook' | 'favorites' | 'profile' | 'shop' | 'coinLedger' }
   | { name: 'backpack'; from: 'profile' | 'shop' }
   | { name: 'generation'; intent: GenerationIntent }
   | { name: 'quiz' | 'mistakeQuiz'; attempt: ActiveAttempt; practiceFingerprint?: string }
@@ -49,6 +50,7 @@ const titles: Record<Screen['name'], string> = {
   knowledgeLibrary: '知识库',
   answer: '答题',
   profile: '我的',
+  coinLedger: '金币明细',
   shop: '金币小铺',
   backpack: '我的背包',
   record: '记录详情',
@@ -57,6 +59,8 @@ const titles: Record<Screen['name'], string> = {
   favorites: '收藏夹',
   review: '作答回顾',
 }
+
+const RECENT_GENERATION_FAILURE_WINDOW_MS = 30 * 60 * 1000
 
 const CURRENT_ATTEMPT_STORAGE_KEY = 'qingzhi.current-learning-attempt.v1'
 
@@ -159,6 +163,7 @@ export default function Index() {
   }
 
   function tabForScreen(target: Screen): MainTab | undefined {
+    if (target.name === 'coinLedger') return 'profile'
     if (target.name === 'mistakeQuiz' || target.name === 'mistakeFeedback') {
       return mistakeQueue.current?.kind === 'favorites' ? 'favorites' : 'mistakeBook'
     }
@@ -174,7 +179,7 @@ export default function Index() {
   function navigateTab(next: MainTab) {
     const current = screenRef.current
     const currentTab = tabForScreen(current)
-    if (currentTab) rememberedTabScreens.current[currentTab] = current
+    if (currentTab && current.name !== 'coinLedger') rememberedTabScreens.current[currentTab] = current
     setScreen(rememberedTabScreens.current[next] ?? { name: next })
   }
 
@@ -201,7 +206,7 @@ export default function Index() {
     void Taro.showLoading({ title: '正在切换题目…', mask: true })
     try {
       const target = await api.attempt(attempt.attemptId, questionIndex)
-      if (target.answeredQuestionIndexes.includes(questionIndex)) {
+      if (target.answeredQuestionIndexes?.includes(questionIndex)) {
         const receipt = await api.attemptAnswer(attempt.attemptId, questionIndex)
         setScreen({ name: 'feedback', attempt: { ...target, question: receipt.question }, receipt })
       } else if (target.question) {
@@ -328,9 +333,22 @@ export default function Index() {
     reconciling.current = true
     try {
       const currentJob = await api.currentJob().catch(() => null)
-      if ((currentJob?.status === 'FAILED' || currentJob?.status === 'REJECTED')
-        && pendingRef.current.some((entry) => entry.jobId === currentJob.jobId)) {
-        reportGenerationFailure(currentJob.jobId, currentJob.error?.message, currentJob.status === 'REJECTED')
+      if (currentJob?.status === 'FAILED' || currentJob?.status === 'REJECTED') {
+        const failedAt = Date.parse(currentJob.createdAt)
+        const matchingPending = pendingRef.current.find((entry) => entry.jobId === currentJob.jobId)
+          ?? pendingRef.current.find((entry) => !entry.jobId
+            && Number.isFinite(failedAt)
+            && entry.requestedAt >= failedAt - RECENT_GENERATION_FAILURE_WINDOW_MS
+            && entry.requestedAt <= failedAt + 5_000)
+        const hasNewerPending = pendingRef.current.some((entry) => Number.isFinite(failedAt)
+          && entry.requestedAt > failedAt + 5_000)
+        const isRecentFailure = Number.isFinite(failedAt)
+          && Date.now() - failedAt <= RECENT_GENERATION_FAILURE_WINDOW_MS
+
+        if (matchingPending || (isRecentFailure && !hasNewerPending)) {
+          reportGenerationFailure(currentJob.jobId, currentJob.error?.message, currentJob.status === 'REJECTED')
+          if (matchingPending) forgetPending(matchingPending.key)
+        }
       }
       if (currentJob && (currentJob.status === 'QUEUED' || currentJob.status === 'RUNNING')) {
         const existing = pendingRef.current.find((entry) => entry.jobId === currentJob.jobId)
@@ -435,6 +453,9 @@ export default function Index() {
         break
       case 'history':
         setScreen({ name: historyReturn.current })
+        break
+      case 'coinLedger':
+        setScreen({ name: 'profile' })
         break
       case 'shop':
         setScreen({ name: 'profile' })
@@ -589,11 +610,14 @@ export default function Index() {
           const next = await api.updateProfile(nickname)
           applyProfile(next)
           return next
-        }} onShop={() => setScreen({ name: 'shop' })} onBackpack={() => setScreen({ name: 'backpack', from: 'profile' })} onHistory={() => openHistory('profile')}
+        }} onShop={() => setScreen({ name: 'shop' })} onBackpack={() => setScreen({ name: 'backpack', from: 'profile' })}
+          onCoinLedger={() => setScreen({ name: 'coinLedger' })} onHistory={() => openHistory('profile')}
           onRecord={(recordId) => {
             historyReturn.current = 'profile'
             setScreen({ name: 'record', recordId })
           }} />
+      case 'coinLedger':
+        return <CoinLedgerScreen />
       case 'shop':
         return profile ? <ShopScreen userId={profile.userId} onChanged={() => {
           void api.profile().then(applyProfile).catch(() => {})
@@ -660,11 +684,10 @@ export default function Index() {
               : screen.name
   return <OutfitContext.Provider value={currentUserOutfit(outfit, profile?.userId)}>
     <BackgroundContext.Provider value={currentUserBackground(background, profile?.userId)}><View className='app-shell' style={{ height: `${layout.windowHeight}px` }}>
-    <Header title={(screen.name === 'mistakeQuiz' || screen.name === 'mistakeFeedback') && mistakeQueue.current?.kind === 'favorites' ? '收藏练习' : titles[screen.name]} layout={layout} onBack={tab ? undefined : onBack} />
+    <Header title={(screen.name === 'mistakeQuiz' || screen.name === 'mistakeFeedback') && mistakeQueue.current?.kind === 'favorites' ? '收藏练习' : titles[screen.name]} layout={layout} onBack={screen.name === 'coinLedger' || !tab ? onBack : undefined} />
     <ScrollView className='app-scroll' key={routeKey} style={{ height: `${bodyHeight}px` }}
-      scrollIntoView={questionPickerTarget || undefined}
       scrollWithAnimation enhanced showScrollbar={false} bounces={false} refresherEnabled={false}
-      scrollY={!evidence && !confirmExit}
+      scrollY={!evidence && !confirmExit && !questionPickerTarget}
       scrollTop={screen.name === 'mistakeBook' ? mistakeBook.scrollTop : undefined}
       onScroll={(event) => {
         if (screen.name === 'mistakeBook') mistakeScrollTop.current = event.detail.scrollTop

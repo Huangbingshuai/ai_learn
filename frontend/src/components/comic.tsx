@@ -1,6 +1,6 @@
-import { Button, ScrollView, Text, View } from '@tarojs/components'
+import { Button, RootPortal, ScrollView, Text, View } from '@tarojs/components'
 import Taro from '@tarojs/taro'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { PropsWithChildren, ReactNode } from 'react'
 import type { Evidence } from '../api/types'
 import { TAB_DESTINATIONS } from '../features/mistakes'
@@ -96,36 +96,77 @@ export function QuestionNumberPicker({ items, currentQuestionId, onSelect, onOpe
   onOpenChange?: (open: boolean) => void
 }) {
   const [open, setOpen] = useState(false)
+  const [closing, setClosing] = useState(false)
+  const closeTimer = useRef<ReturnType<typeof setTimeout>>()
+  useEffect(() => () => {
+    if (closeTimer.current) clearTimeout(closeTimer.current)
+  }, [])
   const current = items.find((item) => item.questionId === currentQuestionId)
   if (!current || items.length === 0) return null
+  const layout = getWindowLayout()
+  const tabsOffset = layout.tabHeight + layout.safeBottom
+
+  function showPicker() {
+    if (closeTimer.current) clearTimeout(closeTimer.current)
+    closeTimer.current = undefined
+    setClosing(false)
+    setOpen(true)
+    onOpenChange?.(true)
+  }
+
+  function hidePicker(afterClose?: () => void) {
+    if (!open || closing) return
+    setClosing(true)
+    closeTimer.current = setTimeout(() => {
+      setOpen(false)
+      setClosing(false)
+      closeTimer.current = undefined
+      onOpenChange?.(false)
+      afterClose?.()
+    }, 150)
+  }
+
   return <>
     <Button className='question-jump-trigger ui-button' hoverClass='press-offset'
       aria-haspopup='dialog' aria-expanded={open} aria-label={`题目 ${current.index + 1}，共 ${items.length} 题，点击选择题号`}
-      onClick={() => { setOpen(true); onOpenChange?.(true) }}>
+      onClick={() => { if (open) hidePicker(); else showPicker() }}>
       <Text className='question-jump-number'>{String(current.index + 1).padStart(2, '0')}</Text>
       <Text className='question-jump-total'>/ {items.length}</Text>
       <Text className='question-jump-chevron' aria-hidden>⌄</Text>
     </Button>
-    {open && <View id='question-number-picker-panel' className='question-number-picker-panel' aria-label='题目切换'>
+    {open && <RootPortal>
+      <View className={`question-number-picker-scrim${closing ? ' is-closing' : ''}`} style={{ bottom: `${tabsOffset}px` }}
+        onClick={() => hidePicker()} />
+      <View id='question-number-picker-panel' className={`question-number-picker-panel${closing ? ' is-closing' : ''}`}
+        style={{ bottom: `${tabsOffset + 8}px`, maxHeight: `calc(100vh - ${tabsOffset + 112}px)` }} aria-label='题目切换'>
       <View className='question-number-picker-header'>
         <Text className='question-number-picker-title'>跳转到题目</Text>
         <Button className='question-number-picker-close ui-button' hoverClass='row-press'
-          aria-label='收起题号列表' onClick={() => { setOpen(false); onOpenChange?.(false) }}>×</Button>
+          aria-label='收起题号列表' onClick={() => hidePicker()}>×</Button>
       </View>
       <View className='question-number-grid' aria-label='题号列表'>
         {items.map((item) => {
           const isCurrent = item.questionId === currentQuestionId
-          const answered = item.isAnswered ?? item.isCorrect !== undefined
+          const isAhead = item.index > current.index
+          const answered = !isAhead && (item.isAnswered ?? item.isCorrect !== undefined)
           const state = isCurrent ? 'current' : !answered ? 'unanswered' : item.isCorrect ? 'correct' : 'wrong'
-          const stateLabel = isCurrent ? '当前题' : !answered ? '待作答' : item.isCorrect ? '答对' : '答错'
+          const stateLabel = isCurrent ? '当前题' : isAhead ? '未到达' : !answered ? '待作答' : item.isCorrect ? '答对' : '答错'
+          // Keep each status visible on WeChat's native Button as well as in CSS.
+          // Some base button styles can suppress class-based borders/backgrounds.
+          const stateStyle = isCurrent
+            ? { border: '1px solid #c99523', backgroundColor: '#fff0c2', boxShadow: '1px 2px #24203b1a', color: '#302044' }
+            : !answered
+              ? { border: '1px solid #bdb4c1', backgroundColor: '#fffdf8', boxShadow: '1px 2px #24203b1a', color: '#6a6071' }
+              : item.isCorrect
+                ? { border: '1px solid #6ebaa7', backgroundColor: '#e2f5ef', boxShadow: '1px 2px #24203b1a', color: '#302044' }
+                : { border: '1px solid #d88b97', backgroundColor: '#fff0f1', boxShadow: '1px 2px #24203b1a', color: '#302044' }
           return <Button key={item.questionId}
             className={`question-number-cell ui-button ${state}`}
+            style={stateStyle}
             hoverClass='press-offset' aria-pressed={isCurrent}
             aria-label={`第 ${item.index + 1} 题，${stateLabel}`}
             onClick={() => {
-              setOpen(false)
-              onOpenChange?.(false)
-              if (!isCurrent) onSelect(item.index)
+              hidePicker(() => { if (!isCurrent) onSelect(item.index) })
             }}>
             {String(item.index + 1).padStart(2, '0')}
           </Button>
@@ -135,9 +176,10 @@ export function QuestionNumberPicker({ items, currentQuestionId, onSelect, onOpe
         <View className='question-number-legend-item'><View className='question-number-dot correct' /><Text>答对</Text></View>
         <View className='question-number-legend-item'><View className='question-number-dot wrong' /><Text>答错</Text></View>
         <View className='question-number-legend-item'><View className='question-number-dot unanswered' /><Text>待作答</Text></View>
-        <View className='question-number-legend-item'><View className='question-number-dot current' /><Text>当前题</Text></View>
+        <View className='question-number-legend-item'><View className='question-number-dot current' style={{ borderColor: '#c99523', backgroundColor: '#fff0c2' }} /><Text>当前题</Text></View>
       </View>
-    </View>}
+      </View>
+    </RootPortal>}
   </>
 }
 
@@ -196,23 +238,23 @@ export function Sheet({ title, onClose, children, scrollable = true, placement =
   const contentMaxHeight = Math.max(120, maxHeight - 108 * scale)
   const bottomPlacement = placement === 'bottom'
   return <View className={`sheet-overlay${bottomPlacement ? ' sheet-overlay-bottom' : ''}`} style={{
-    paddingTop: `${safeTop}px`,
-    paddingBottom: bottomPlacement ? '0px' : `${safeBottom + 6 * scale}px`,
-  }}>
-    <View className={`sheet-mask${closing ? ' is-closing' : ''}`} onClick={close} />
-    <View className={`sheet${bottomPlacement ? ' sheet-bottom' : ''}${closing ? ' is-closing' : ''}`}
-      style={{ maxHeight: `${maxHeight}px`, ...(bottomPlacement ? { paddingBottom: `${safeBottom + 16 * scale}px` } : {}) }}
-      aria-role='dialog' aria-label={title}>
-      {bottomPlacement && <View className='sheet-grabber' aria-hidden />}
-      <View className='sheet-header'>
-        <Text className='h2'>{title}</Text>
-        <Button className='sheet-close ui-button' hoverClass='row-press' aria-label='关闭' onClick={close}>×</Button>
+      paddingTop: `${safeTop}px`,
+      paddingBottom: bottomPlacement ? '0px' : `${safeBottom + 6 * scale}px`,
+    }}>
+      <View className={`sheet-mask${closing ? ' is-closing' : ''}`} onClick={close} />
+      <View className={`sheet${bottomPlacement ? ' sheet-bottom' : ''}${closing ? ' is-closing' : ''}`}
+        style={{ maxHeight: `${maxHeight}px`, ...(bottomPlacement ? { paddingBottom: `${safeBottom + 16 * scale}px` } : {}) }}
+        aria-role='dialog' aria-label={title}>
+        {bottomPlacement && <View className='sheet-grabber' aria-hidden />}
+        <View className='sheet-header'>
+          <Text className='h2'>{title}</Text>
+          <Button className='sheet-close ui-button' hoverClass='row-press' aria-label='关闭' onClick={close}>×</Button>
+        </View>
+        {scrollable
+          ? <ScrollView className='sheet-content' style={{ maxHeight: `${contentMaxHeight}px` }} scrollY>{children}</ScrollView>
+          : <View className='sheet-content sheet-content-static'>{children}</View>}
       </View>
-      {scrollable
-        ? <ScrollView className='sheet-content' style={{ maxHeight: `${contentMaxHeight}px` }} scrollY>{children}</ScrollView>
-        : <View className='sheet-content sheet-content-static'>{children}</View>}
     </View>
-  </View>
 }
 
 export function getWindowLayout() {

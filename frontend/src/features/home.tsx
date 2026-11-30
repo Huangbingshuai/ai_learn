@@ -139,6 +139,15 @@ export function HomeScreen({
     <View className='topic-form'>
       {generationProgress}
       <View className={`topic-field${topicFocused ? ' is-focused' : ''}`}>
+        {selectedDocument && <View className='citation-selected'>
+          <Text className='citation-selected-label'>引用资料</Text>
+          <View className='citation-selected-file'>
+            <Text className='citation-selected-mark'>✓</Text>
+            <Text className='citation-selected-name'>{selectedDocument.filename}</Text>
+            <Button className='citation-clear ui-button' hoverClass='row-press' disabled={generating}
+              aria-label='移除已选资料' onClick={() => onSelectDocument()}>×</Button>
+          </View>
+        </View>}
         <View className='topic-input-row'>
           <Textarea className={`topic-input${error ? ' invalid' : ''}`} value={input} maxlength={-1} autoHeight
             focus={topicSelection?.focus ?? false}
@@ -160,12 +169,6 @@ export function HomeScreen({
             hoverClass='row-press' disabled={generating} aria-label='选择知识库资料'
             onClick={() => setCitationPickerOpen(true)}>＋</Button>
         </View>
-        {selectedDocument && <View className='citation-selected'>
-          <Text className='citation-selected-mark'>✓</Text>
-          <Text className='citation-selected-name'>{selectedDocument.filename}</Text>
-          <Button className='citation-clear ui-button' hoverClass='row-press' disabled={generating}
-            aria-label='移除已选资料' onClick={() => onSelectDocument()}>×</Button>
-        </View>}
       </View>
       {error && <ErrorNote>{error}</ErrorNote>}
       {!/https?:\/\//i.test(input) && topicLength(input) >= 240 && <Text className={`topic-length-note${topicLength(input) > MAX_TOPIC_LENGTH ? ' is-over' : ''}`} aria-live='polite'>

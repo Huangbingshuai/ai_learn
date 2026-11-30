@@ -298,6 +298,7 @@ export function RecordScreen({ recordId, mode, questionId, visible, cache, onRet
         total={record.totalQuestions} completed={record.totalQuestions}
         outcomes={record.answers.map((answer) => answer.isCorrect ? 'correct' : 'wrong')}
         questionNavigation={<QuestionNumberPicker
+          key={receipt.question.questionId}
           items={record.answers.map((answer) => ({ questionId: answer.question.questionId, index: answer.question.index, isCorrect: answer.isCorrect }))}
           currentQuestionId={receipt.question.questionId} onSelect={(index) => {
             const target = record.answers.find((answer) => answer.question.index === index)

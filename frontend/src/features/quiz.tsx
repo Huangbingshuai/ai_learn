@@ -148,8 +148,8 @@ export function ProgressMeter({ title, index, total, completed, action, question
     </View>
     <View className='progress-marks' aria-role='progressbar' aria-label={`第 ${index + 1} 题，共 ${total} 题，已完成 ${completed} 题`}>
       {Array.from({ length: total }, (_, item) => {
-        const outcome = outcomes?.[item]
-        const status = outcome ?? (item < completed ? 'done' : '')
+        const outcome = item <= index ? outcomes?.[item] : undefined
+        const status = item > index ? '' : outcome ?? (item < completed ? 'done' : '')
         return <View key={item} className={`progress-mark ${status}${item === index ? ' current' : ''}`} />
       })}
     </View>
@@ -170,7 +170,7 @@ function AttemptQuestionPicker({ attempt, currentIndex, onSelect, onOpenChange }
     isAnswered: answered.has(index),
     isCorrect: correct.has(index),
   }))
-  return <QuestionNumberPicker items={items} currentQuestionId={String(currentIndex)} onSelect={onSelect} onOpenChange={onOpenChange} />
+  return <QuestionNumberPicker key={currentIndex} items={items} currentQuestionId={String(currentIndex)} onSelect={onSelect} onOpenChange={onOpenChange} />
 }
 
 function attemptOutcomes(attempt: ActiveAttempt): ('correct' | 'wrong' | '')[] {
@@ -330,7 +330,11 @@ function answerLabels(question: Question, ids: string[]) {
     : []).join('、')
 }
 
-export function ReceiptView({ receipt, onEvidence }: { receipt: AnswerReceipt; onEvidence: (evidence: Evidence[]) => void }) {
+export function ReceiptView({ receipt, onEvidence, showIllustration = true }: {
+  receipt: AnswerReceipt
+  onEvidence: (evidence: Evidence[]) => void
+  showIllustration?: boolean
+}) {
   const { question, isCorrect, selectedOptionIds, correctOptionIds } = receipt
   const incomplete = !isCorrect && question.type === 'multi'
     && selectedOptionIds.every((id) => correctOptionIds.includes(id))
@@ -349,7 +353,7 @@ export function ReceiptView({ receipt, onEvidence }: { receipt: AnswerReceipt; o
       </Text>}
     </View>
     <Text className='review-stem'>{question.stem}</Text>
-    <QuestionIllustration illustration={question.illustration} />
+    {showIllustration && <QuestionIllustration illustration={question.illustration} />}
     <AnswerOptions question={question} selected={selectedOptionIds} correct={correctOptionIds} />
     <View className='speech'>
       <View className='speech-title'>
@@ -473,9 +477,9 @@ export function FeedbackScreen({ attempt, receipt, onEvidence, onOpen, onResult,
       outcomes={!practicePosition ? attemptOutcomes(attempt) : undefined}
       action={<><FavoriteStar attemptId={attempt.attemptId} questionId={receipt.question.questionId} onChange={onFavoriteChange} />{practiceFingerprint && onMastered && !removed && <Button className='mistake-mastered-button ui-button' hoverClass='row-press' disabled={mastering}
         onClick={() => { void markMastered() }}><Text>{mastering ? '正在移除…' : '已掌握'}</Text></Button>}</>}
-      questionNavigation={attempt.status === 'ACTIVE' && attempt.purpose === 'LEARNING' && !practiceFingerprint && onNavigateQuestion
+      questionNavigation={attempt.purpose === 'LEARNING' && !practiceFingerprint && onNavigateQuestion
         ? <AttemptQuestionPicker attempt={attempt} currentIndex={receipt.question.index} onSelect={onNavigateQuestion} onOpenChange={onQuestionPickerToggle} /> : undefined} />
-    <ReceiptView receipt={receipt} onEvidence={onEvidence} />
+    <ReceiptView receipt={receipt} onEvidence={onEvidence} showIllustration={false} />
     <View className='quiz-actions'>
       {error && <ErrorNote>{error}</ErrorNote>}
       {(practicePosition ? practicePosition.index > 0 : receipt.question.index > 0) ? <View className='feedback-navigation'>

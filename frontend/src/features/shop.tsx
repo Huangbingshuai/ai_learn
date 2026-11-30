@@ -141,8 +141,8 @@ export function ShopScreen({ userId, onChanged, onBackpack }: { userId: string; 
         <Button className='shop-filter-link ui-button' hoverClass='row-press' onClick={onBackpack}>打开我的背包 ›</Button></View>
     </View>
     <View className='shop-categories'>
-      <Button className={`shop-category ui-button ${category === 'character' ? 'shop-category-active' : ''}`} hoverClass='row-press' aria-pressed={category === 'character'} onClick={() => setCategory('character')}>人物</Button>
-      <Button className={`shop-category ui-button ${category === 'background' ? 'shop-category-active' : ''}`} hoverClass='row-press' aria-pressed={category === 'background'} onClick={() => setCategory('background')}>背景</Button>
+      <Button className={`shop-category shop-category-character ui-button ${category === 'character' ? 'shop-category-active' : ''}`} hoverClass='press-offset' aria-pressed={category === 'character'} onClick={() => setCategory('character')}>人物</Button>
+      <Button className={`shop-category shop-category-background ui-button ${category === 'background' ? 'shop-category-active' : ''}`} hoverClass='press-offset' aria-pressed={category === 'background'} onClick={() => setCategory('background')}>背景</Button>
     </View>
     <View key={category} className='shop-grid shop-grid-category'>
       {category === 'character' ? <>
