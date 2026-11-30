@@ -176,7 +176,7 @@ flowchart TD
     LEASE -->|是| TX[事务写入 Quiz + 证据<br/>更新 SavedTopic 并置 SUCCEEDED]
     LEASE -->|否| STALE[放弃迟到结果，不发布]
     TX --> JOB
-    UI --> POLL[GET /v1/generation-jobs/{jobId}]
+    UI --> POLL["GET /v1/generation-jobs/{jobId}"]
     POLL --> API
     API --> UI
     API --> RESULT[成功后打开题组并开始答题]
