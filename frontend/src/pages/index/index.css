@@ -859,6 +859,10 @@
 .question-jump-number { color: var(--blue); font-size: 17px; font-weight: 850; line-height: 1; font-variant-numeric: tabular-nums; }
 .question-jump-total { color: var(--muted); font-size: 16px; font-weight: 750; line-height: 1; font-variant-numeric: tabular-nums; }
 .question-jump-chevron { margin-left: 3px; color: var(--blue); font-size: 14px; }
+.question-number-picker-panel { margin: 9px 0 13px; padding: 10px; border: 1px solid var(--ink); border-radius: 4px 12px; background: #fffdf7; box-shadow: 2px 2px var(--ink); }
+.question-number-picker-header { display: flex; min-height: 44px; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.question-number-picker-title { color: var(--ink); font-size: 16px; font-weight: 850; }
+.question-number-picker-close { display: flex; width: 44px; height: 44px; flex: none; align-items: center; justify-content: center; border: 1px solid var(--ink); border-radius: 50%; background: var(--white); color: var(--ink); font-size: 23px; line-height: 1; }
 .question-number-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 7px; }
 .question-number-cell { position: relative; display: flex; min-width: 0; min-height: 44px; align-items: center; justify-content: center; border: 1px solid #d5cdd5; border-radius: 4px 10px; background: var(--white); box-shadow: 1px 2px #24203b1a; color: var(--ink); font-size: 15px; font-weight: 850; font-variant-numeric: tabular-nums; }
 .question-number-cell.correct { border-color: #6ebaa7; background: #e2f5ef; }

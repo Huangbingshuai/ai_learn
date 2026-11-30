@@ -153,7 +153,7 @@ export function ProgressMeter({ title, index, total, completed, action, question
   </View>
 }
 
-function AttemptQuestionPicker({ attempt, currentIndex, onSelect }: {
+function AttemptQuestionPicker({ attempt, currentIndex, onSelect, onOpenChange }: {
   attempt: ActiveAttempt
   currentIndex: number
   onSelect: (index: number) => void

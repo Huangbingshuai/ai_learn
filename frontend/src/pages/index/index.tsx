@@ -663,7 +663,7 @@ export default function Index() {
     <Header title={(screen.name === 'mistakeQuiz' || screen.name === 'mistakeFeedback') && mistakeQueue.current?.kind === 'favorites' ? '收藏练习' : titles[screen.name]} layout={layout} onBack={tab ? undefined : onBack} />
     <ScrollView className='app-scroll' key={routeKey} style={{ height: `${bodyHeight}px` }}
       scrollIntoView={questionPickerTarget || undefined}
-      enhanced showScrollbar={false} bounces={false} refresherEnabled={false}
+      scrollWithAnimation enhanced showScrollbar={false} bounces={false} refresherEnabled={false}
       scrollY={!evidence && !confirmExit}
       scrollTop={screen.name === 'mistakeBook' ? mistakeBook.scrollTop : undefined}
       onScroll={(event) => {
