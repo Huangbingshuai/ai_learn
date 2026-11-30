@@ -170,7 +170,7 @@ function AttemptQuestionPicker({ attempt, currentIndex, onSelect, onOpenChange }
     isAnswered: answered.has(index),
     isCorrect: correct.has(index),
   }))
-  return <QuestionNumberPicker key={currentIndex} items={items} currentQuestionId={String(currentIndex)} onSelect={onSelect} onOpenChange={onOpenChange} />
+  return <QuestionNumberPicker items={items} currentQuestionId={String(currentIndex)} onSelect={onSelect} onOpenChange={onOpenChange} />
 }
 
 function attemptOutcomes(attempt: ActiveAttempt): ('correct' | 'wrong' | '')[] {
