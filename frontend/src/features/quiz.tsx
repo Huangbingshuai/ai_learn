@@ -479,7 +479,7 @@ export function FeedbackScreen({ attempt, receipt, onEvidence, onOpen, onResult,
         onClick={() => { void markMastered() }}><Text>{mastering ? '正在移除…' : '已掌握'}</Text></Button>}</>}
       questionNavigation={attempt.purpose === 'LEARNING' && !practiceFingerprint && onNavigateQuestion
         ? <AttemptQuestionPicker attempt={attempt} currentIndex={receipt.question.index} onSelect={onNavigateQuestion} onOpenChange={onQuestionPickerToggle} /> : undefined} />
-    <ReceiptView receipt={receipt} onEvidence={onEvidence} showIllustration={false} />
+    <ReceiptView receipt={receipt} onEvidence={onEvidence} />
     <View className='quiz-actions'>
       {error && <ErrorNote>{error}</ErrorNote>}
       {(practicePosition ? practicePosition.index > 0 : receipt.question.index > 0) ? <View className='feedback-navigation'>

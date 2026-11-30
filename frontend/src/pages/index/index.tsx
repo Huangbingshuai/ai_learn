@@ -562,22 +562,27 @@ export default function Index() {
           onNavigateQuestion={screen.name === 'quiz' ? (index) => { void navigateAttemptQuestion(screen.attempt, index) } : undefined}
           onQuestionPickerToggle={onQuestionPickerToggle}
           onRegenerate={() => launchGeneration(screen.attempt.topicTitle)} onAnswer={(receipt) => {
-          if (screen.name === 'mistakeQuiz' && mistakeQueue.current) mistakeQueue.current.receipts[mistakeQueue.current.index] = receipt
+          const currentQuestion = screen.attempt.question
+          const answerReceipt = currentQuestion.questionId === receipt.question.questionId
+            && currentQuestion.illustration
+            ? { ...receipt, question: { ...receipt.question, illustration: currentQuestion.illustration } }
+            : receipt
+          if (screen.name === 'mistakeQuiz' && mistakeQueue.current) mistakeQueue.current.receipts[mistakeQueue.current.index] = answerReceipt
           void api.profile().then(applyProfile).catch(() => {})
           const answered = new Set(screen.attempt.answeredQuestionIndexes ?? [])
-          answered.add(receipt.question.index)
+          answered.add(answerReceipt.question.index)
           const correct = new Set(screen.attempt.correctQuestionIndexes ?? [])
-          if (receipt.isCorrect) correct.add(receipt.question.index)
-          else correct.delete(receipt.question.index)
+          if (answerReceipt.isCorrect) correct.add(answerReceipt.question.index)
+          else correct.delete(answerReceipt.question.index)
           const nextAttempt: ActiveAttempt = {
             ...screen.attempt,
-            answeredCount: receipt.answeredCount,
+            answeredCount: answerReceipt.answeredCount,
             answeredQuestionIndexes: [...answered].sort((a, b) => a - b),
             correctQuestionIndexes: [...correct].sort((a, b) => a - b),
-            status: receipt.recordId ? 'PASSED' : 'ACTIVE',
-            recordId: receipt.recordId ?? undefined,
+            status: answerReceipt.recordId ? 'PASSED' : 'ACTIVE',
+            recordId: answerReceipt.recordId ?? undefined,
           }
-          setScreen({ name: screen.name === 'mistakeQuiz' ? 'mistakeFeedback' : 'feedback', attempt: nextAttempt, receipt, practiceFingerprint: screen.practiceFingerprint })
+          setScreen({ name: screen.name === 'mistakeQuiz' ? 'mistakeFeedback' : 'feedback', attempt: nextAttempt, receipt: answerReceipt, practiceFingerprint: screen.practiceFingerprint })
         }} />
       case 'feedback':
       case 'mistakeFeedback':
