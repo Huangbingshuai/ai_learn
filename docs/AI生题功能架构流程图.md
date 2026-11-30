@@ -34,6 +34,7 @@ flowchart TD
     NQ_REJECT --> REJECT
     IS_ALLOWED -->|是| DISPATCH{按 source 分派}
     NQ_ALLOW --> DISPATCH
+    NQ_CLASSIFY -. 分类服务不可用 .-> WORKER_ERROR
 
     subgraph TOPIC_FLOW[TOPIC：主题 / 已保存主题]
         direction TB
@@ -122,6 +123,9 @@ flowchart TD
         W_ASSESS --> W_GEN[generate_webpage_quiz]
         W_GEN --> W_REVIEW[review_webpage_quiz<br/>结构校验、独立核验、必要时修复一次]
         W_REVIEW --> W_FINAL[finalize_webpage<br/>筛选已引用证据]
+        W_FETCH -. 读取失败 .-> W_ERROR[抛出 AIError]
+        W_ASSESS -. 正文或证据不足 .-> W_ERROR
+        W_REVIEW -. 无题目通过核验 .-> W_ERROR
     end
 
     DISPATCH -->|TOPIC| T_PREP
@@ -152,6 +156,7 @@ flowchart TD
     T_ERROR --> WORKER_ERROR
     V_ERROR --> WORKER_ERROR
     V_UNSUPPORTED --> WORKER_ERROR
+    W_ERROR --> WORKER_ERROR
 
     PUBLISH[Worker._publish_generation<br/>题目插图 / RAG 原图关联（可选）] --> LEASE{lease token 仍有效?}
     LEASE -->|是| TX[事务写入 Quiz + 证据<br/>更新 SavedTopic 并置 SUCCEEDED]
@@ -161,7 +166,10 @@ flowchart TD
     POLL --> API
     API --> UI
     API --> RESULT[成功后打开题组并开始答题]
-    WORKER_ERROR[Worker 错误处理<br/>可重试错误退避重排 / 终态写 FAILED]
+    WORKER_ERROR[Worker 错误处理]
+    WORKER_ERROR -->|可重试：退避后重新排队| RETRY[状态恢复 QUEUED<br/>设置 next_run_at]
+    RETRY --> JOB
+    WORKER_ERROR -->|不可重试 / 预算耗尽 / 过期| FAILED[FAILED<br/>保存错误码与用户提示]
     CLAIM -. 租约过期后重新领取并恢复 checkpoint .-> JOB
 ```
 
