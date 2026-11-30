@@ -45,17 +45,23 @@ async function transport({ path, method = 'GET', data, idempotencyKey }: Request
   }
 }
 
-function uploadTransport(path: string, filePath: string, originalFilename: string, token: string, onProgress?: (value: number) => void) {
+function uploadTransport(
+  path: string,
+  filePath: string,
+  formData: Record<string, string>,
+  token: string,
+  onProgress?: (value: number) => void,
+) {
   return new Promise<{ statusCode: number; data: unknown }>((resolve, reject) => {
     if (!__QINGZHI_API_BASE_URL__) {
       reject(new RequestError('CONFIGURATION', '学习服务暂未配置，请稍后再试。', 0))
       return
     }
     const task = Taro.uploadFile({
-      url: `${__QINGZHI_API_BASE_URL__}${path}?original_filename=${encodeURIComponent(originalFilename)}`,
+      url: `${__QINGZHI_API_BASE_URL__}${path}`,
       filePath,
       name: 'file',
-      formData: { original_filename: originalFilename },
+      formData,
       header: { Authorization: `Bearer ${token}` },
       success(response) {
         let data: unknown = response.data
@@ -70,6 +76,17 @@ function uploadTransport(path: string, filePath: string, originalFilename: strin
     })
     task.onProgressUpdate(({ progress }) => onProgress?.(progress))
   })
+}
+
+async function uploadWithSession<T>(path: string, filePath: string, formData: Record<string, string>, onProgress?: (value: number) => void): Promise<T> {
+  let current = await request.session()
+  let response = await uploadTransport(path, filePath, formData, current.accessToken, onProgress)
+  if (response.statusCode === 401) {
+    request.clearSession()
+    current = await request.session()
+    response = await uploadTransport(path, filePath, formData, current.accessToken, onProgress)
+  }
+  return readResponse<T>(response)
 }
 
 let businessSession = readSaved<Session>(SESSION_KEY)
@@ -136,7 +153,7 @@ export const api = {
     return promise
   },
   knowledgeDocument: (id: string) => request<KnowledgeDocument>({ path: `/v1/knowledge-documents/${encodeURIComponent(id)}` }),
-  knowledgeDocumentContent: (id: string) => request<{ documentId: string; filename: string; content: string }>({ path: `/v1/knowledge-documents/${encodeURIComponent(id)}/content` }),
+  knowledgeDocumentContent: (id: string) => request<KnowledgeDocumentContent>({ path: `/v1/knowledge-documents/${encodeURIComponent(id)}/content` }),
   renameKnowledgeDocument: async (id: string, filename: string) => {
     const document = await request<KnowledgeDocument>({
       path: `/v1/knowledge-documents/${encodeURIComponent(id)}`,
@@ -147,14 +164,9 @@ export const api = {
     return document
   },
   uploadKnowledgeDocument: async (filePath: string, originalFilename: string, onProgress?: (value: number) => void) => {
-    let current = await request.session()
-    let response = await uploadTransport('/v1/knowledge-documents', filePath, originalFilename, current.accessToken, onProgress)
-    if (response.statusCode === 401) {
-      request.clearSession()
-      current = await request.session()
-      response = await uploadTransport('/v1/knowledge-documents', filePath, originalFilename, current.accessToken, onProgress)
-    }
-    const document = readResponse<KnowledgeDocument>(response)
+    const document = await uploadWithSession<KnowledgeDocument>('/v1/knowledge-documents', filePath, {
+      original_filename: originalFilename,
+    }, onProgress)
     cacheKnowledgeDocument(document)
     return document
   },
@@ -214,14 +226,16 @@ export const api = {
   job: (id: string) => request<GenerationJob>({ path: `/v1/generation-jobs/${encodeURIComponent(id)}` }),
   currentJob: () => request<GenerationJob | null>({ path: '/v1/generation-jobs/current' }),
   activeAttempts: () => request<{ items: Attempt[] }>({ path: '/v1/attempts/active' }),
-  saveDraft: (attemptId: string, selectedOptionIds: string[]) => request<Attempt>({
-    path: `/v1/attempts/${encodeURIComponent(attemptId)}/draft`, method: 'PUT', data: { selectedOptionIds },
+  saveDraft: (attemptId: string, selectedOptionIds: string[], questionIndex?: number) => request<Attempt>({
+    path: `/v1/attempts/${encodeURIComponent(attemptId)}/draft${questionIndex === undefined ? '' : `?questionIndex=${questionIndex}`}`, method: 'PUT', data: { selectedOptionIds },
   }),
   startAttempt: (quizId: string, idempotencyKey: string) => request<Attempt>({
     path: '/v1/attempts', method: 'POST', data: { quizId } satisfies BodyFor<'/v1/attempts', 'post'>, idempotencyKey,
   }),
   latestAttempt: (quizId: string) => request<Attempt>({ path: `/v1/quizzes/${encodeURIComponent(quizId)}/latest-attempt` }),
-  attempt: (id: string) => request<Attempt>({ path: `/v1/attempts/${encodeURIComponent(id)}` }),
+  attempt: (id: string, questionIndex?: number) => request<Attempt>({
+    path: `/v1/attempts/${encodeURIComponent(id)}${questionIndex === undefined ? '' : `?questionIndex=${questionIndex}`}`,
+  }),
   answer: (attemptId: string, questionId: string, selectedOptionIds: string[]) => request<AnswerReceipt>({
     path: `/v1/attempts/${encodeURIComponent(attemptId)}/answers/${encodeURIComponent(questionId)}`,
     method: 'PUT', data: { selectedOptionIds } satisfies BodyFor<'/v1/attempts/{attempt_id}/answers/{question_id}', 'put'>,
@@ -276,6 +290,21 @@ export type KnowledgeDocument = {
   errorMessage?: string | null
   createdAt: string
   updatedAt: string
+}
+
+export type KnowledgeDocumentContentBlock = {
+  type: 'text' | 'image' | 'placeholder'
+  text?: string | null
+  url?: string | null
+  mimeType?: string | null
+  alt?: string | null
+}
+
+export type KnowledgeDocumentContent = {
+  documentId: string
+  filename: string
+  content: string
+  blocks?: KnowledgeDocumentContentBlock[]
 }
 
 export type TopicInput =

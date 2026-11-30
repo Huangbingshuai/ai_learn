@@ -709,6 +709,10 @@ export interface components {
             purpose: "LEARNING" | "PRACTICE";
             /** Answeredcount */
             answeredCount: number;
+            /** Answeredquestionindexes */
+            answeredQuestionIndexes: number[];
+            /** Correctquestionindexes */
+            correctQuestionIndexes: number[];
             /** Totalquestions */
             totalQuestions: number;
             question?: components["schemas"]["QuestionView"] | null;
@@ -851,12 +855,12 @@ export interface components {
         FavoriteView: {
             /** Fingerprint */
             fingerprint: string;
-            /** Questioncreatedat */
-            questionCreatedAt: string | null;
             /** Topickey */
             topicKey: string;
             /** Topictitle */
             topicTitle: string;
+            /** Questioncreatedat */
+            questionCreatedAt: string | null;
         };
         /** GenerateQuiz */
         GenerateQuiz: {
@@ -891,7 +895,7 @@ export interface components {
              */
             source: "TOPIC" | "RAG" | "VIDEO" | "WEBPAGE";
             /** Phase */
-            phase?: ("NO_QUIZ_ASSESSMENT" | "RESOLVING_TOPIC" | "READING_SOURCES" | "RESOLVING_VIDEO" | "READING_CAPTIONS" | "TRANSCRIBING_AUDIO" | "FETCHING_WEBPAGE" | "EXTRACTING_WEBPAGE" | "GENERATING" | "VERIFYING") | null;
+            phase?: ("RESOLVING_TOPIC" | "READING_SOURCES" | "RESOLVING_VIDEO" | "READING_CAPTIONS" | "TRANSCRIBING_AUDIO" | "FETCHING_WEBPAGE" | "EXTRACTING_WEBPAGE" | "GENERATING" | "VERIFYING" | "NO_QUIZ_ASSESSMENT") | null;
             /** Studyscope */
             studyScope?: ("FOCUSED" | "WHOLE_DOCUMENT" | "WHOLE_PAGE") | null;
             /** Coverageprogress */
@@ -1022,6 +1026,20 @@ export interface components {
             /** Coinbalance */
             coinBalance: number;
         };
+        /** QuestionIllustrationView */
+        QuestionIllustrationView: {
+            /** Url */
+            url: string;
+            /**
+             * Mimetype
+             * @constant
+             */
+            mimeType: "image/png";
+            /** Width */
+            width?: number | null;
+            /** Height */
+            height?: number | null;
+        };
         /** QuestionView */
         QuestionView: {
             /** Questionid */
@@ -1039,6 +1057,7 @@ export interface components {
             index: number;
             /** Aigenerated */
             aiGenerated: boolean;
+            illustration?: components["schemas"]["QuestionIllustrationView"] | null;
         };
         /** QuizView */
         QuizView: {
@@ -2198,7 +2217,9 @@ export interface operations {
     };
     read_attempt_v1_attempts__attempt_id__get: {
         parameters: {
-            query?: never;
+            query?: {
+                questionIndex?: number | null;
+            };
             header?: never;
             path: {
                 attempt_id: string;
@@ -2265,7 +2286,9 @@ export interface operations {
     };
     save_attempt_draft_v1_attempts__attempt_id__draft_put: {
         parameters: {
-            query?: never;
+            query?: {
+                questionIndex?: number | null;
+            };
             header?: never;
             path: {
                 attempt_id: string;

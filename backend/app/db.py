@@ -70,6 +70,53 @@ class KnowledgeDocument(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class KnowledgeDocumentImage(Base):
+    """Private image assets referenced by a knowledge document's source content."""
+
+    __tablename__ = "knowledge_document_images"
+    __table_args__ = (
+        UniqueConstraint(
+            "document_id", "source_reference", name="uq_knowledge_document_image_reference"
+        ),
+        Index("ix_knowledge_document_images_owner_document", "user_id", "document_id"),
+        Index("ix_knowledge_document_images_document", "document_id"),
+    )
+
+    id: Mapped[str] = mapped_column(Uuid(as_uuid=False), primary_key=True, default=new_id)
+    document_id: Mapped[str | None] = mapped_column(
+        ForeignKey("knowledge_documents.id", ondelete="SET NULL"), nullable=True
+    )
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    source_reference: Mapped[str] = mapped_column(String(1024), nullable=False)
+    original_filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    object_key: Mapped[str] = mapped_column(String(512), nullable=False)
+    media_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class KnowledgeDocumentImageCaption(Base):
+    """Private semantic captions used only to rebuild the document's text index."""
+
+    __tablename__ = "knowledge_document_image_captions"
+    __table_args__ = (
+        UniqueConstraint(
+            "document_id", "source_reference", name="uq_knowledge_document_image_caption_reference"
+        ),
+        Index("ix_knowledge_document_image_captions_owner_document", "user_id", "document_id"),
+    )
+
+    id: Mapped[str] = mapped_column(Uuid(as_uuid=False), primary_key=True, default=new_id)
+    document_id: Mapped[str] = mapped_column(ForeignKey("knowledge_documents.id", ondelete="CASCADE"))
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    source_reference: Mapped[str] = mapped_column(String(1024), nullable=False)
+    image_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    caption: Mapped[str] = mapped_column(Text, nullable=False)
+    model: Mapped[str] = mapped_column(String(128), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class DocumentProcessingJob(Base):
     __tablename__ = "document_processing_jobs"
     __table_args__ = (
@@ -411,6 +458,9 @@ class Attempt(Base):
     correct_count: Mapped[int] = mapped_column(Integer, default=0)
     draft_option_ids: Mapped[list[str]] = mapped_column(
         JSONB, default=list, server_default=text("'[]'::jsonb")
+    )
+    draft_answers: Mapped[dict[str, list[str]]] = mapped_column(
+        JSONB, default=dict, server_default=text("'{}'::jsonb")
     )
     purpose: Mapped[str] = mapped_column(String(12), default="LEARNING", server_default="LEARNING")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
