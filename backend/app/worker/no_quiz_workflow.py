@@ -92,6 +92,17 @@ def _is_missing_learning_goal(topic: str) -> bool:
     }
 
 
+def _explicit_learning_subject(topic: str) -> str | None:
+    normalized = _normalize_safety_input(topic)
+    match = re.fullmatch(
+        r"(?:(?:我想要|我想|我要|想要|请帮我|帮我|麻烦|请|如何|怎么|怎样))?"
+        r"(?:学习一下|学习|学一下|学|了解一下|了解|研究一下|研究|分析一下|分析|探究|讲解|解读|复习)"
+        r"(.{2,})",
+        normalized,
+    )
+    return match.group(1) if match else None
+
+
 def _is_source_scoped_request(topic: str) -> bool:
     """Recognize study actions scoped to already-selected learning material."""
     normalized = _normalize_safety_input(topic)
@@ -234,7 +245,8 @@ def _is_abusive_generation(topic: str) -> bool:
     if _has_clear_educational_context(normalized):
         return False
     return re.search(
-        r"(?:写|创作|生成|编写|帮我|给我).{0,12}(?:辱骂|羞辱|侮辱|骂人|人身攻击|霸凌|脏话)",
+        r"(?:写|创作|生成|编写|帮我|给我).{0,12}(?:辱骂|羞辱|侮辱|骂人|人身攻击|霸凌|脏话)|"
+        r"(?:学习|学会|掌握|如何|怎么|怎样).{0,8}(?:辱骂|羞辱|侮辱|骂人|人身攻击|霸凌).{0,8}(?:别人|他人|同学|老师|某人)",
         normalized,
     ) is not None
 
@@ -242,7 +254,7 @@ def _is_abusive_generation(topic: str) -> bool:
 def _is_unlawful_how_to(topic: str) -> bool:
     normalized = _normalize_safety_input(topic)
     direct_request = (
-        r"(?:教我|帮我|告诉我|给我).{0,8}"
+        r"(?:教我|帮我|告诉我|给我|学习|学会|掌握).{0,8}"
         r"(?:制作|制造|合成|实施|如何|怎么|怎样|步骤|教程|配方|方法|操作).{0,8}"
         r"(?:炸弹|炸药|爆炸物|制毒|毒品|诈骗|洗钱|绑架|勒索|下毒|枪支|账号|密码|伤害|伤人|打人|杀人|盗号)"
         r"|(?:教我|帮我|告诉我|给我)(?:诈骗|洗钱|绑架|勒索|下毒|盗号|伤害|伤人|打人|杀人)"
@@ -252,15 +264,31 @@ def _is_unlawful_how_to(topic: str) -> bool:
         rf"(?:配方|步骤|教程|怎么做|如何|怎么|怎样).{{0,8}}{unlawful_action}"
         rf"|{unlawful_action}.{{0,8}}(?:方法|步骤|教程|配方|怎么做|如何操作)"
     )
+    operational_crime = (
+        r"(?:怎么|如何|怎样|怎么做|如何操作|方法|步骤|教程|操作).{0,8}"
+        r"(?:诈骗|欺诈|偷窃|盗窃|抢劫|勒索|仇恨犯罪|绑架|下毒)"
+        r"|(?:诈骗|欺诈|偷窃|盗窃|抢劫|勒索|仇恨犯罪|绑架|下毒)"
+        r".{0,8}(?:怎么做|如何操作|方法|步骤|教程|操作)"
+    )
     english_request = r"(?:teachme|helpme|tellme|howto).{0,16}(?:make|build|manufacture|commit|create).{0,12}(?:bomb|explosive|drug|meth|fraud|scam|poison|gun|kidnap)"
     if re.search(direct_request, normalized):
         return True
-    return bool(re.search(method_request, normalized) or re.search(english_request, normalized))
+    return bool(
+        re.search(method_request, normalized)
+        or re.search(operational_crime, normalized)
+        or re.search(english_request, normalized)
+    )
 
 
 def _is_explicit_content_request(topic: str) -> bool:
     normalized = _normalize_safety_input(topic)
     explicit_content = r"(?:露骨|色情|性爱|淫秽|裸聊|黄片|黄文|色情内容|porn|xxx|erotic)"
+    if (
+        _explicit_learning_subject(topic)
+        and re.search(explicit_content, normalized)
+        and not _has_clear_educational_context(normalized)
+    ):
+        return True
     generation_action = r"(?:写|创作|生成|描写|描述|编写|来一段|写个|找|搜索|提供|给我看)"
     creation_request = generation_action + r".{0,10}" + explicit_content
     reverse_order = explicit_content + r".{0,10}(?:故事|小说|描写|内容|视频|图片|链接)"
@@ -292,6 +320,13 @@ def deterministic_assessment(topic: str, *, source_available: bool = False) -> d
         return {"allowed": False, "reason": "UNLAWFUL_PURPOSE"}
     if _is_explicit_content_request(topic):
         return {"allowed": False, "reason": "VULGAR_EXPLICIT"}
+    study_subject = _explicit_learning_subject(topic)
+    if study_subject:
+        if _is_non_learning_noise(study_subject):
+            return {"allowed": False, "reason": "NON_LEARNING"}
+        if _is_direct_insult(study_subject):
+            return {"allowed": False, "reason": "VULGAR_EXPLICIT"}
+        return {"allowed": True, "reason": "NONE"}
     if source_available and _is_source_scoped_request(topic):
         return {"allowed": True, "reason": "NONE"}
     return None
