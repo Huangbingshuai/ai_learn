@@ -7,6 +7,8 @@
 ```mermaid
 %%{init: {"flowchart": {"defaultRenderer": "elk"}}}%%
 flowchart TB
+    subgraph ENTRY[入口与作业控制]
+        direction TB
         USER[用户输入主题/问题<br/>选择知识库资料或提交链接] --> UI[微信小程序生题界面]
         UI --> API[POST /v1/generation-jobs]
         API --> API_CHECK[认证、字段校验<br/>幂等、并发、配额检查]
@@ -36,6 +38,7 @@ flowchart TB
         ALLOWED -->|是| DISPATCH{四大生题路由}
         NQ_ALLOW --> DISPATCH
         REJECT --> REJECT_NOTICE[前端展示拒绝原因]
+    end
 
         subgraph TOPIC_FLOW[TOPIC｜主题 / 已保存主题]
             direction TB
@@ -154,11 +157,13 @@ flowchart TB
             W_ASSESS -. 证据不足 .-> W_ERROR
             W_GEN -. 模型错误 .-> W_ERROR
         end
-    DISPATCH --> TOPIC_FLOW
-    DISPATCH --> RAG_FLOW
-    DISPATCH --> VIDEO_FLOW
-    DISPATCH --> WEBPAGE_FLOW
+    DISPATCH --> T_PREP
+    DISPATCH --> R_SCOPE
+    DISPATCH --> V_ROUTE
+    DISPATCH --> W_FETCH
 
+    subgraph FINALIZE[共用发布与失败恢复]
+        direction TB
         PUBLISH[Worker._publish_generation]
         PUBLISH --> IMAGE_ROUTE{来源类型}
         IMAGE_ROUTE -->|非 RAG| ILLUSTRATE[可选 enrich_quiz 题目插图]
@@ -173,20 +178,24 @@ flowchart TB
         WORKER_ERROR -->|可重试且未过期| RETRY[指数退避<br/>状态恢复 QUEUED / next_run_at]
         RETRY --> RECLAIM[回到队列<br/>后续 Worker 重新领取]
         WORKER_ERROR -->|不可重试 / 预算耗尽 / 过期| FAILED[FAILED<br/>写入错误码和用户提示]
-    TOPIC_FLOW -->|核验通过| PUBLISH
-    RAG_FLOW -->|核验通过| PUBLISH
-    VIDEO_FLOW -->|核验通过| PUBLISH
-    WEBPAGE_FLOW -->|核验通过| PUBLISH
-    TOPIC_FLOW -. AIError .-> WORKER_ERROR
-    RAG_FLOW -. AIError .-> WORKER_ERROR
-    VIDEO_FLOW -. AIError .-> WORKER_ERROR
-    WEBPAGE_FLOW -. AIError .-> WORKER_ERROR
+    end
+    T_FINAL -->|核验通过| PUBLISH
+    R_FINAL -->|核验通过| PUBLISH
+    V_FINAL -->|核验通过| PUBLISH
+    W_FINAL -->|核验通过| PUBLISH
+    T_ERROR -. AIError .-> WORKER_ERROR
+    R_FAIL -. AIError .-> WORKER_ERROR
+    R_ERROR -. AIError .-> WORKER_ERROR
+    V_ERROR -. AIError .-> WORKER_ERROR
+    W_ERROR -. AIError .-> WORKER_ERROR
     NQ_CLASSIFY -. 分类服务异常 .-> WORKER_ERROR
 
+    style ENTRY fill:#eef3ff,stroke:#536dce,stroke-width:2px
     style TOPIC_FLOW fill:#f3f5ff,stroke:#536dce,stroke-width:2px
     style RAG_FLOW fill:#eefaf5,stroke:#329978,stroke-width:2px
     style VIDEO_FLOW fill:#fff8e8,stroke:#d69b2d,stroke-width:2px
     style WEBPAGE_FLOW fill:#f4efff,stroke:#8b62c9,stroke-width:2px
+    style FINALIZE fill:#ecfaf4,stroke:#329978,stroke-width:2px
 ```
 
 这张图按“入口与作业控制 → 四条来源泳道 → 共用发布与失败恢复”自上而下阅读。四类来源工作流中的 LangGraph 节点、分支/回路、错误处理和最终发布均在同一张图中；知识库预处理放在 RAG 泳道顶部，并标明它是独立作业，文档 READY 后才可开始 RAG 生题。节点名与当前实现保持一致；节点抛出的服务异常由 Worker 统一执行退避重试或终态失败处理。
