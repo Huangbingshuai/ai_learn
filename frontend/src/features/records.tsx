@@ -1,4 +1,4 @@
-import { Button, Image, Text, View } from '@tarojs/components'
+import { Button, Text, View } from '@tarojs/components'
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api/client'
 import { messageForError, RequestError } from '../api/request'
@@ -8,17 +8,17 @@ import thoughtful from '../assets/student-thoughtful.webp'
 import discover from '../assets/student-discover.webp'
 import confident from '../assets/student-confident.webp'
 import celebrate from '../assets/student-celebrate.webp'
-import { Action, ComicRow, ErrorNote, StatusPanel } from '../components/comic'
-import { FIRST_POLL_DELAY, formatCompletionDate, makeKey, nextPollDelay, questionTypeLabels } from './flow'
+import { Action, ComicRow, ErrorNote, LoadingPanel, QuestionNumberPicker, StatusPanel } from '../components/comic'
+import { FIRST_POLL_DELAY, formatCompletionDate, formatDateDivider, formatTimeOnly, makeKey, nextPollDelay, questionTypeLabels } from './flow'
 import { ProgressMeter, ReceiptView } from './quiz'
 import { resultTier, resultTitles } from './result-style'
+import { OutfitImage, type OutfitPose } from './outfits'
 
 const resultPortraits = { explore: thoughtful, discover, progress: happy, excellent: confident, perfect: celebrate }
+const resultPoses: Record<keyof typeof resultPortraits, OutfitPose> = { explore: 'thoughtful', discover: 'discover', progress: 'happy', excellent: 'confident', perfect: 'celebrate' }
 
 function ResultBanner({ record, historical }: { record: LearningRecord; historical: boolean }) {
   const tier = resultTier(record.correctCount, record.totalQuestions)
-  const [imageFailed, setImageFailed] = useState(false)
-  useEffect(() => { setImageFailed(false) }, [record.recordId])
   return <View className={`result-banner result-${tier}${historical ? ' is-historical' : ''}`}>
     <View className='result-art' aria-hidden />
     <Text className='result-heading'>{resultTitles[tier]}</Text>
@@ -28,7 +28,7 @@ function ResultBanner({ record, historical }: { record: LearningRecord; historic
       {record.correctCount} / {record.totalQuestions}
     </Text>
     <Text className='result-line'>本次答对</Text>
-    {!imageFailed && <Image className='result-student' src={resultPortraits[tier]} mode='widthFix' aria-hidden onError={() => setImageFailed(true)} />}
+    <OutfitImage className='result-student' pose={resultPoses[tier]} fallback={resultPortraits[tier]} />
   </View>
 }
 
@@ -48,6 +48,9 @@ export function HistoryScreen({ onHome, onQuestionBank, onRecord }: {
   const [period, setPeriod] = useState<Period>('all')
   const [error, setError] = useState('')
   const [pending, setPending] = useState(true)
+  const [refreshingPeriod, setRefreshingPeriod] = useState(false)
+  const [filterError, setFilterError] = useState('')
+  const [requestedPeriod, setRequestedPeriod] = useState<Period>()
   const inFlight = useRef(false)
   const mounted = useRef(true)
 
@@ -57,11 +60,12 @@ export function HistoryScreen({ onHome, onQuestionBank, onRecord }: {
     return () => { mounted.current = false }
   }, [])
 
-  async function load(after?: string, selectedPeriod: Period = period) {
+  async function load(after?: string, selectedPeriod: Period = period, periodChange = false) {
     if (inFlight.current) return
     inFlight.current = true
     setPending(true)
     setError('')
+    if (periodChange) setFilterError('')
     try {
       const since = selectedPeriod === 'all'
         ? undefined
@@ -70,33 +74,48 @@ export function HistoryScreen({ onHome, onQuestionBank, onRecord }: {
       if (!mounted.current) return
       setItems((previous) => after ? [...previous, ...page.items] : page.items)
       setCursor(page.nextCursor ?? null)
+      if (!after) {
+        setPeriod(selectedPeriod)
+        setRequestedPeriod(undefined)
+        setFilterError('')
+      }
     } catch (problem) {
-      if (mounted.current) setError(messageForError(problem))
+      if (mounted.current) {
+        if (periodChange) setFilterError(messageForError(problem))
+        else setError(messageForError(problem))
+      }
     } finally {
       inFlight.current = false
-      if (mounted.current) setPending(false)
+      if (mounted.current) {
+        setPending(false)
+        if (periodChange) setRefreshingPeriod(false)
+      }
     }
   }
 
+  function changePeriod(next: Period) {
+    if (next === period || pending) return
+    setRequestedPeriod(next)
+    setRefreshingPeriod(true)
+    void load(undefined, next, true)
+  }
+
   if (!items.length) {
-    if (pending) return <StatusPanel title='正在加载学习记录…' />
+    if (pending) return <LoadingPanel />
     if (error) return <StatusPanel title='暂时无法查看记录'>
       <ErrorNote>{error}</ErrorNote>
       <Action onClick={() => { void load() }}>重新加载</Action>
     </StatusPanel>
     if (period !== 'all') return <>
-      <HistoryPeriodFilter period={period} periods={periods} onChange={(next) => {
-        setPeriod(next)
-        setItems([])
-        setCursor(null)
-        void load(undefined, next)
-      }} />
+      <HistoryPeriodFilter period={period} periods={periods} disabled={pending} onChange={changePeriod} />
+      {refreshingPeriod && <Text className='history-refreshing' aria-live='polite'>正在更新记录…</Text>}
+      {filterError && <View className='history-filter-error'><ErrorNote>筛选没成功，仍显示之前的记录。</ErrorNote>
+        <Action secondary onClick={() => { setRefreshingPeriod(true); void load(undefined, requestedPeriod ?? period, true) }}>重试</Action></View>}
       <StatusPanel title='这段时间还没有记录'>
         <Action secondary onClick={() => {
-          setPeriod('all')
-          setItems([])
-          setCursor(null)
-          void load(undefined, 'all')
+          setRequestedPeriod('all')
+          setRefreshingPeriod(true)
+          void load(undefined, 'all', true)
         }}>查看全部记录</Action>
       </StatusPanel>
     </>
@@ -109,18 +128,23 @@ export function HistoryScreen({ onHome, onQuestionBank, onRecord }: {
   }
 
   return <>
-    <HistoryPeriodFilter period={period} periods={periods} onChange={(next) => {
-      setPeriod(next)
-      setItems([])
-      setCursor(null)
-      void load(undefined, next)
-    }} />
+    <HistoryPeriodFilter period={period} periods={periods} disabled={pending} onChange={changePeriod} />
+    {refreshingPeriod && <Text className='history-refreshing' aria-live='polite'>正在更新记录…</Text>}
+    {filterError && <View className='history-filter-error'><ErrorNote>筛选没成功，仍显示之前的记录。</ErrorNote>
+      <Action secondary onClick={() => { setRefreshingPeriod(true); void load(undefined, requestedPeriod ?? period, true) }}>重试</Action></View>}
     <View className='comic-row-list history-list'>
-      {items.map((item, index) => <ComicRow key={item.recordId} mint={index === 0}
-        secondary={`${formatCompletionDate(item.completedAt)} · 答对 ${item.correctCount} / ${item.totalQuestions}`}
-        onClick={() => onRecord(item.recordId)}>
-        {item.topicTitle}
-      </ComicRow>)}
+      {items.map((item, index) => {
+        const date = formatDateDivider(item.completedAt)
+        const previousDate = index > 0 ? formatDateDivider(items[index - 1].completedAt) : null
+        return <View className='history-entry' key={`${period}:${item.recordId}`}>
+          {date !== previousDate && <Text className='topic-date-divider'>{date}</Text>}
+          <ComicRow mint={index === 0}
+            secondary={`${formatTimeOnly(item.completedAt)} · 答对 ${item.correctCount} / ${item.totalQuestions}`}
+            onClick={() => onRecord(item.recordId)}>
+            {item.topicTitle}
+          </ComicRow>
+        </View>
+      })}
     </View>
     {cursor && <View className='actions'>
       {error && <ErrorNote>{error}</ErrorNote>}
@@ -131,16 +155,17 @@ export function HistoryScreen({ onHome, onQuestionBank, onRecord }: {
   </>
 }
 
-function HistoryPeriodFilter({ period, periods, onChange }: {
+function HistoryPeriodFilter({ period, periods, disabled, onChange }: {
   period: 'all' | '7d' | '30d'
   periods: { id: 'all' | '7d' | '30d'; label: string }[]
+  disabled: boolean
   onChange: (period: 'all' | '7d' | '30d') => void
 }) {
   return <View className='history-filter' aria-label='按时间筛选学习记录'>
     <View className='history-filter-options'>
       {periods.map((option) => <Button key={option.id}
         className={`ui-button history-filter-option${period === option.id ? ' selected' : ''}`}
-        hoverClass='row-press' aria-pressed={period === option.id}
+        hoverClass='row-press' aria-pressed={period === option.id} disabled={disabled}
         onClick={() => onChange(option.id)}>
         <Text>{option.label}</Text>
       </Button>)}
@@ -157,6 +182,8 @@ type RecordScreenProps = {
   cache: Map<string, LearningRecord>
   onMistakes: () => void
   onReview: (id: string) => void
+  onQuestionPickerToggle?: (open: boolean) => void
+  onReturnToQuestions: (record: LearningRecord) => void
   onEvidence: (evidence: Evidence[]) => void
   onHome: () => void
   onHistory: () => void
@@ -167,8 +194,8 @@ function pendingSummary(summary: AiSummary) {
   return summary.status === 'QUEUED' || summary.status === 'RUNNING'
 }
 
-export function RecordScreen({ recordId, mode, questionId, visible, cache,
-  onMistakes, onReview, onEvidence, onHome, onHistory, onBack }: RecordScreenProps) {
+export function RecordScreen({ recordId, mode, questionId, visible, cache, onReturnToQuestions,
+  onMistakes, onReview, onQuestionPickerToggle, onEvidence, onHome, onHistory, onBack }: RecordScreenProps) {
   const [record, setRecord] = useState(() => cache.get(recordId))
   const [loadError, setLoadError] = useState('')
   const [retryError, setRetryError] = useState('')
@@ -240,12 +267,11 @@ export function RecordScreen({ recordId, mode, questionId, visible, cache,
     }
   }
 
-  if (!record) return <StatusPanel title={loadError ? '暂时无法查看记录' : '正在加载学习结果…'}>
-    {loadError && <>
+  if (!record && loadError) return <StatusPanel title='暂时无法查看记录'>
       <ErrorNote>{loadError}</ErrorNote>
       <Action onClick={() => setReload((revision) => revision + 1)}>重新加载</Action>
-    </>}
   </StatusPanel>
+  if (!record) return <LoadingPanel />
 
   if (mode === 'mistakes') {
     const mistakes = record.answers.filter((answer) => !answer.isCorrect)
@@ -269,7 +295,15 @@ export function RecordScreen({ recordId, mode, questionId, visible, cache,
     </StatusPanel>
     return <>
       <ProgressMeter title={record.topicTitle} index={receipt.question.index}
-        total={record.totalQuestions} completed={record.totalQuestions} />
+        total={record.totalQuestions} completed={record.totalQuestions}
+        outcomes={record.answers.map((answer) => answer.isCorrect ? 'correct' : 'wrong')}
+        questionNavigation={<QuestionNumberPicker
+          key={receipt.question.questionId}
+          items={record.answers.map((answer) => ({ questionId: answer.question.questionId, index: answer.question.index, isCorrect: answer.isCorrect }))}
+          currentQuestionId={receipt.question.questionId} onSelect={(index) => {
+            const target = record.answers.find((answer) => answer.question.index === index)
+            if (target) onReview(target.question.questionId)
+          }} onOpenChange={onQuestionPickerToggle} />} />
       <ReceiptView receipt={receipt} onEvidence={onEvidence} />
       <View className='actions'><Action secondary onClick={onBack}>返回本次回顾</Action></View>
     </>
@@ -277,6 +311,9 @@ export function RecordScreen({ recordId, mode, questionId, visible, cache,
 
   const wrongCount = record.totalQuestions - record.correctCount
   return <>
+    {mode === 'result' && record.answers.length > 0 && <View className='result-return-row'>
+      <Button className='result-return-tag ui-button' hoverClass='row-press' onClick={() => onReturnToQuestions(record)}>‹ 返回题目</Button>
+    </View>}
     <ResultBanner record={record} historical={mode === 'record'} />
     <View className='result-stats-card'>
       <View className='result-stat'><Text className='result-stat-label'>正确率</Text><Text className='result-stat-value'>{record.totalQuestions ? Math.round(record.correctCount / record.totalQuestions * 100) : 0}%</Text></View>
@@ -297,7 +334,7 @@ export function RecordScreen({ recordId, mode, questionId, visible, cache,
 
 function EvidenceLink({ evidence, onEvidence }: { evidence: Evidence[]; onEvidence: (evidence: Evidence[]) => void }) {
   if (!evidence.length) return null
-  return <Button className='summary-link ui-button' hoverClass='none'
+  return <Button className='summary-link ui-button' hoverClass='row-press'
     onClick={() => onEvidence(evidence)}>查看出处</Button>
 }
 
@@ -318,8 +355,8 @@ function Summary({ record, wrongCount, onReview, onEvidence, retrying, loadError
     <View className='summary-heading'>
       <Text className='h2'>AI 学习总结</Text>
     </View>
-    {pendingSummary(aiSummary) && <View className='summary-loading'><View className='summary-loading-dot' /><Text>正在整理学习总结</Text></View>}
-    {aiSummary.status === 'FAILED' && <>
+    {pendingSummary(aiSummary) && <View key='summary-pending' className='summary-state summary-loading'><View className='summary-loading-dot' /><Text>正在整理学习总结</Text></View>}
+    {aiSummary.status === 'FAILED' && <View key='summary-failed' className='summary-state summary-failed'>
       <Text className='summary-copy'>{aiSummary.error?.retryable
         ? '这次总结暂时没生成。可以重试，基础结果已保留。'
         : '这次总结没有生成。基础结果和错题仍然可以查看。'}</Text>
@@ -327,11 +364,11 @@ function Summary({ record, wrongCount, onReview, onEvidence, retrying, loadError
       {aiSummary.error?.retryable && <Action secondary disabled={retrying} onClick={onRetry}>
         {retrying ? '正在重试…' : '重试生成总结'}
       </Action>}
-    </>}
-    {loadError && <View className='summary-error'>
+    </View>}
+    {loadError && <View className='summary-state summary-error'>
       <ErrorNote>{loadError}</ErrorNote><Action secondary onClick={onRefresh}>重新检查总结</Action>
     </View>}
-    {ready && <>
+    {ready && <View key='summary-ready' className='summary-state summary-ready'>
       <SummaryList title='知识回顾' entries={ready.knowledgeReview} record={record} onReview={onReview} onEvidence={onEvidence} />
       {wrongCount > 0
         ? <SummaryList title='易错点' entries={ready.mistakeNotes} record={record} onReview={onReview} onEvidence={onEvidence} />
@@ -340,7 +377,7 @@ function Summary({ record, wrongCount, onReview, onEvidence, retrying, loadError
         </View>}
       <SummaryList title={wrongCount > 0 ? '复习建议' : '巩固建议'} entries={ready.reviewSuggestions}
         record={record} onReview={onReview} onEvidence={onEvidence} />
-    </>}
+    </View>}
   </View>
 }
 
@@ -368,7 +405,7 @@ function SummaryList({ title, entries, record, onReview, onEvidence }: {
           <View className='summary-item-copy'>
             <Text>{entry.text}</Text>
             {answers.map(({ question }) => <Button className='summary-link ui-button' key={question.questionId}
-              hoverClass='none' onClick={() => onReview(question.questionId)}>查看第 {question.index + 1} 题</Button>)}
+              hoverClass='row-press' onClick={() => onReview(question.questionId)}>查看第 {question.index + 1} 题</Button>)}
             <EvidenceLink evidence={evidence} onEvidence={onEvidence} />
           </View>
         </View>

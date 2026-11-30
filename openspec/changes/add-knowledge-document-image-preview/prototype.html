@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>知识库文档图片预览原型</title>
+  <style>
+    :root { --ink:#24203b; --muted:#564a60; --paper:#fff9ef; --white:#fffdf8; --blue:#343fc4; --warm:#ffd668; --mint:#8de3ce; --line:#d8cbd8 }
+    * { box-sizing:border-box }
+    body { margin:0; padding:28px; color:var(--ink); background:#eee8df; font:15px/1.5 "PingFang SC","Microsoft YaHei",sans-serif }
+    h1,.intro { max-width:760px; margin:0 auto }
+    h1 { font-size:22px }
+    .intro { margin-bottom:22px; color:var(--muted) }
+    .gallery { display:flex; justify-content:center; align-items:flex-start; gap:24px; flex-wrap:wrap }
+    .concept { width:min(310px,94vw) }
+    .concept-title { margin:0 0 8px; font-size:14px }
+    .phone { position:relative; height:670px; overflow:hidden; border:1px solid #9e93a0; border-radius:35px; background:var(--paper); box-shadow:0 10px 28px #3020442b }
+    .status { height:38px; padding:8px 17px 0; display:flex; justify-content:space-between; font-size:12px }
+    .header { height:52px; display:flex; align-items:center; padding:0 16px; border-bottom:1px solid var(--ink); font-size:21px; font-weight:900 }
+    .content { padding:17px 13px; }
+    .upload-card { display:flex; align-items:center; gap:11px; min-height:87px; padding:12px; border:1px dashed var(--blue); border-radius:12px; background:#f0f1ff }
+    .plus { flex:none; width:42px; height:42px; display:grid; place-items:center; border:1px solid var(--ink); border-radius:12px; background:var(--warm); font-size:24px; font-weight:700 }
+    .upload-meta { min-width:0; flex:1 }
+    .upload-meta strong { display:block; font-size:15px }
+    .upload-meta small { color:var(--muted); font-size:11px }
+    .file-select { padding:8px 10px; border:1px solid var(--ink); border-radius:8px; background:var(--white); font-size:12px; font-weight:800; white-space:nowrap }
+    .hint { margin:8px 2px 0; color:var(--muted); font-size:10px }
+    .section-head { display:flex; justify-content:space-between; margin:22px 0 10px; font-weight:900 }
+    .doc-card { display:flex; align-items:center; gap:10px; padding:12px; border:1px solid var(--line); border-radius:12px; background:var(--white) }
+    .badge { display:grid; flex:none; width:40px; height:47px; place-items:center; border:1px solid #ba9cf6; border-radius:8px; background:#f0eaff; color:#6339a2; font-size:12px; font-weight:800 }
+    .doc-info { min-width:0; flex:1 }
+    .doc-name { font-size:13px; font-weight:800 }
+    .doc-note { color:var(--muted); font-size:11px }
+    .pill { display:inline-block; margin-top:5px; padding:2px 8px; border-radius:20px; background:#dff3ed; color:#245c51; font-size:10px; font-weight:800 }
+    .tabs { position:absolute; right:0; bottom:0; left:0; height:47px; display:flex; align-items:center; justify-content:space-around; border-top:1px solid var(--ink); background:var(--paper); color:var(--muted); font-size:10px }
+    .tabs b { padding:4px 7px; border:1px solid var(--ink); border-radius:4px; background:var(--warm); color:var(--ink) }
+    .viewer { height:calc(100% - 137px); overflow:auto; padding:15px 16px; }
+    .sheet-head { display:flex; align-items:center; justify-content:space-between; margin:0 0 13px }
+    .sheet-head h2 { margin:0; font-size:17px }
+    .close { width:30px; height:30px; display:grid; place-items:center; border:1px solid var(--ink); border-radius:50%; background:var(--white); font-size:19px }
+    .viewer h3 { margin:10px 0 8px; font-size:14px }
+    .viewer p { margin:0 0 12px; color:#362e49; font-size:12px; line-height:1.8 }
+    .photo { margin:10px 0 13px; overflow:hidden; border:1px solid var(--ink); border-radius:10px 10px 3px 10px; background:#e1e6ff }
+    .photo svg { display:block; width:100%; height:140px }
+    .photo-caption { padding:5px 9px; color:var(--muted); font-size:10px }
+    @media (max-width:680px) { body { padding:18px 10px } .intro { font-size:13px } }
+  </style>
+</head>
+<body>
+  <h1>知识库图片预览 · 交互原型</h1>
+  <p class="intro">一次选择一份资料。PDF 和 DOCX 中的图片由 MinerU 自动提取；TXT 与 Markdown 按纯文本处理。</p>
+  <main class="gallery">
+    <section class="concept">
+      <h2 class="concept-title">状态一：选择单份资料</h2>
+      <div class="phone">
+        <div class="status"><span>9:41</span><span>◉　▰</span></div>
+        <div class="header">知识库</div>
+        <div class="content">
+          <div class="upload-card"><div class="plus">＋</div><div class="upload-meta"><strong>添加学习资料</strong><small>PDF、DOCX、TXT、Markdown</small></div><div class="file-select">选择文件</div></div>
+          <p class="hint">每次上传一份资料 · PDF、DOCX 图片自动提取</p>
+          <div class="section-head"><span>资料列表</span><small>最近添加　⌄</small></div>
+          <div class="doc-card"><div class="badge">DOCX</div><div class="doc-info"><div class="doc-name">湿地生态系统.docx</div><div class="doc-note">860 KB · 今天 14:28</div><span class="pill">● 已就绪 · 可用于出题</span></div></div>
+        </div>
+        <div class="tabs"><span>学习</span><span>题库</span><b>知识库</b><span>答题</span><span>我的</span></div>
+      </div>
+    </section>
+    <section class="concept">
+      <h2 class="concept-title">状态二：查看资料中的图文</h2>
+      <div class="phone">
+        <div class="status"><span>9:41</span><span>◉　▰</span></div>
+        <div class="header">知识库</div>
+        <div class="viewer">
+          <div class="sheet-head"><h2>湿地生态系统.docx</h2><div class="close">×</div></div>
+          <h3>湿地的生态功能</h3>
+          <p>湿地是陆地与水域相互作用形成的生态系统，具有蓄水调洪、净化水质、维持生物多样性等重要功能。</p>
+          <div class="photo">
+            <svg viewBox="0 0 280 140" role="img" aria-label="湿地分布图示意">
+              <rect width="280" height="140" fill="#e1e6ff"/><path d="M0 97 C35 62 58 100 90 77 S144 47 167 75 S219 102 280 57 V140 H0Z" fill="#8de3ce"/><path d="M0 114 C45 88 62 119 110 98 S177 78 209 102 S246 110 280 89 V140 H0Z" fill="#343fc4"/><path d="M33 26h60M46 19v27M220 23h34M231 16v36" stroke="#24203b" stroke-width="2"/><circle cx="68" cy="69" r="6" fill="#ffd668"/><circle cx="201" cy="64" r="6" fill="#fc8b72"/><path d="M130 34l9 18-9 17-9-17z" fill="#ffd668" stroke="#24203b" stroke-width="2"/>
+            </svg>
+            <div class="photo-caption">湿地分布示意图 · MinerU 提取</div>
+          </div>
+          <h3>水循环与水源涵养</h3>
+          <p>湿地可以滞留降水和地表径流，减缓洪峰，并通过土壤与植被共同过滤部分污染物。</p>
+        </div>
+        <div class="tabs"><span>学习</span><span>题库</span><b>知识库</b><span>答题</span><span>我的</span></div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

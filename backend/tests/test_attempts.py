@@ -1,5 +1,6 @@
 import json
 from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
 from datetime import timedelta
 from pathlib import Path
 
@@ -30,18 +31,38 @@ def play(client, login, database, settings):
     topic = get_topic_version("seasons", "v1")
     with database.begin() as db:
         job_id = new_id()
-        db.add(GenerationJob(
-            id=job_id, user_id=user_id, source="TOPIC", topic_key="seasons", topic_version="v1",
-            input_digest="a" * 64, idempotency_key="fixture-job", status="SUCCEEDED",
-            next_run_at=now, created_at=now, expires_at=now + timedelta(hours=1),
-            model_name="test-fixture", rules_version=RULES_VERSION,
-        ))
-        db.add(Quiz(
-            id=new_id(), job_id=job_id, user_id=user_id, topic_key="seasons", topic_title="测试题组",
-            content=validate_quiz(load_fixed_quiz(), topic).model_dump(mode="json"),
-            evidence=topic["evidence"], ai_generated=False, created_at=now,
-            expires_at=now + timedelta(hours=settings.quiz_hours), rules_version=RULES_VERSION,
-        ))
+        db.add(
+            GenerationJob(
+                id=job_id,
+                user_id=user_id,
+                source="TOPIC",
+                topic_key="seasons",
+                topic_version="v1",
+                input_digest="a" * 64,
+                idempotency_key="fixture-job",
+                status="SUCCEEDED",
+                next_run_at=now,
+                created_at=now,
+                expires_at=now + timedelta(hours=1),
+                model_name="test-fixture",
+                rules_version=RULES_VERSION,
+            )
+        )
+        db.add(
+            Quiz(
+                id=new_id(),
+                job_id=job_id,
+                user_id=user_id,
+                topic_key="seasons",
+                topic_title="测试题组",
+                content=validate_quiz(load_fixed_quiz(), topic).model_dump(mode="json"),
+                evidence=topic["evidence"],
+                ai_generated=False,
+                created_at=now,
+                expires_at=now + timedelta(hours=settings.quiz_hours),
+                rules_version=RULES_VERSION,
+            )
+        )
         quiz_id = db.scalar(select(Quiz.id).where(Quiz.job_id == job_id))
     attempt = client.post("/v1/attempts", json={"quizId": quiz_id}, headers=with_key("start"))
     assert attempt.status_code == 201, attempt.text
@@ -60,6 +81,7 @@ def test_attempt_projects_one_question_and_is_idempotent(client, play, login):
         "options",
         "index",
         "aiGenerated",
+        "illustration",
     }
     assert attempt["question"]["index"] == 0
     assert attempt["question"]["aiGenerated"] is False
@@ -113,8 +135,30 @@ def choose(client, headers, attempt_id, question_id, ids):
     )
 
 
-def test_unsubmitted_selection_is_saved_to_account_and_restored(client, play):
+def save_play_topic(client, headers, database):
+    from app.db import SavedTopic, utcnow
+
+    user_id = client.get("/v1/me", headers=headers).json()["userId"]
+    now = utcnow()
+    with database.begin() as db:
+        if db.get(SavedTopic, (user_id, "seasons")) is None:
+            db.add(
+                SavedTopic(
+                    user_id=user_id,
+                    topic_key="seasons",
+                    title="测试题组",
+                    original_input="测试题组",
+                    scope="仅供测试",
+                    evidence=[],
+                    evidence_at=now,
+                    updated_at=now,
+                )
+            )
+
+
+def test_unsubmitted_selection_is_saved_to_account_and_restored(client, play, database):
     headers, _, attempt = play
+    save_play_topic(client, headers, database)
     question = attempt["question"]
     selected = [question["options"][0]["optionId"]]
     saved = client.put(
@@ -132,19 +176,31 @@ def test_unsubmitted_selection_is_saved_to_account_and_restored(client, play):
     assert next_question["draftOptionIds"] == []
 
 
-def test_active_attempts_and_previous_answers_are_account_scoped(client, play, login, fixed_data, database):
+def test_active_attempts_and_previous_answers_are_account_scoped(
+    client, play, login, fixed_data, database
+):
     from app.db import SavedTopic, utcnow
 
     headers, _, attempt = play
     user_id = client.get("/v1/me", headers=headers).json()["userId"]
     now = utcnow()
     with database.begin() as db:
-        db.add(SavedTopic(
-            user_id=user_id, topic_key="seasons", title="测试题组", original_input="测试题组",
-            scope="仅供测试", evidence=[], evidence_at=now, updated_at=now,
-        ))
+        db.add(
+            SavedTopic(
+                user_id=user_id,
+                topic_key="seasons",
+                title="测试题组",
+                original_input="测试题组",
+                scope="仅供测试",
+                evidence=[],
+                evidence_at=now,
+                updated_at=now,
+            )
+        )
     question = fixed_data["questions"][0]
-    submitted = choose(client, headers, attempt["attemptId"], question["questionId"], question["correctOptionIds"])
+    submitted = choose(
+        client, headers, attempt["attemptId"], question["questionId"], question["correctOptionIds"]
+    )
     assert submitted.status_code == 200
     active = client.get("/v1/attempts/active", headers=headers)
     assert active.status_code == 200
@@ -152,10 +208,16 @@ def test_active_attempts_and_previous_answers_are_account_scoped(client, play, l
     previous = client.get(f"/v1/attempts/{attempt['attemptId']}/answers/0", headers=headers)
     assert previous.status_code == 200
     assert previous.json()["question"]["questionId"] == question["questionId"]
-    assert client.get(f"/v1/attempts/{attempt['attemptId']}/answers/1", headers=headers).status_code == 404
-    assert client.get(
-        f"/v1/attempts/{attempt['attemptId']}/answers/0", headers=login("another-user")
-    ).status_code == 404
+    assert (
+        client.get(f"/v1/attempts/{attempt['attemptId']}/answers/1", headers=headers).status_code
+        == 404
+    )
+    assert (
+        client.get(
+            f"/v1/attempts/{attempt['attemptId']}/answers/0", headers=login("another-user")
+        ).status_code
+        == 404
+    )
 
 
 def test_active_attempts_hide_legacy_quizzes_without_a_saved_user_topic(client, play):
@@ -183,8 +245,9 @@ def finish(client, headers, attempt_id, fixed_data, *, wrong=False, skip_last=Fa
     return results
 
 
-def test_first_submission_is_locked_and_returns_sources(client, play, fixed_data):
+def test_first_submission_is_locked_and_returns_sources(client, play, fixed_data, database):
     headers, _, attempt = play
+    save_play_topic(client, headers, database)
     question = fixed_data["questions"][0]
     aid = attempt["attemptId"]
     qid = question["questionId"]
@@ -271,7 +334,9 @@ def test_wrong_answer_deducts_five_without_exceeding_balance(client, play, fixed
     headers, _, attempt = play
     current_question = attempt["question"]
     question = next(
-        item for item in fixed_data["questions"] if item["questionId"] == current_question["questionId"]
+        item
+        for item in fixed_data["questions"]
+        if item["questionId"] == current_question["questionId"]
     )
     user_id = client.get("/v1/me", headers=headers).json()["userId"]
     with database.begin() as db:
@@ -314,6 +379,44 @@ def test_concurrent_choices_share_the_first_receipt(client, play):
         )
     assert {result.pop("coinSettlementNew") for result in results} == {False, True}
     assert results[0] == results[1]
+
+
+def test_concurrent_answer_and_shop_redemption_share_balance_lock(
+    client, play, fixed_data, database
+):
+    from app.db import User
+
+    headers, _, attempt = play
+    user_id = client.get("/v1/me", headers=headers).json()["userId"]
+    with database.begin() as db:
+        db.get(User, user_id).coin_balance = 75
+    question = fixed_data["questions"][0]
+
+    def answer():
+        return choose(
+            client,
+            headers,
+            attempt["attemptId"],
+            question["questionId"],
+            question["correctOptionIds"],
+        )
+
+    def redeem():
+        return client.post(
+            "/v1/shop/redemptions",
+            headers={**headers, "Idempotency-Key": "race"},
+            json={"itemId": "lin", "expectedPrice": 80},
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        answer_future = pool.submit(answer)
+        redemption_future = pool.submit(redeem)
+        answer_result, redemption = answer_future.result(), redemption_future.result()
+    assert answer_result.status_code == 200
+    assert answer_result.json()["coinDelta"] == 10
+    assert redemption.status_code in (200, 409)
+    expected = 5 if redemption.status_code == 200 else 85
+    assert client.get("/v1/me", headers=headers).json()["coinBalance"] == expected
 
 
 def test_completion_is_atomic_and_scores_only_real_answers(client, play, fixed_data, database):
@@ -393,6 +496,63 @@ def test_history_snapshot_survives_quiz_removal_and_is_private(
     other = login("device-888888")
     assert client.get("/v1/records", headers=other).json()["items"] == []
     assert client.get(f"/v1/records/{rid}", headers=other).status_code == 404
+
+
+def test_history_and_attempt_reads_restore_illustration_from_stable_reference(
+    client, play, fixed_data, database, monkeypatch
+):
+    from app.db import AttemptAnswer, Record
+
+    headers, _, attempt = play
+    aid = attempt["attemptId"]
+    rid = finish(client, headers, aid, fixed_data)[-1]["recordId"]
+    question_id = fixed_data["questions"][0]["questionId"]
+    reference = {
+        "objectKey": "question-illustrations/test/q01.png",
+        "mimeType": "image/png",
+        "width": 1024,
+        "height": 1024,
+    }
+    incomplete_projection = {
+        "mimeType": "image/png",
+        "width": 1024,
+        "height": 1024,
+        "sourceText": None,
+    }
+    with database.begin() as db:
+        answer = db.get(AttemptAnswer, (aid, question_id))
+        receipt = deepcopy(answer.receipt)
+        receipt["question"]["illustrationRef"] = reference
+        receipt["question"]["illustration"] = incomplete_projection
+        answer.receipt = receipt
+
+        record = db.get(Record, rid)
+        snapshots = deepcopy(record.answers)
+        snapshots[0]["question"]["illustrationRef"] = reference
+        snapshots[0]["question"]["illustration"] = incomplete_projection
+        record.answers = snapshots
+
+    monkeypatch.setattr(
+        "app.api.attempts.public_question_illustration",
+        lambda *_args: {
+            "url": "https://private.example/refreshed.png",
+            "mimeType": "image/png",
+            "width": 1024,
+            "height": 1024,
+            "sourceText": None,
+        },
+    )
+
+    history = client.get(f"/v1/records/{rid}", headers=headers)
+    attempt_answer = client.get(f"/v1/attempts/{aid}/answers/0", headers=headers)
+    assert history.status_code == 200
+    assert history.json()["answers"][0]["question"]["illustration"]["url"] == (
+        "https://private.example/refreshed.png"
+    )
+    assert attempt_answer.status_code == 200
+    assert attempt_answer.json()["question"]["illustration"]["url"] == (
+        "https://private.example/refreshed.png"
+    )
 
 
 def test_history_keyset_handles_identical_completion_times(client, play, fixed_data, database):

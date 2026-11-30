@@ -56,6 +56,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/shop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Shop */
+        get: operations["get_shop_v1_shop_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/shop/redemptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Redeem */
+        post: operations["redeem_v1_shop_redemptions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/equipped-outfit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Equip */
+        put: operations["equip_v1_me_equipped_outfit_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/shop/background-redemptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Redeem Background */
+        post: operations["redeem_background_v1_shop_background_redemptions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/equipped-background": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Equip Background */
+        put: operations["equip_background_v1_me_equipped_background_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/coin-ledger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Coin Ledger */
+        get: operations["list_coin_ledger_v1_coin_ledger_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/mistakes": {
         parameters: {
             query?: never;
@@ -450,6 +552,77 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/knowledge-documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Documents */
+        get: operations["list_documents_v1_knowledge_documents_get"];
+        put?: never;
+        /** Upload Document */
+        post: operations["upload_document_v1_knowledge_documents_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/knowledge-documents/{document_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Document */
+        get: operations["read_document_v1_knowledge_documents__document_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Document */
+        delete: operations["delete_document_v1_knowledge_documents__document_id__delete"];
+        options?: never;
+        head?: never;
+        /** Rename Document */
+        patch: operations["rename_document_v1_knowledge_documents__document_id__patch"];
+        trace?: never;
+    };
+    "/v1/knowledge-documents/{document_id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Content */
+        get: operations["read_content_v1_knowledge_documents__document_id__content_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/knowledge-documents/{document_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry Document */
+        post: operations["retry_document_v1_knowledge_documents__document_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/dev/auth": {
         parameters: {
             query?: never;
@@ -555,21 +728,156 @@ export interface components {
             answeredCount: number;
             /** Totalquestions */
             totalQuestions: number;
+            /** Answeredquestionindexes */
+            answeredQuestionIndexes?: number[];
+            /** Correctquestionindexes */
+            correctQuestionIndexes?: number[];
             question?: components["schemas"]["QuestionView"] | null;
             /** Draftoptionids */
             draftOptionIds?: string[];
             /** Recordid */
             recordId?: string | null;
         };
+        /** Body_upload_document_v1_knowledge_documents_post */
+        Body_upload_document_v1_knowledge_documents_post: {
+            /** File */
+            file: string;
+            /** Original Filename */
+            original_filename?: string | null;
+        };
+        /** CoinLedgerItem */
+        CoinLedgerItem: {
+            /** Transactionid */
+            transactionId: string;
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "GAIN" | "SPEND";
+            /** Entrytype */
+            entryType: string;
+            /** Title */
+            title: string;
+            /** Description */
+            description?: string | null;
+            /** Coindelta */
+            coinDelta: number;
+            /** Balanceafter */
+            balanceAfter: number;
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
+        };
+        /** CoinLedgerPage */
+        CoinLedgerPage: {
+            /** Coinbalance */
+            coinBalance: number;
+            /** Items */
+            items: components["schemas"]["CoinLedgerItem"][];
+            /** Nextcursor */
+            nextCursor?: string | null;
+        };
         /** DeviceLogin */
         DeviceLogin: {
             /** Deviceid */
             deviceId: string;
         };
+        /** DocumentContent */
+        DocumentContent: {
+            /** Documentid */
+            documentId: string;
+            /** Filename */
+            filename: string;
+            /** Content */
+            content: string;
+            /** Blocks */
+            blocks: components["schemas"]["DocumentContentBlock"][];
+        };
+        /** DocumentContentBlock */
+        DocumentContentBlock: {
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "text" | "image" | "placeholder";
+            /** Text */
+            text?: string | null;
+            /** Url */
+            url?: string | null;
+            /** Mimetype */
+            mimeType?: string | null;
+            /** Alt */
+            alt?: string | null;
+        };
+        /** DocumentList */
+        DocumentList: {
+            /** Items */
+            items: components["schemas"]["DocumentView"][];
+        };
+        /** DocumentRename */
+        DocumentRename: {
+            /** Filename */
+            filename: string;
+        };
+        /** DocumentView */
+        DocumentView: {
+            /** Documentid */
+            documentId: string;
+            /** Filename */
+            filename: string;
+            /** Mediatype */
+            mediaType: string;
+            /** Sizebytes */
+            sizeBytes: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "QUEUED" | "EXTRACTING" | "CHUNKING" | "EMBEDDING" | "READY" | "FAILED";
+            /** Stage */
+            stage?: string | null;
+            /** Progress */
+            progress: number;
+            /** Processedunits */
+            processedUnits: number;
+            /** Totalunits */
+            totalUnits?: number | null;
+            /** Errorcode */
+            errorCode?: string | null;
+            /** Errormessage */
+            errorMessage?: string | null;
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
+            /**
+             * Updatedat
+             * Format: date-time
+             */
+            updatedAt: string;
+        };
         /** DraftAnswer */
         DraftAnswer: {
             /** Selectedoptionids */
             selectedOptionIds: string[];
+        };
+        /** EquipBackgroundView */
+        EquipBackgroundView: {
+            /** Equippedbackgroundid */
+            equippedBackgroundId: string | null;
+        };
+        /** EquipRequest */
+        EquipRequest: {
+            /** Itemid */
+            itemId: string | null;
+        };
+        /** EquipView */
+        EquipView: {
+            /** Equippeditemid */
+            equippedItemId: string | null;
         };
         /** ErrorView */
         ErrorView: {
@@ -594,14 +902,23 @@ export interface components {
             /** Sourcetitle */
             sourceTitle: string;
             /** Sourceorganization */
-            sourceOrganization: string;
+            sourceOrganization?: string | null;
             /** Sourceurl */
-            sourceUrl: string;
+            sourceUrl?: string | null;
+            /** Verifiedat */
+            verifiedAt?: string | null;
             /**
-             * Verifiedat
-             * Format: date
+             * Sourcetype
+             * @default web
+             * @enum {string}
              */
-            verifiedAt: string;
+            sourceType: "web" | "document" | "video_subtitle" | "video_asr" | "webpage";
+            /** Location */
+            location?: string | null;
+            /** Starttime */
+            startTime?: number | null;
+            /** Endtime */
+            endTime?: number | null;
         };
         /** FavoriteView */
         FavoriteView: {
@@ -611,13 +928,23 @@ export interface components {
             topicKey: string;
             /** Topictitle */
             topicTitle: string;
+            /** Questioncreatedat */
+            questionCreatedAt: string | null;
         };
         /** GenerateQuiz */
         GenerateQuiz: {
+            /**
+             * Source
+             * @default TOPIC
+             * @enum {string}
+             */
+            source: "TOPIC" | "RAG";
             /** Topic */
             topic?: string | null;
             /** Topickey */
             topicKey?: string | null;
+            /** Documentid */
+            documentId?: string | null;
         };
         /** GenerationView */
         GenerationView: {
@@ -627,11 +954,23 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED";
+            status: "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED" | "REJECTED";
             /** Topictitle */
             topicTitle: string;
+            /**
+             * Source
+             * @default TOPIC
+             * @enum {string}
+             */
+            source: "TOPIC" | "RAG" | "VIDEO" | "WEBPAGE";
             /** Phase */
-            phase?: ("RESOLVING_TOPIC" | "READING_SOURCES" | "GENERATING" | "VERIFYING") | null;
+            phase?: ("RESOLVING_TOPIC" | "READING_SOURCES" | "RESOLVING_VIDEO" | "READING_CAPTIONS" | "TRANSCRIBING_AUDIO" | "FETCHING_WEBPAGE" | "EXTRACTING_WEBPAGE" | "GENERATING" | "VERIFYING" | "REPAIRING" | "PREPARING_ILLUSTRATIONS" | "FINALIZING" | "NO_QUIZ_ASSESSMENT") | null;
+            /** Studyscope */
+            studyScope?: ("FOCUSED" | "WHOLE_DOCUMENT" | "WHOLE_PAGE") | null;
+            /** Coverageprogress */
+            coverageProgress?: {
+                [key: string]: number;
+            } | null;
             /**
              * Createdat
              * Format: date-time
@@ -702,6 +1041,8 @@ export interface components {
             topicKey: string;
             /** Topictitle */
             topicTitle: string;
+            /** Questioncreatedat */
+            questionCreatedAt: string | null;
             /** Wrongcount */
             wrongCount: number;
             /**
@@ -754,6 +1095,22 @@ export interface components {
             /** Coinbalance */
             coinBalance: number;
         };
+        /** QuestionIllustrationView */
+        QuestionIllustrationView: {
+            /** Url */
+            url: string;
+            /**
+             * Mimetype
+             * @enum {string}
+             */
+            mimeType: "image/png" | "image/jpeg" | "image/gif" | "image/bmp" | "image/webp";
+            /** Width */
+            width?: number | null;
+            /** Height */
+            height?: number | null;
+            /** Sourcetext */
+            sourceText?: string | null;
+        };
         /** QuestionView */
         QuestionView: {
             /** Questionid */
@@ -771,6 +1128,7 @@ export interface components {
             index: number;
             /** Aigenerated */
             aiGenerated: boolean;
+            illustration?: components["schemas"]["QuestionIllustrationView"] | null;
         };
         /** QuizView */
         QuizView: {
@@ -820,6 +1178,8 @@ export interface components {
             totalQuestions: number;
             /** Correctcount */
             correctCount: number;
+            /** Attemptid */
+            attemptId: string;
             /** Takeaways */
             takeaways: components["schemas"]["Takeaway"][];
             /** Takeawayevidence */
@@ -831,6 +1191,61 @@ export interface components {
             coinDelta?: number | null;
             /** Coinbalance */
             coinBalance?: number | null;
+        };
+        /** RedeemRequest */
+        RedeemRequest: {
+            /** Itemid */
+            itemId: string;
+            /** Expectedprice */
+            expectedPrice: number;
+        };
+        /** RedemptionView */
+        RedemptionView: {
+            /** Itemid */
+            itemId: string;
+            /** Price */
+            price: number;
+            /** Coinbalance */
+            coinBalance: number;
+        };
+        /** ShopBackgroundItem */
+        ShopBackgroundItem: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Price */
+            price: number;
+            /** Owned */
+            owned: boolean;
+            /** Equipped */
+            equipped: boolean;
+        };
+        /** ShopItem */
+        ShopItem: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Price */
+            price: number;
+            /** Owned */
+            owned: boolean;
+            /** Equipped */
+            equipped: boolean;
+        };
+        /** ShopView */
+        ShopView: {
+            /** Coinbalance */
+            coinBalance: number;
+            /** Equippeditemid */
+            equippedItemId: string | null;
+            /** Equippedbackgroundid */
+            equippedBackgroundId: string | null;
+            /** Items */
+            items: components["schemas"]["ShopItem"][];
+            /** Backgrounds */
+            backgrounds: components["schemas"]["ShopBackgroundItem"][];
         };
         /** StartAttempt */
         StartAttempt: {
@@ -891,8 +1306,15 @@ export interface components {
         TopicView: {
             /** Topickey */
             topicKey: string;
+            /** Quizid */
+            quizId: string;
             /** Title */
             title: string;
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
             /** Originalinput */
             originalInput?: string | null;
             /**
@@ -908,8 +1330,6 @@ export interface components {
             canDelete: boolean;
             /** Attemptid */
             attemptId?: string | null;
-            /** Quizid */
-            quizId?: string | null;
             /** Answeredcount */
             answeredCount?: number | null;
             /** Totalquestions */
@@ -1104,6 +1524,213 @@ export interface operations {
             };
             /** @description Unauthorized */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorView"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorView"];
+                };
+            };
+        };
+    };
+    get_shop_v1_shop_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShopView"];
+                };
+            };
+        };
+    };
+    redeem_v1_shop_redemptions_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RedeemRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RedemptionView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    equip_v1_me_equipped_outfit_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EquipRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EquipView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    redeem_background_v1_shop_background_redemptions_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RedeemRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RedemptionView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    equip_background_v1_me_equipped_background_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EquipRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EquipBackgroundView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_coin_ledger_v1_coin_ledger_get: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+                category?: ("GAIN" | "SPEND") | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoinLedgerPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorView"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1712,7 +2339,9 @@ export interface operations {
     };
     read_attempt_v1_attempts__attempt_id__get: {
         parameters: {
-            query?: never;
+            query?: {
+                questionIndex?: number | null;
+            };
             header?: never;
             path: {
                 attempt_id: string;
@@ -1779,7 +2408,9 @@ export interface operations {
     };
     save_attempt_draft_v1_attempts__attempt_id__draft_put: {
         parameters: {
-            query?: never;
+            query?: {
+                questionIndex?: number | null;
+            };
             header?: never;
             path: {
                 attempt_id: string;
@@ -2108,6 +2739,7 @@ export interface operations {
         parameters: {
             query?: {
                 cursor?: string | null;
+                since?: string | null;
                 limit?: number;
             };
             header?: never;
@@ -2322,7 +2954,9 @@ export interface operations {
     };
     open_saved_quiz_v1_topics__topic_key__quiz_post: {
         parameters: {
-            query?: never;
+            query?: {
+                quizId?: string | null;
+            };
             header?: never;
             path: {
                 topic_key: string;
@@ -2617,6 +3251,414 @@ export interface operations {
             };
             /** @description Service Unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorView"];
+                };
+            };
+        };
+    };
+    list_documents_v1_knowledge_documents_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentList"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorView"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorView"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorView"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorView"];
+                };
+            };
+        };
+    };
+    upload_document_v1_knowledge_documents_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_document_v1_knowledge_documents_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorView"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorView"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorView"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorView"];
+                };
+            };
+        };
+    };
+    read_document_v1_knowledge_documents__document_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorView"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorView"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorView"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorView"];
+                };
+            };
+        };
+    };
+    delete_document_v1_knowledge_documents__document_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorView"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorView"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorView"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorView"];
+                };
+            };
+        };
+    };
+    rename_document_v1_knowledge_documents__document_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentRename"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorView"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorView"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorView"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorView"];
+                };
+            };
+        };
+    };
+    read_content_v1_knowledge_documents__document_id__content_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentContent"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorView"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorView"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorView"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorView"];
+                };
+            };
+        };
+    };
+    retry_document_v1_knowledge_documents__document_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorView"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorView"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorView"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

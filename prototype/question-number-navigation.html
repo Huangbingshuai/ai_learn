@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#fff9ef">
+  <title>题号切换 · UI 原型</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #24203b;
+      --muted: #71697d;
+      --paper: #fff9ef;
+      --white: #fffdf8;
+      --blue: #343fc4;
+      --warm: #ffd668;
+      --mint: #8de3ce;
+      --pink: #ffe2e6;
+      --line: #ddd5d5;
+    }
+    * { box-sizing: border-box; }
+    html, body { min-height: 100%; }
+    body { margin: 0; background: #efebe5; color: var(--ink); font-family: "PingFang SC", "Microsoft YaHei", sans-serif; }
+    button { color: inherit; font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+    .app { position: relative; display: flex; width: min(100%, 390px); height: 100dvh; min-height: 660px; margin: 0 auto; flex-direction: column; overflow: hidden; background: var(--paper); }
+    .header { display: flex; height: 61px; flex: none; align-items: center; gap: 8px; padding: 0 17px; border-bottom: 1px solid var(--ink); }
+    .back { display: grid; width: 30px; height: 38px; flex: none; place-items: center; border: 0; background: transparent; font-size: 28px; line-height: 1; }
+    .title { margin: 0; font-size: 22px; font-weight: 900; letter-spacing: .02em; }
+    .content { min-height: 0; flex: 1; overflow-y: auto; padding: 17px 17px 24px; }
+    .progress-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+    .topic-tag { max-width: 65%; overflow: hidden; padding: 4px 9px; border-radius: 2px 8px; background: #e5e8ff; font-size: 12px; font-weight: 850; text-overflow: ellipsis; white-space: nowrap; }
+    .question-jump { display: flex; min-width: 97px; height: 38px; align-items: center; justify-content: center; gap: 4px; padding: 0 8px; border: 1px solid var(--ink); border-radius: 4px 10px; background: var(--white); box-shadow: 2px 2px var(--ink); transition: transform 130ms ease, box-shadow 130ms ease, background-color 130ms ease; }
+    .question-jump:active { transform: translate(2px, 2px); box-shadow: 0 0 var(--ink); }
+    .question-jump .number { color: var(--blue); font-size: 19px; font-weight: 900; font-variant-numeric: tabular-nums; }
+    .question-jump .total { color: var(--muted); font-size: 12px; font-weight: 750; }
+    .question-jump .chevron { margin-left: 3px; color: var(--blue); font-size: 14px; }
+    .progress { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; }
+    .progress-mark { height: 5px; border-radius: 8px; background: #dfd9df; }
+    .progress-mark.correct { background: var(--mint); }
+    .progress-mark.wrong { background: #e995a1; }
+    .progress-mark.current { outline: 1px solid var(--ink); outline-offset: 1px; }
+    .progress-caption { display: flex; justify-content: space-between; gap: 8px; margin: 7px 1px 14px; color: var(--muted); font-size: 10px; }
+    .feedback { display: flex; align-items: center; gap: 8px; margin: 0 0 11px; padding: 9px 11px; border: 1px solid var(--ink); border-radius: 3px 10px; background: var(--mint); box-shadow: 1px 2px var(--ink); }
+    .feedback.wrong { background: var(--pink); }
+    .feedback-mark { display: grid; width: 23px; height: 23px; flex: none; place-items: center; border: 1px solid var(--ink); border-radius: 50%; background: var(--white); font-size: 13px; font-weight: 900; }
+    .feedback-copy { font-size: 13px; font-weight: 850; }
+    .question-card { margin-bottom: 10px; padding: 13px 14px 15px; border: 1.5px solid var(--ink); border-radius: 4px 13px; background: var(--white); box-shadow: 2px 3px var(--ink); }
+    .question-meta { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+    .question-kind { color: var(--muted); font-size: 11px; font-weight: 800; }
+    .question-number { color: var(--blue); font-size: 11px; font-weight: 900; font-variant-numeric: tabular-nums; }
+    .stem { margin: 0; font-size: 17px; font-weight: 850; line-height: 1.45; }
+    .options { display: grid; gap: 7px; }
+    .option { display: flex; min-height: 43px; align-items: center; gap: 9px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 3px 9px; background: var(--white); font-size: 13px; line-height: 1.35; }
+    .option.correct { border-color: #2e7e68; background: #e0f5ef; }
+    .option.picked-wrong { border-color: #bd6271; background: #fff0f1; }
+    .option-letter { display: grid; width: 23px; height: 23px; flex: none; place-items: center; border: 1px solid #cfc8d1; border-radius: 50%; color: #595168; font-size: 10px; font-weight: 900; }
+    .option.correct .option-letter { border-color: #2e7e68; background: #2e7e68; color: white; }
+    .option.picked-wrong .option-letter { border-color: #bd6271; background: #bd6271; color: white; }
+    .option-note { margin-left: auto; flex: none; color: #2e7e68; font-size: 10px; font-weight: 850; }
+    .option.picked-wrong .option-note { color: #a74454; }
+    .explanation { margin-top: 10px; padding: 10px 11px; border-left: 3px solid var(--blue); background: #eef0ff; color: #514b61; font-size: 12px; line-height: 1.5; }
+    .tabs { display: flex; height: 54px; flex: none; align-items: center; border-top: 1px solid var(--ink); background: var(--paper); }
+    .tab { display: flex; min-width: 0; height: 49px; flex: 1; align-items: center; justify-content: center; }
+    .tab span { padding: 6px 2px; border: 1px solid transparent; border-radius: 3px; color: #5f566c; font-size: clamp(12px, 3.7vw, 14px); line-height: 1.2; white-space: nowrap; }
+    .tab.active span { border-color: var(--ink); background: var(--warm); box-shadow: 1px 1px var(--ink); color: var(--ink); font-weight: 850; }
+    .scrim { position: absolute; z-index: 4; inset: 0; display: flex; align-items: flex-end; background: #211d2b66; opacity: 1; transition: opacity 160ms ease; }
+    .scrim[hidden] { display: none; }
+    .dismiss { position: absolute; inset: 0; border: 0; background: transparent; }
+    .number-sheet { position: relative; z-index: 1; width: 100%; padding: 9px 17px max(20px, env(safe-area-inset-bottom)); border-top: 1.5px solid var(--ink); border-radius: 14px 14px 0 0; background: var(--paper); box-shadow: 0 -4px 18px #29243f14; transform: translateY(0); transition: transform 190ms cubic-bezier(.2,.75,.25,1); }
+    .grabber { width: 35px; height: 4px; margin: 0 auto 12px; border-radius: 8px; background: #c7bec9; }
+    .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
+    .sheet-title { margin: 0; font-size: 18px; font-weight: 900; }
+    .close { display: grid; width: 31px; height: 31px; place-items: center; border: 1px solid var(--ink); border-radius: 50%; background: var(--white); font-size: 18px; line-height: 1; transition: transform 130ms ease, background-color 130ms ease; }
+    .close:active { transform: scale(.92); background: var(--warm); }
+    .sheet-description { margin: 0 0 13px; color: var(--muted); font-size: 12px; line-height: 1.4; }
+    .number-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+    .number-cell { position: relative; display: grid; min-height: 47px; place-items: center; border: 1px solid #d5cdd5; border-radius: 4px 10px; background: var(--white); box-shadow: 1px 2px #24203b1a; color: var(--ink); font-size: 15px; font-weight: 850; font-variant-numeric: tabular-nums; transition: transform 120ms ease, box-shadow 120ms ease, background-color 120ms ease; }
+    .number-cell:active { transform: translate(1px, 2px); box-shadow: none; }
+    .number-cell.correct { border-color: #6ebaa7; background: #e2f5ef; }
+    .number-cell.wrong { border-color: #d88b97; background: #fff0f1; }
+    .number-cell.current { border: 1.5px solid var(--ink); background: var(--warm); box-shadow: 2px 2px var(--ink); color: var(--ink); }
+    .number-cell.current:active { box-shadow: 0 0 var(--ink); }
+    .legend { display: flex; flex-wrap: wrap; align-items: center; gap: 15px; margin-top: 13px; color: #5c5368; font-size: 11px; font-weight: 700; }
+    .legend-item { display: inline-flex; align-items: center; gap: 5px; }
+    .legend-dot { width: 9px; height: 9px; border: 1px solid #8c8490; border-radius: 50%; background: var(--mint); }
+    .legend-dot.wrong { border-color: #d88b97; background: var(--pink); }
+    .legend-dot.current { border-color: var(--ink); border-radius: 2px; background: var(--warm); }
+    button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+    @media (max-width: 390px) { body { background: var(--paper); } .app { min-height: 100dvh; } }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; } }
+  </style>
+</head>
+<body>
+  <main class="app" aria-label="题号切换交互原型">
+    <header class="header"><button class="back" aria-label="返回">‹</button><h1 class="title">作答回顾</h1></header>
+    <section class="content" aria-live="polite">
+      <div class="progress-head">
+        <span class="topic-tag">LangGraph 入门</span>
+        <button class="question-jump" id="open-picker" aria-haspopup="dialog" aria-expanded="true" aria-controls="number-picker">
+          <span class="number" id="counter">03</span><span class="total">/ 10</span><span class="chevron" aria-hidden="true">⌄</span>
+        </button>
+      </div>
+      <div class="progress" id="progress" aria-hidden="true"></div>
+      <div class="progress-caption"><span>本组已完成 10 题</span><span>点击题号可快速回看</span></div>
+      <div class="feedback" id="feedback"><span class="feedback-mark" id="result-mark">✓</span><span class="feedback-copy" id="result-copy">本题答对</span></div>
+      <article class="question-card">
+        <div class="question-meta"><span class="question-kind">单选题</span><span class="question-number" id="question-number">第 3 题</span></div>
+        <h2 class="stem" id="stem"></h2>
+      </article>
+      <div class="options" id="options"></div>
+      <aside class="explanation" id="explanation"></aside>
+    </section>
+    <nav class="tabs" aria-label="主导航">
+      <div class="tab"><span>学习</span></div><div class="tab"><span>题库</span></div><div class="tab"><span>知识库</span></div>
+      <div class="tab active"><span>答题</span></div><div class="tab"><span>错题本</span></div><div class="tab"><span>收藏夹</span></div><div class="tab"><span>我的</span></div>
+    </nav>
+    <div class="scrim" id="scrim">
+      <button class="dismiss" id="dismiss" aria-label="关闭题号选择"></button>
+      <section class="number-sheet" id="number-picker" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+        <div class="grabber" aria-hidden="true"></div>
+        <div class="sheet-head"><h2 class="sheet-title" id="sheet-title">跳转到题目</h2><button class="close" id="close-picker" aria-label="关闭">×</button></div>
+        <p class="sheet-description">点选题号，直接回看这一题的作答和解析</p>
+        <div class="number-grid" id="number-grid"></div>
+        <div class="legend" aria-label="题目状态说明">
+          <span class="legend-item"><i class="legend-dot"></i>答对</span>
+          <span class="legend-item"><i class="legend-dot wrong"></i>答错</span>
+          <span class="legend-item"><i class="legend-dot current"></i>当前题</span>
+        </div>
+      </section>
+    </div>
+  </main>
+  <script>
+    const questions = [
+      { stem: 'LangGraph 中的 State 主要用于保存什么？', options: ['节点间共享的数据', '图的样式', '模型密钥', '运行日志'], correct: 0, picked: 0, explanation: 'State 保存节点之间共享和更新的数据。' },
+      { stem: '什么机制可以让图在满足条件前重复执行一段流程？', options: ['条件入口', '循环边', '静态节点', '提示模板'], correct: 1, picked: 0, explanation: '循环边可以把执行带回前序节点，直到满足结束条件。' },
+      { stem: 'LangGraph 中用于保存节点间共享数据的结构是什么？', options: ['Edge', 'Node', 'State', 'Graph'], correct: 2, picked: 2, explanation: 'State 保存节点之间共享和更新的数据，节点可以读取它并返回需要更新的字段。' },
+      { stem: '节点通常通过什么方式把更新写回 State？', options: ['返回字段更新', '修改页面样式', '重建整个图', '发送系统通知'], correct: 0, picked: 0, explanation: '节点返回状态字段的更新，图会将其合并进当前 State。' },
+      { stem: '条件边最适合用来完成哪类工作？', options: ['固定格式化', '按状态决定下一步', '保存图片', '调整字体'], correct: 1, picked: 1, explanation: '条件边根据当前状态或路由结果选择后续节点。' },
+      { stem: '检查点（checkpoint）主要带来什么能力？', options: ['改变模型温度', '保存运行状态并恢复', '自动生成界面', '压缩提示词'], correct: 1, picked: 0, explanation: '检查点保存图的状态，便于恢复执行或继续对话。' },
+      { stem: '一个图中的节点可以代表什么？', options: ['一个处理步骤', '只能是模型调用', '只能是数据库', '只能是用户输入'], correct: 0, picked: 0, explanation: '节点可以封装模型调用、工具执行或普通业务逻辑。' },
+      { stem: '图中的边主要描述什么？', options: ['数据的颜色', '页面布局', '节点之间的执行流向', '模型参数'], correct: 2, picked: 2, explanation: '边定义完成当前节点后执行流转到哪里。' },
+      { stem: '并行执行适用于什么情况？', options: ['多个独立任务可以同时处理', '任务必须严格串行', '只需要一个节点', '不需要状态'], correct: 0, picked: 1, explanation: '互不依赖的任务可以并行执行，再汇总结果。' },
+      { stem: '图的结束节点表示什么？', options: ['重新开始', '执行流程完成', '等待输入', '清除状态'], correct: 1, picked: 1, explanation: '结束节点表示当前图执行已经完成。' },
+    ];
+    const wrong = new Set(questions.map((q, i) => q.correct !== q.picked ? i : -1).filter(i => i >= 0));
+    let current = 2;
+    const $ = (selector) => document.querySelector(selector);
+    const grid = $('#number-grid');
+    const progress = $('#progress');
+    const scrim = $('#scrim');
+    function render() {
+      const q = questions[current];
+      $('#counter').textContent = String(current + 1).padStart(2, '0');
+      $('#question-number').textContent = `第 ${current + 1} 题`;
+      $('#stem').textContent = q.stem;
+      $('#result-mark').textContent = q.correct === q.picked ? '✓' : '×';
+      $('#result-copy').textContent = q.correct === q.picked ? '本题答对' : '本题答错';
+      $('#feedback').className = `feedback${q.correct === q.picked ? '' : ' wrong'}`;
+      $('#explanation').textContent = q.explanation;
+      $('#options').innerHTML = q.options.map((option, i) => {
+        const isCorrect = i === q.correct;
+        const isWrongPick = i === q.picked && q.picked !== q.correct;
+        const className = isCorrect ? 'correct' : isWrongPick ? 'picked-wrong' : '';
+        const note = isCorrect ? '正确答案' : isWrongPick ? '你的作答' : '';
+        return `<div class="option ${className}"><span class="option-letter">${String.fromCharCode(65 + i)}</span><span>${option}</span>${note ? `<span class="option-note">${note}</span>` : ''}</div>`;
+      }).join('');
+      progress.innerHTML = questions.map((item, i) => `<span class="progress-mark ${item.correct === item.picked ? 'correct' : 'wrong'} ${i === current ? 'current' : ''}"></span>`).join('');
+      grid.innerHTML = questions.map((item, i) => `<button class="number-cell ${item.correct === item.picked ? 'correct' : 'wrong'} ${i === current ? 'current' : ''}" data-index="${i}" aria-pressed="${i === current}" aria-label="第 ${i + 1} 题，${item.correct === item.picked ? '答对' : '答错'}${i === current ? '，当前题' : ''}">${String(i + 1).padStart(2, '0')}</button>`).join('');
+      grid.querySelectorAll('[data-index]').forEach((button) => button.addEventListener('click', () => {
+        current = Number(button.dataset.index);
+        render();
+        closePicker();
+      }));
+    }
+    function openPicker() {
+      scrim.hidden = false;
+      $('#open-picker').setAttribute('aria-expanded', 'true');
+    }
+    function closePicker() {
+      scrim.hidden = true;
+      $('#open-picker').setAttribute('aria-expanded', 'false');
+      $('#open-picker').focus({ preventScroll: true });
+    }
+    $('#open-picker').addEventListener('click', openPicker);
+    $('#close-picker').addEventListener('click', closePicker);
+    $('#dismiss').addEventListener('click', closePicker);
+    document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !scrim.hidden) closePicker(); });
+    render();
+  </script>
+</body>
+</html>

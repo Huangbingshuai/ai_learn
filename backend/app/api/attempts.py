@@ -4,9 +4,9 @@ from datetime import datetime, timedelta
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Path, Request
+from fastapi import APIRouter, Path, Query, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import exists, select
+from sqlalchemy import exists, select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from app.api.dependencies import DB, CurrentUser, IdempotencyKey, digest
@@ -31,7 +31,9 @@ from app.domain.quizzes import RULES_VERSION, Identifier, Option, QuestionType
 from app.domain.summaries import RULES_VERSION as SUMMARY_RULES_VERSION
 from app.domain.topics import EvidenceView
 from app.quota import QuotaReached, reserve_quota
+from app.services.coin_ledger import add_coin_ledger_entry
 from app.services.mistakes import record_wrong_answer
+from app.services.question_illustrations import public_question_illustration
 
 router = APIRouter(
     responses={
@@ -49,6 +51,16 @@ class QuizView(BaseModel):
     quizExpiresAt: datetime
 
 
+class QuestionIllustrationView(BaseModel):
+    url: str
+    mimeType: Literal[
+        "image/png", "image/jpeg", "image/gif", "image/bmp", "image/webp"
+    ]
+    width: int | None = None
+    height: int | None = None
+    sourceText: str | None = None
+
+
 class QuestionView(BaseModel):
     questionId: str
     type: QuestionType
@@ -56,6 +68,7 @@ class QuestionView(BaseModel):
     options: list[Option]
     index: int
     aiGenerated: bool
+    illustration: QuestionIllustrationView | None = None
 
 
 class StartAttempt(BaseModel):
@@ -73,6 +86,8 @@ class AttemptView(QuizView):
     purpose: Literal["LEARNING", "PRACTICE"]
     answeredCount: int
     totalQuestions: int
+    answeredQuestionIndexes: list[int] = Field(default_factory=list)
+    correctQuestionIndexes: list[int] = Field(default_factory=list)
     question: QuestionView | None = None
     draftOptionIds: list[str] = Field(default_factory=list)
     recordId: str | None = None
@@ -82,7 +97,19 @@ class ActiveAttempts(BaseModel):
     items: list[AttemptView]
 
 
-def project_question(question: dict, index: int, ai_generated: bool) -> QuestionView:
+def project_question(
+    question: dict,
+    index: int,
+    ai_generated: bool,
+    settings=None,
+    db: DB | None = None,
+    user_id: str | None = None,
+) -> QuestionView:
+    illustration = (
+        public_question_illustration(db, settings, user_id, question.get("illustration"))
+        if settings
+        else None
+    )
     return QuestionView(
         questionId=question["questionId"],
         type=question["type"],
@@ -90,6 +117,9 @@ def project_question(question: dict, index: int, ai_generated: bool) -> Question
         options=question["options"],
         index=index,
         aiGenerated=ai_generated,
+        illustration=QuestionIllustrationView.model_validate(illustration)
+        if illustration
+        else None,
     )
 
 
@@ -108,16 +138,35 @@ def _owned_quiz(db: DB, quiz_id: str, user_id: str) -> Quiz:
     return quiz
 
 
-def _attempt_view(db: DB, attempt: Attempt, quiz: Quiz) -> AttemptView:
+def _attempt_view(db: DB, attempt: Attempt, quiz: Quiz, settings, question_index: int | None = None) -> AttemptView:
     questions = quiz.content["questions"]
     status = attempt.status
     if status == "ACTIVE" and quiz.expires_at <= utcnow():
         status = "ABANDONED"
+    answers = db.scalars(
+        select(AttemptAnswer).where(AttemptAnswer.attempt_id == attempt.id)
+    ).all()
+    answered_indexes = sorted(answer.question_index for answer in answers)
+    correct_indexes = sorted(
+        answer.question_index for answer in answers if answer.receipt.get("isCorrect")
+    )
+    answered_index_set = set(answered_indexes)
+    first_unanswered = next(
+        (index for index in range(len(questions)) if index not in answered_index_set), None
+    )
+    selected_index = question_index if question_index is not None else first_unanswered
+    if selected_index is not None and not 0 <= selected_index < len(questions):
+        raise not_found()
     current = (
         project_question(
-            questions[attempt.answered_count], attempt.answered_count, quiz.ai_generated
+            questions[selected_index],
+            selected_index,
+            quiz.ai_generated,
+            settings,
+            db,
+            attempt.user_id,
         )
-        if status == "ACTIVE"
+        if status == "ACTIVE" and selected_index is not None
         else None
     )
     record_id = (
@@ -132,10 +181,16 @@ def _attempt_view(db: DB, attempt: Attempt, quiz: Quiz) -> AttemptView:
         topicTitle=quiz.topic_title,
         status=status,
         purpose=attempt.purpose,
-        answeredCount=attempt.answered_count,
+        answeredCount=len(answered_indexes),
         totalQuestions=len(questions),
+        answeredQuestionIndexes=answered_indexes,
+        correctQuestionIndexes=correct_indexes,
         question=current,
-        draftOptionIds=list(attempt.draft_option_ids or []) if status == "ACTIVE" else [],
+        draftOptionIds=(
+            list((attempt.draft_answers or {}).get(str(selected_index), []))
+            or (list(attempt.draft_option_ids or []) if selected_index == first_unanswered else [])
+            if status == "ACTIVE" else []
+        ),
         recordId=record_id,
     )
 
@@ -160,7 +215,7 @@ def start_attempt(
             existing_quiz = _owned_quiz(db, quiz_id, user_id)
             if db.get(GenerationJob, existing_quiz.job_id).source == "PRACTICE":
                 raise key_conflict()
-            return _attempt_view(db, attempt, existing_quiz)
+            return _attempt_view(db, attempt, existing_quiz, request.app.state.settings)
         quiz = _owned_quiz(db, quiz_id, user_id)
         if db.get(GenerationJob, quiz.job_id).source == "PRACTICE":
             raise not_found()
@@ -194,7 +249,7 @@ def start_attempt(
         attempt = db.get(Attempt, attempt_id) if attempt_id else db.scalar(same_request)
         if attempt.quiz_id != quiz_id:
             raise key_conflict()
-        return _attempt_view(db, attempt, quiz)
+        return _attempt_view(db, attempt, quiz, request.app.state.settings)
 
 
 @router.post("/favorites/{fingerprint}/practice", status_code=201)
@@ -221,7 +276,7 @@ def start_mistake_practice(
             job = db.get(GenerationJob, quiz.job_id)
             if job is None or job.source != "PRACTICE" or job.input_digest != fingerprint:
                 raise key_conflict()
-            return _attempt_view(db, existing, quiz)
+            return _attempt_view(db, existing, quiz, request.app.state.settings)
 
         item = db.scalar(
             select(collection)
@@ -254,7 +309,7 @@ def start_mistake_practice(
             job = db.get(GenerationJob, quiz.job_id)
             if job is None or job.source != "PRACTICE" or job.input_digest != fingerprint:
                 raise key_conflict()
-            return _attempt_view(db, existing, quiz)
+            return _attempt_view(db, existing, quiz, request.app.state.settings)
 
         now = utcnow()
         settings = request.app.state.settings
@@ -316,7 +371,9 @@ def start_mistake_practice(
                 topic_key=item.topic_key,
                 topic_title=item.topic_title,
                 content={"questions": [question]},
-                evidence=item.evidence if favorite_practice else item.latest_receipt.get("evidence", []),
+                evidence=item.evidence
+                if favorite_practice
+                else item.latest_receipt.get("evidence", []),
                 ai_generated=bool(question.get("aiGenerated", False)),
                 created_at=now,
                 expires_at=now + timedelta(hours=settings.quiz_hours),
@@ -353,11 +410,11 @@ def start_mistake_practice(
         )
         if attempt is None or attempt.quiz_id != quiz.id:
             raise key_conflict()
-        return _attempt_view(db, attempt, quiz)
+        return _attempt_view(db, attempt, quiz, request.app.state.settings)
 
 
 @router.get("/attempts/active", response_model=ActiveAttempts)
-def active_attempts(db: DB, user_id: CurrentUser) -> ActiveAttempts:
+def active_attempts(db: DB, user_id: CurrentUser, request: Request) -> ActiveAttempts:
     rows = db.execute(
         select(Attempt, Quiz)
         .join(Quiz, Quiz.id == Attempt.quiz_id)
@@ -375,11 +432,21 @@ def active_attempts(db: DB, user_id: CurrentUser) -> ActiveAttempts:
         )
         .order_by(Attempt.created_at.desc())
     ).all()
-    return ActiveAttempts(items=[_attempt_view(db, attempt, quiz) for attempt, quiz in rows])
+    return ActiveAttempts(
+        items=[
+            _attempt_view(db, attempt, quiz, request.app.state.settings) for attempt, quiz in rows
+        ]
+    )
 
 
 @router.get("/attempts/{attempt_id}")
-def read_attempt(attempt_id: UUID, db: DB, user_id: CurrentUser) -> AttemptView:
+def read_attempt(
+    attempt_id: UUID,
+    db: DB,
+    user_id: CurrentUser,
+    request: Request,
+    question_index: int | None = Query(default=None, alias="questionIndex"),
+) -> AttemptView:
     attempt = db.scalar(
         select(Attempt).where(Attempt.id == str(attempt_id), Attempt.user_id == user_id)
     )
@@ -388,12 +455,32 @@ def read_attempt(attempt_id: UUID, db: DB, user_id: CurrentUser) -> AttemptView:
     quiz = _owned_quiz(db, attempt.quiz_id, user_id)
     if attempt.purpose == "LEARNING" and db.get(GenerationJob, quiz.job_id).source == "PRACTICE":
         raise not_found()
-    return _attempt_view(db, attempt, quiz)
+    if attempt.status == "ACTIVE" and attempt.purpose == "LEARNING":
+        saved_topic_exists = db.scalar(
+            select(SavedTopic.topic_key).where(
+                SavedTopic.user_id == user_id,
+                SavedTopic.topic_key == quiz.topic_key,
+            )
+        )
+        if saved_topic_exists is None:
+            db.execute(
+                update(Attempt)
+                .where(Attempt.id == attempt.id, Attempt.status == "ACTIVE")
+                .values(status="ABANDONED", draft_option_ids=[])
+            )
+            db.commit()
+            db.refresh(attempt)
+    return _attempt_view(db, attempt, quiz, request.app.state.settings, question_index)
 
 
 @router.put("/attempts/{attempt_id}/draft")
 def save_attempt_draft(
-    attempt_id: UUID, body: DraftAnswer, db: DB, user_id: CurrentUser
+    attempt_id: UUID,
+    body: DraftAnswer,
+    db: DB,
+    user_id: CurrentUser,
+    request: Request,
+    question_index: int | None = Query(default=None, alias="questionIndex"),
 ) -> AttemptView:
     with db.begin():
         attempt = db.scalar(
@@ -408,17 +495,30 @@ def save_attempt_draft(
         quiz = _owned_quiz(db, attempt.quiz_id, user_id)
         if quiz.expires_at <= utcnow():
             raise expired_quiz()
-        question = quiz.content["questions"][attempt.answered_count]
+        questions = quiz.content["questions"]
+        answered_indexes = set(db.scalars(
+            select(AttemptAnswer.question_index).where(AttemptAnswer.attempt_id == attempt.id)
+        ).all())
+        target_index = question_index if question_index is not None else next(
+            (index for index in range(len(questions)) if index not in answered_indexes), None
+        )
+        if target_index is None or not 0 <= target_index < len(questions) or target_index in answered_indexes:
+            raise ApiError(409, "QUESTION_ALREADY_ANSWERED", "这道题已经提交，请选择未作答的题目。")
+        question = questions[target_index]
         valid_ids = {option["optionId"] for option in question["options"]}
         selected = list(dict.fromkeys(body.selectedOptionIds))
         if not set(selected) <= valid_ids or (question["type"] != "multi" and len(selected) > 1):
             raise ApiError(422, "INVALID_SELECTION", "请选择符合当前题型的选项。")
-        attempt.draft_option_ids = selected
-        return _attempt_view(db, attempt, quiz)
+        drafts = dict(attempt.draft_answers or {})
+        drafts[str(target_index)] = selected
+        attempt.draft_answers = drafts
+        if target_index == next((index for index in range(len(questions)) if index not in answered_indexes), None):
+            attempt.draft_option_ids = selected
+        return _attempt_view(db, attempt, quiz, request.app.state.settings, target_index)
 
 
 @router.get("/quizzes/{quiz_id}/latest-attempt")
-def latest_attempt(quiz_id: UUID, db: DB, user_id: CurrentUser) -> AttemptView:
+def latest_attempt(quiz_id: UUID, db: DB, user_id: CurrentUser, request: Request) -> AttemptView:
     quiz = _owned_quiz(db, str(quiz_id), user_id)
     attempt = db.scalar(
         select(Attempt)
@@ -428,7 +528,7 @@ def latest_attempt(quiz_id: UUID, db: DB, user_id: CurrentUser) -> AttemptView:
     )
     if attempt is None:
         raise not_found()
-    return _attempt_view(db, attempt, quiz)
+    return _attempt_view(db, attempt, quiz, request.app.state.settings)
 
 
 class SubmitAnswer(BaseModel):
@@ -450,9 +550,38 @@ class AnswerReceipt(BaseModel):
     recordId: str | None = None
 
 
+def _receipt_snapshot(receipt: AnswerReceipt, question: dict) -> dict:
+    """Persist the stable OSS key in a receipt, never its expiring signed URL."""
+    snapshot = receipt.model_dump(mode="json")
+    illustration = question.get("illustration")
+    if illustration:
+        snapshot["question"]["illustrationRef"] = illustration
+        snapshot["question"]["illustration"] = None
+    return snapshot
+
+
+def _receipt_from_snapshot(raw: dict) -> AnswerReceipt:
+    """Validate stored receipts while ignoring stale URL-less illustration projections."""
+    question = raw.get("question") if isinstance(raw, dict) else None
+    if isinstance(question, dict) and question.get("illustrationRef"):
+        raw = {**raw, "question": {**question, "illustration": None}}
+    return AnswerReceipt.model_validate(raw)
+
+
+def _attach_receipt_illustration(
+    receipt: AnswerReceipt, raw: dict, settings, db: DB | None = None, user_id: str | None = None
+) -> AnswerReceipt:
+    reference = (raw.get("question") or {}).get("illustrationRef")
+    illustration = public_question_illustration(db, settings, user_id, reference)
+    receipt.question.illustration = (
+        QuestionIllustrationView.model_validate(illustration) if illustration else None
+    )
+    return receipt
+
+
 @router.get("/attempts/{attempt_id}/answers/{question_index}")
 def read_attempt_answer(
-    attempt_id: UUID, question_index: int, db: DB, user_id: CurrentUser
+    attempt_id: UUID, question_index: int, db: DB, user_id: CurrentUser, request: Request
 ) -> AnswerReceipt:
     attempt = db.scalar(
         select(Attempt).where(Attempt.id == str(attempt_id), Attempt.user_id == user_id)
@@ -467,14 +596,14 @@ def read_attempt_answer(
     )
     if answer is None:
         raise not_found()
-    receipt = AnswerReceipt.model_validate(answer.receipt)
+    receipt = _receipt_from_snapshot(answer.receipt)
     receipt.coinSettlementNew = False
-    return receipt
+    return _attach_receipt_illustration(
+        receipt, answer.receipt, request.app.state.settings, db, user_id
+    )
 
 
-def _settle_coins(
-    db: DB, user_id: str, question: dict, is_correct: bool
-) -> tuple[int, int, bool]:
+def _settle_coins(db: DB, user_id: str, question: dict, is_correct: bool) -> tuple[int, int, bool]:
     user = db.scalar(select(User).where(User.id == user_id).with_for_update())
     if user is None:
         raise not_found()
@@ -489,20 +618,35 @@ def _settle_coins(
         return 0, user.coin_balance, False
     delta = 10 if is_correct else -min(5, user.coin_balance)
     user.coin_balance += delta
+    settled_at = utcnow()
+    settlement_id = new_id()
     db.add(
         CoinSettlement(
+            id=settlement_id,
             user_id=user_id,
             question_fingerprint=fingerprint,
             is_correct=is_correct,
             coin_delta=delta,
-            created_at=utcnow(),
+            created_at=settled_at,
         )
+    )
+    add_coin_ledger_entry(
+        db,
+        user_id=user_id,
+        source_type="ANSWER",
+        source_id=settlement_id,
+        entry_type="ANSWER_CORRECT" if is_correct else "ANSWER_WRONG",
+        title="答对新题" if is_correct else "答错新题",
+        description=question.get("stem") if isinstance(question.get("stem"), str) else None,
+        coin_delta=delta,
+        balance_after=user.coin_balance,
+        created_at=settled_at,
     )
     return delta, user.coin_balance, True
 
 
 def _save_completed_record(
-    db: DB, attempt: Attempt, quiz: Quiz, receipt: AnswerReceipt, settings
+    db: DB, attempt: Attempt, quiz: Quiz, receipt: AnswerReceipt, settings, question: dict
 ) -> None:
     now = utcnow()
     earlier_answers = db.scalars(
@@ -526,7 +670,10 @@ def _save_completed_record(
         takeaway_evidence=[
             source for source in quiz.evidence if source["evidenceId"] in source_ids
         ],
-        answers=[*earlier_answers, receipt.model_dump(mode="json")],
+        answers=sorted(
+            [*earlier_answers, _receipt_snapshot(receipt, question)],
+            key=lambda answer: answer["question"]["index"],
+        ),
     )
     db.add(record)
     db.flush()
@@ -562,19 +709,44 @@ def submit_answer(
             raise not_found()
         previous = db.get(AttemptAnswer, (attempt.id, question_id))
         if previous is not None:
-            receipt = AnswerReceipt.model_validate(previous.receipt)
+            receipt = _receipt_from_snapshot(previous.receipt)
             receipt.coinSettlementNew = False
-            return receipt
+            return _attach_receipt_illustration(
+                receipt, previous.receipt, request.app.state.settings, db, user_id
+            )
         if attempt.status != "ACTIVE":
             raise ApiError(409, "ATTEMPT_CLOSED", "本次练习已结束。")
         quiz = _owned_quiz(db, attempt.quiz_id, user_id)
         if quiz.expires_at <= utcnow():
             raise expired_quiz()
         questions = quiz.content["questions"]
-        index = attempt.answered_count
+        index = next(
+            (index for index, item in enumerate(questions) if item["questionId"] == question_id),
+            None,
+        )
+        if index is None:
+            raise not_found()
+        if db.scalar(
+            select(AttemptAnswer.question_id).where(
+                AttemptAnswer.attempt_id == attempt.id,
+                AttemptAnswer.question_index == index,
+            )
+        ) is not None:
+            raise ApiError(409, "QUESTION_ALREADY_ANSWERED", "这道题已经提交。")
+        answered_indexes = set(
+            db.scalars(
+                select(AttemptAnswer.question_index).where(
+                    AttemptAnswer.attempt_id == attempt.id
+                )
+            ).all()
+        )
+        next_index = next(
+            (candidate for candidate in range(len(questions)) if candidate not in answered_indexes),
+            len(questions),
+        )
+        if index != next_index:
+            raise ApiError(409, "OUT_OF_ORDER", "请按题目顺序完成作答。")
         question = questions[index]
-        if question["questionId"] != question_id:
-            raise ApiError(409, "OUT_OF_ORDER", "请先完成当前题目。")
 
         chosen = set(body.selectedOptionIds)
         ordered = [option["optionId"] for option in question["options"]]
@@ -582,11 +754,19 @@ def submit_answer(
             raise ApiError(422, "INVALID_SELECTION", "请选择符合当前题型的选项。")
         correct = set(question["correctOptionIds"])
         evidence = {item["evidenceId"]: item for item in quiz.evidence}
-        attempt.answered_count += 1
+        answered_count = len(db.scalars(
+            select(AttemptAnswer.question_index).where(AttemptAnswer.attempt_id == attempt.id)
+        ).all()) + 1
+        attempt.answered_count = answered_count
         attempt.correct_count += int(chosen == correct)
+        drafts = dict(attempt.draft_answers or {})
+        drafts.pop(str(index), None)
+        attempt.draft_answers = drafts
         attempt.draft_option_ids = []
         receipt = AnswerReceipt(
-            question=project_question(question, index, quiz.ai_generated),
+            question=project_question(
+                question, index, quiz.ai_generated, request.app.state.settings, db, user_id
+            ),
             selectedOptionIds=[item for item in ordered if item in chosen],
             correctOptionIds=[item for item in ordered if item in correct],
             isCorrect=chosen == correct,
@@ -594,7 +774,7 @@ def submit_answer(
             evidence=[
                 EvidenceView.model_validate(evidence[item]) for item in question["evidenceIds"]
             ],
-            answeredCount=attempt.answered_count,
+            answeredCount=answered_count,
             totalQuestions=len(questions),
             coinDelta=0,
             coinBalance=0,
@@ -606,16 +786,18 @@ def submit_answer(
             receipt.coinDelta, receipt.coinBalance, receipt.coinSettlementNew = _settle_coins(
                 db, user_id, question, receipt.isCorrect
             )
-        if attempt.answered_count == len(questions):
+        if answered_count == len(questions):
             attempt.status = "PASSED"
             if attempt.purpose != "PRACTICE":
-                _save_completed_record(db, attempt, quiz, receipt, request.app.state.settings)
+                _save_completed_record(
+                    db, attempt, quiz, receipt, request.app.state.settings, question
+                )
         db.add(
             AttemptAnswer(
                 attempt_id=attempt.id,
                 question_id=question_id,
                 question_index=index,
-                receipt=receipt.model_dump(mode="json"),
+                receipt=_receipt_snapshot(receipt, question),
             )
         )
         if not receipt.isCorrect:
@@ -624,9 +806,16 @@ def submit_answer(
                 user_id=user_id,
                 attempt_id=attempt.id,
                 question=question,
-                receipt=receipt.model_dump(mode="json"),
+                receipt=_receipt_snapshot(receipt, question),
                 topic_key=quiz.topic_key,
                 topic_title=quiz.topic_title,
+                question_created_at=quiz.created_at,
                 answered_at=utcnow(),
             )
-        return receipt
+        return _attach_receipt_illustration(
+            receipt,
+            _receipt_snapshot(receipt, question),
+            request.app.state.settings,
+            db,
+            user_id,
+        )

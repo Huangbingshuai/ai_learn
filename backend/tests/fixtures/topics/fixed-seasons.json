@@ -80,7 +80,7 @@
       "options": [
         {
           "optionId": "o1",
-          "text": "0°"
+          "text": "0度"
         },
         {
           "optionId": "o2",
@@ -92,7 +92,7 @@
         },
         {
           "optionId": "o4",
-          "text": "90°"
+          "text": "90度"
         }
       ],
       "correctOptionIds": [

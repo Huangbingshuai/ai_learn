@@ -1,0 +1,86 @@
+{
+  "testTime": "2026-11-27T04:34:59.647697+00:00",
+  "mode": "real provider-backed LangGraph generation",
+  "topic": "地球四季的形成原因",
+  "status": "FAILED",
+  "errorCode": "GENERATION_QUALITY_FAILED",
+  "searchCount": 1,
+  "modelCallCount": 6,
+  "modelCalls": [
+    {
+      "stage": "planning",
+      "provider": "qwen",
+      "model": "qwen-flash",
+      "status": "succeeded",
+      "durationMs": 2196,
+      "inputTokens": 434,
+      "cachedInputTokens": 0,
+      "outputTokens": 179
+    },
+    {
+      "stage": "sources",
+      "provider": "qwen",
+      "model": "qwen-flash",
+      "status": "succeeded",
+      "durationMs": 1601,
+      "inputTokens": 6664,
+      "cachedInputTokens": 0,
+      "outputTokens": 99
+    },
+    {
+      "stage": "generation",
+      "provider": "qwen",
+      "model": "qwen-flash",
+      "status": "succeeded",
+      "durationMs": 28881,
+      "inputTokens": 3070,
+      "cachedInputTokens": 0,
+      "outputTokens": 3631
+    },
+    {
+      "stage": "review",
+      "provider": "qwen",
+      "model": "qwen-flash",
+      "status": "succeeded",
+      "durationMs": 24194,
+      "inputTokens": 4231,
+      "cachedInputTokens": 0,
+      "outputTokens": 3225
+    },
+    {
+      "stage": "repair",
+      "provider": "qwen",
+      "model": "qwen-flash",
+      "status": "succeeded",
+      "durationMs": 16618,
+      "inputTokens": 5292,
+      "cachedInputTokens": 0,
+      "outputTokens": 2029
+    },
+    {
+      "stage": "review",
+      "provider": "qwen",
+      "model": "qwen-flash",
+      "status": "succeeded",
+      "durationMs": 28053,
+      "inputTokens": 4208,
+      "cachedInputTokens": 0,
+      "outputTokens": 3281
+    }
+  ],
+  "estimatedModelCostYuan": 0.02225085,
+  "unknownModelCostCalls": 0,
+  "tavily": {
+    "requestCount": 2,
+    "statuses": [
+      200,
+      200
+    ],
+    "reportedCredits": 2,
+    "allUsageReported": true,
+    "requestLimit": 4,
+    "creditLimit": 8
+  },
+  "quiz": null,
+  "evidence": null
+}

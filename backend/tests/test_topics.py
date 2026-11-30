@@ -64,6 +64,103 @@ def test_quiz_validation_keeps_legacy_twenty_question_sets_readable():
         validate_quiz(raw, source)
 
 
+@pytest.mark.parametrize("count", [6, 11, 12])
+def test_partial_quiz_accepts_six_to_twelve_questions_without_type_diversity(count):
+    raw = deepcopy(load_fixed_quiz())
+    raw["questions"][2]["options"][0]["text"] = "0度"
+    raw["questions"][2]["options"][3]["text"] = "90度"
+    if count == 12:
+        pass
+    else:
+        question = next(q for q in raw["questions"] if q["type"] == "single")
+        raw["questions"] = []
+        for index in range(count):
+            clone = deepcopy(question)
+            clone["questionId"] = f"single-{index}"
+            clone["stem"] += f"（{index}）"
+            raw["questions"].append(clone)
+    result = validate_quiz(raw, get_topic_version("seasons", "v1"), allow_partial=True)
+    assert len(result.questions) == count
+
+
+def test_partial_quiz_rejects_fewer_than_six_questions():
+    raw = deepcopy(load_fixed_quiz())
+    raw["questions"][2]["options"][0]["text"] = "0度"
+    raw["questions"][2]["options"][3]["text"] = "90度"
+    raw["questions"] = raw["questions"][:5]
+    with pytest.raises(ValueError, match="between 6 and 12"):
+        validate_quiz(raw, get_topic_version("seasons", "v1"), allow_partial=True)
+
+
+@pytest.mark.parametrize("count", [1, 12, 13, 24])
+def test_whole_document_route_accepts_actual_count_up_to_24(count):
+    raw = deepcopy(load_fixed_quiz())
+    source = get_topic_version("seasons", "v1")
+    question_templates = {
+        question["type"]: deepcopy(question)
+        for question in raw["questions"]
+    }
+    raw["questions"] = []
+    for index in range(count):
+        question_type = ["single", "multi", "judge"][index % 3] if count == 24 else "single"
+        question = deepcopy(question_templates[question_type])
+        question["questionId"] = f"whole-{index + 1:02d}"
+        question["stem"] += f"（第 {index + 1} 个角度）"
+        raw["questions"].append(question)
+
+    validated = validate_quiz(
+        raw,
+        source,
+        allow_partial=True,
+        minimum_questions=1,
+        maximum_questions=24,
+    )
+
+    assert len(validated.questions) == count
+
+
+def test_whole_document_route_rejects_25_and_focused_route_stays_at_12():
+    raw = deepcopy(load_fixed_quiz())
+    source = get_topic_version("seasons", "v1")
+    template = deepcopy(raw["questions"][0])
+    for index in range(12, 25):
+        question = deepcopy(template)
+        question["questionId"] = f"whole-{index + 1:02d}"
+        question["stem"] += f"（第 {index + 1} 个角度）"
+        raw["questions"].append(question)
+
+    with pytest.raises(ValueError):
+        validate_quiz(
+            raw,
+            source,
+            allow_partial=True,
+            minimum_questions=1,
+            maximum_questions=24,
+        )
+    with pytest.raises(ValueError, match="between 1 and 12"):
+        validate_quiz(
+            {**raw, "questions": raw["questions"][:13]},
+            source,
+            allow_partial=True,
+            minimum_questions=1,
+            maximum_questions=12,
+        )
+
+
+def test_complete_partial_mode_still_requires_all_three_question_types():
+    raw = deepcopy(load_fixed_quiz())
+    raw["questions"][2]["options"][0]["text"] = "0度"
+    raw["questions"][2]["options"][3]["text"] = "90度"
+    raw["questions"] = [q for q in raw["questions"] if q["type"] == "single"]
+    while len(raw["questions"]) < 12:
+        clone = deepcopy(raw["questions"][0])
+        clone["questionId"] = f"extra-{len(raw['questions'])}"
+        clone["stem"] += f"（{len(raw['questions'])}）"
+        raw["questions"].append(clone)
+    with pytest.raises(ValueError, match="must include single, multi and judge"):
+        validate_quiz(raw, get_topic_version("seasons", "v1"), allow_partial=True)
+
+
 def test_removed_builtin_topic_keys_cannot_open_quizzes(client, login):
     headers = login()
     assert client.post("/v1/topics/seasons/quiz", headers=headers).status_code == 404

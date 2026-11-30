@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#fff9ef">
+  <title>金币明细 · 轻知闯关原型</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #24203b;
+      --muted: #564a60;
+      --paper: #fff9ef;
+      --white: #fffdf8;
+      --blue: #343fc4;
+      --sky: #e1e6ff;
+      --warm: #ffd668;
+      --orange: #f39b4f;
+      --orange-line: #d67724;
+      --mint: #8de3ce;
+      --green: #245c51;
+      --green-soft: #d7f1e6;
+      --pink: #fadde5;
+      --red: #903235;
+      --line: #ded5c9;
+      font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+      color: var(--ink);
+      background: #eee8df;
+    }
+    * { box-sizing: border-box; }
+    body { min-width: 320px; min-height: 100vh; margin: 0; background: #eee8df; }
+    button { color: inherit; font: inherit; cursor: pointer; touch-action: manipulation; }
+    .workbench { display: grid; grid-template-columns: minmax(390px, 1fr) 320px; gap: 26px; max-width: 940px; min-height: 100vh; margin: 0 auto; padding: 26px; align-items: center; }
+    .device { position: relative; width: 390px; height: min(844px, calc(100vh - 52px)); min-height: 680px; margin: auto; overflow: hidden; border: 1px solid #d8d0c6; border-radius: 34px; background: var(--paper); box-shadow: 0 14px 34px #28203b20, 0 2px 5px #28203b14; }
+    .status { display: flex; height: 34px; align-items: center; justify-content: space-between; padding: 0 20px; color: #252239; background: var(--paper); font-size: 12px; font-weight: 750; }
+    .status-icons { display: flex; align-items: center; gap: 7px; }
+    .signal { display: flex; height: 13px; align-items: end; gap: 2px; }
+    .signal i { display: block; width: 3px; border-radius: 2px; background: var(--ink); }
+    .signal i:nth-child(1) { height: 5px; }.signal i:nth-child(2) { height: 8px; }.signal i:nth-child(3) { height: 11px; }.signal i:nth-child(4) { height: 13px; }
+    .wifi { width: 14px; height: 11px; border: 1.8px solid transparent; border-top-color: var(--ink); border-radius: 50% 50% 0 0; transform: scaleX(1.1); }
+    .battery { position: relative; width: 21px; height: 10px; border: 1.5px solid var(--ink); border-radius: 2px; }
+    .battery::before { position: absolute; inset: 2px 4px 2px 2px; border-radius: 1px; background: var(--ink); content: ''; }
+    .battery::after { position: absolute; top: 2px; right: -4px; width: 2px; height: 4px; border-radius: 0 2px 2px 0; background: var(--ink); content: ''; }
+    .app-header { display: flex; height: 52px; align-items: center; gap: 11px; padding: 0 16px; border-bottom: 1px solid var(--ink); background: var(--paper); }
+    .back { display: grid; width: 36px; height: 38px; flex: none; place-items: center; border: 0; border-radius: 7px; background: transparent; font-size: 29px; line-height: 1; }
+    .back:active { background: var(--sky); }
+    .page-title { margin: 0; font-size: 18px; font-weight: 900; letter-spacing: .01em; }
+    .screen { position: absolute; inset: 86px 0 76px; overflow-y: auto; padding: 14px 16px 18px; scrollbar-width: none; }
+    .screen::-webkit-scrollbar { display: none; }
+    .balance-card { position: relative; padding: 12px; border: 1px solid var(--line); border-radius: 4px 14px 4px 14px; background: var(--white); box-shadow: 2px 3px var(--ink); }
+    .balance-top { display: flex; min-height: 46px; align-items: center; justify-content: space-between; gap: 10px; }
+    .balance-label { color: var(--muted); font-size: 13px; font-weight: 750; }
+    .balance-pill { display: flex; min-width: 112px; height: 46px; align-items: center; justify-content: center; gap: 7px; padding: 0 14px; border: 1px solid var(--orange-line); border-radius: 28px; background: var(--orange); box-shadow: inset 0 -2px #d56e28, inset 0 2px #ffd29b; color: #fff; font-size: 22px; font-weight: 900; line-height: 1; }
+    .coin { display: inline-flex; width: 21px; height: 21px; flex: none; align-items: center; justify-content: center; border: 1.5px solid #9a5417; border-radius: 50%; background: #ffc857; box-shadow: inset 0 0 0 2px #ffe8a8; color: #714018; font-size: 11px; font-weight: 950; line-height: 1; }
+    .positive { color: var(--green); }
+    .negative { color: var(--red); }
+    .ledger-heading { display: flex; align-items: baseline; justify-content: space-between; margin: 18px 1px 9px; }
+    .ledger-heading strong { font-size: 15px; font-weight: 900; }
+    .ledger-heading span { color: var(--muted); font-size: 10px; font-weight: 700; }
+    .filters { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0 0 15px; }
+    .filter { min-height: 38px; border: 1px solid #8d8290; border-radius: 4px 10px; background: var(--white); color: var(--muted); font-size: 12px; font-weight: 850; transition: background-color 150ms ease, color 150ms ease, box-shadow 150ms ease; }
+    .filter[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); box-shadow: 2px 2px var(--blue); color: #fff; }
+    .filter:active { transform: translateY(1px); }
+    .day-group { margin: 0 0 14px; }
+    .day-heading { display: block; width: fit-content; margin: 2px 0 6px 2px; padding: 3px 10px; border: 1px solid var(--ink); border-radius: 4px 10px 4px 10px; background: var(--sky); box-shadow: 2px 2px 0 var(--ink); color: var(--ink); font-size: 14px; font-weight: 900; line-height: 1.45; letter-spacing: .025em; }
+    .transaction-list { display: flex; flex-direction: column; gap: 7px; }
+    .transaction { display: flex; width: 100%; min-height: 70px; align-items: center; gap: 10px; padding: 9px 10px; border: 1px solid var(--ink); border-radius: 4px 12px 4px 12px; background: var(--white); box-shadow: 2px 2px var(--ink); text-align: left; transition: background-color 150ms ease, box-shadow 150ms ease; }
+    .transaction:active { background: #fff2db; box-shadow: 1px 1px var(--ink); }
+    .transaction-icon { display: grid; width: 36px; height: 36px; flex: none; place-items: center; border: 1px solid var(--ink); border-radius: 50%; background: var(--green-soft); color: var(--green); }
+    .transaction-icon.debit { background: var(--pink); color: var(--red); }
+    .transaction-icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .transaction-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 2px; }
+    .transaction-title { overflow: hidden; font-size: 13px; font-weight: 850; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+    .transaction-note { overflow: hidden; color: var(--muted); font-size: 10px; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+    .transaction-right { display: flex; flex: none; flex-direction: column; align-items: flex-end; gap: 3px; }
+    .transaction-amount { font-size: 16px; font-weight: 950; font-variant-numeric: tabular-nums; }
+    .balance-after { color: var(--muted); font-size: 9px; font-weight: 650; white-space: nowrap; }
+    .pagination { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 12px; }
+    .page-button { display: flex; width: 76px; min-width: 76px; height: 38px; align-items: center; justify-content: center; padding: 0 6px; border: 1px solid var(--ink); border-radius: 4px 9px; background: var(--white); color: var(--ink); font-size: 12px; font-weight: 800; line-height: 1; text-align: center; white-space: nowrap; transition: transform 130ms ease-out, opacity 130ms ease-out, box-shadow 130ms ease-out, background-color 130ms ease-out; }
+    .page-button:active:not(:disabled) { transform: translate(2px,2px); box-shadow: 0 1px var(--ink); }
+    .page-button:disabled { color: var(--muted); opacity: .55; box-shadow: none; cursor: default; }
+    .page-button.is-disabled { opacity: .55; }
+    .page-index { color: var(--muted); font-size: 11px; font-weight: 700; }
+    .empty { display: none; padding: 24px 12px; border: 1px dashed #a99dac; border-radius: 4px 12px; background: #fffdf8a8; text-align: center; }
+    .empty.show { display: block; }
+    .empty strong { display: block; font-size: 14px; }.empty span { color: var(--muted); font-size: 11px; }
+    .tabbar { position: absolute; right: 0; bottom: 0; left: 0; display: grid; height: 76px; grid-template-columns: repeat(6, 1fr); align-items: start; padding: 9px 7px 18px; border-top: 1px solid var(--ink); background: var(--paper); }
+    .tab { display: grid; min-height: 42px; place-items: center; border: 0; border-radius: 4px; background: transparent; color: var(--muted); font-size: 10px; font-weight: 750; white-space: nowrap; }
+    .tab.active { border: 1px solid var(--ink); background: var(--warm); box-shadow: 1px 1px var(--ink); color: var(--ink); font-weight: 900; }
+    .home-indicator { position: absolute; bottom: 6px; left: 50%; width: 104px; height: 4px; border-radius: 4px; background: var(--ink); transform: translateX(-50%); }
+    .scrim { position: absolute; z-index: 5; inset: 0; display: none; align-items: end; justify-content: center; background: #24203b75; }
+    .scrim.show { display: flex; animation: fade-in 180ms ease-out both; }
+    .detail-sheet { width: 100%; padding: 10px 17px calc(25px + env(safe-area-inset-bottom)); border: 1px solid var(--ink); border-radius: 18px 18px 0 0; background: var(--paper); box-shadow: 0 -3px var(--ink); animation: sheet-in 230ms cubic-bezier(.2,.75,.2,1) both; }
+    .sheet-grip { width: 34px; height: 4px; margin: 1px auto 13px; border-radius: 4px; background: #b9aebb; }
+    .sheet-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    .sheet-head h2 { margin: 0; font-size: 18px; font-weight: 900; }
+    .sheet-close { display: grid; width: 40px; height: 40px; place-items: center; border: 1px solid var(--ink); border-radius: 50%; background: var(--white); font-size: 22px; line-height: 1; }
+    .sheet-amount { display: flex; align-items: center; gap: 9px; margin-bottom: 13px; padding: 12px; border: 1px solid var(--ink); border-radius: 4px 12px; background: var(--green-soft); box-shadow: 2px 2px var(--ink); }
+    .sheet-amount.debit { background: var(--pink); }
+    .sheet-amount strong { font-size: 24px; font-weight: 950; }
+    .sheet-amount span { font-size: 12px; font-weight: 800; }
+    .detail-rows { margin: 0; }
+    .detail-row { display: flex; min-height: 42px; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--line); font-size: 12px; }
+    .detail-row:last-child { border-bottom: 0; }
+    .detail-row dt { color: var(--muted); }.detail-row dd { overflow: hidden; margin: 0; font-weight: 800; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+    .profile-demo { display: none; }
+    .device.profile-mode .screen { inset: 86px 0 76px; }
+    .device.profile-mode .profile-demo { display: block; }
+    .device.profile-mode .ledger { display: none; }
+    .profile-mock-title { margin: 4px 0 15px; font-size: 21px; font-weight: 950; }
+    .profile-mock-card { display: flex; width: 100%; flex-direction: column; gap: 12px; padding: 13px; border: 1px solid var(--line); border-radius: 4px 13px; background: var(--white); box-shadow: 2px 3px var(--ink); }
+    .profile-mock-balance { display: flex; width: 100%; min-height: 46px; align-items: center; justify-content: space-between; gap: 12px; }
+    .profile-mock-balance strong { color: var(--muted); font-size: 14px; font-weight: 850; }
+    .profile-mock-link { display: flex; min-width: 106px; min-height: 44px; align-items: center; justify-content: center; gap: 7px; padding: 0 13px; border: 1px solid var(--orange-line); border-radius: 24px; background: var(--orange); box-shadow: inset 0 -2px #d56e28, inset 0 2px #ffd29b; color: white; font-size: 20px; font-weight: 950; }
+    .profile-mock-link .coin { width: 20px; height: 20px; font-size: 10px; }
+    .ledger-entry-button { display: flex; width: 100%; min-height: 44px; align-items: center; justify-content: space-between; gap: 10px; padding: 0 11px; border: 1px solid var(--ink); border-radius: 4px 10px; background: var(--sky); box-shadow: 2px 2px var(--ink); color: var(--ink); font-size: 13px; font-weight: 850; text-align: left; }
+    .ledger-entry-button:active { transform: translateY(1px); box-shadow: 1px 1px var(--ink); }
+    .ledger-entry-label { display: flex; align-items: center; gap: 8px; }
+    .ledger-entry-icon { display: grid; width: 25px; height: 25px; place-items: center; border: 1px solid var(--ink); border-radius: 50%; background: var(--white); color: var(--blue); }
+    .ledger-entry-icon svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .ledger-entry-arrow { color: var(--blue); font-size: 18px; }
+    .profile-hint { margin: 11px 1px; color: var(--muted); font-size: 11px; }
+    .guide { align-self: center; padding: 17px; border: 1px solid var(--ink); border-radius: 4px 14px; background: var(--white); box-shadow: 3px 4px var(--ink); }
+    .guide h1 { margin: 0 0 5px; font-size: 19px; font-weight: 950; }
+    .guide .lead { margin: 0 0 13px; color: var(--muted); font-size: 12px; line-height: 1.6; }
+    .guide-list { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+    .guide-list li { display: flex; align-items: flex-start; gap: 8px; font-size: 11px; line-height: 1.5; }
+    .guide-list b { display: grid; width: 20px; height: 20px; flex: none; place-items: center; border: 1px solid var(--ink); border-radius: 50%; background: var(--mint); font-size: 10px; }
+    .guide-note { margin: 13px 0 0; padding-top: 10px; border-top: 1px dashed #b9aebb; color: var(--muted); font-size: 10px; line-height: 1.55; }
+    @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes sheet-in { from { transform: translateY(28px); opacity: .7; } to { transform: translateY(0); opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
+    @media (max-width: 760px) {
+      body { background: var(--paper); }
+      .workbench { display: block; min-height: 100svh; padding: 0; }
+      .device { width: min(100%, 430px); height: 100svh; min-height: 650px; margin: 0 auto; border: 0; border-radius: 0; box-shadow: none; }
+      .guide { display: none; }
+      .screen { bottom: calc(76px + env(safe-area-inset-bottom)); padding-bottom: 22px; }
+      .tabbar { height: calc(76px + env(safe-area-inset-bottom)); padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
+      .home-indicator { display: none; }
+    }
+    @media (max-width: 360px) { .screen { padding-right: 12px; padding-left: 12px; }.tabbar { padding-right: 3px; padding-left: 3px; }.tab { font-size: 9px; } }
+  </style>
+</head>
+<body>
+  <main class="workbench">
+    <section class="device" id="device" aria-label="金币明细交互原型">
+      <div class="status" aria-hidden="true"><span>9:41</span><span class="status-icons"><span class="signal"><i></i><i></i><i></i><i></i></span><span class="wifi"></span><span class="battery"></span></span></div>
+      <header class="app-header">
+        <button class="back" id="back" type="button" aria-label="返回我的页面">‹</button>
+        <h1 class="page-title" id="page-title">金币明细</h1>
+      </header>
+      <section class="screen" id="screen">
+        <div class="ledger" id="ledger">
+          <section class="balance-card" aria-label="金币余额概览">
+            <div class="balance-top"><span class="balance-label">当前余额</span><div class="balance-pill"><span class="coin" aria-hidden="true">¥</span><span>35</span></div></div>
+          </section>
+          <div class="ledger-heading"><strong>全部收支明细</strong><span>完整记录</span></div>
+          <nav class="filters" aria-label="筛选金币变动类型">
+            <button class="filter" type="button" data-filter="all" aria-pressed="true">全部</button>
+            <button class="filter" type="button" data-filter="gain" aria-pressed="false">获得</button>
+            <button class="filter" type="button" data-filter="debit" aria-pressed="false">扣除</button>
+          </nav>
+          <div class="ledger-page" data-page="1">
+          <section class="day-group" aria-label="2026年11月30日的金币变动">
+            <div class="day-heading">2026/11/30</div>
+            <div class="transaction-list">
+              <button class="transaction" type="button" data-id="answer-correct" data-type="gain" aria-label="答对新题，获得10金币，查看详情">
+                <span class="transaction-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 12.5 10.2 16 17.5 8"/><circle cx="12" cy="12" r="9"/></svg></span>
+                <span class="transaction-copy"><span class="transaction-title">答对新题</span><span class="transaction-note">18:42:00 · 火星为什么是红色？</span></span>
+                <span class="transaction-right"><span class="transaction-amount positive">+10</span><span class="balance-after">变动后 35</span></span>
+              </button>
+              <button class="transaction" type="button" data-id="answer-wrong" data-type="debit" aria-label="答错新题，扣除5金币，查看详情">
+                <span class="transaction-icon debit" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="9"/></svg></span>
+                <span class="transaction-copy"><span class="transaction-title">答错新题</span><span class="transaction-note">17:16:00 · 植物如何向光生长？</span></span>
+                <span class="transaction-right"><span class="transaction-amount negative">−5</span><span class="balance-after">变动后 25</span></span>
+              </button>
+            </div>
+          </section>
+          <section class="day-group" aria-label="2026年11月28日的金币变动">
+            <div class="day-heading">2026/11/28</div>
+            <div class="transaction-list">
+              <button class="transaction" type="button" data-id="answer-correct-old" data-type="gain" aria-label="答对新题，获得10金币，查看详情">
+                <span class="transaction-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 12.5 10.2 16 17.5 8"/><circle cx="12" cy="12" r="9"/></svg></span>
+                <span class="transaction-copy"><span class="transaction-title">答对新题</span><span class="transaction-note">10:33:00 · 海水为什么是咸的？</span></span>
+                <span class="transaction-right"><span class="transaction-amount positive">+10</span><span class="balance-after">变动后 30</span></span>
+              </button>
+            </div>
+          </section>
+          <section class="day-group" aria-label="2026年11月27日的金币变动">
+            <div class="day-heading">2026/11/27</div>
+            <div class="transaction-list">
+              <button class="transaction" type="button" data-id="shop-character" data-type="debit" aria-label="兑换学习伙伴小林同学，扣除80金币，查看详情">
+                <span class="transaction-icon debit" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 9h14l-1 11H6L5 9Z"/><path d="M9 9V7a3 3 0 0 1 6 0v2"/><path d="M9 13h6"/></svg></span>
+                <span class="transaction-copy"><span class="transaction-title">兑换学习伙伴</span><span class="transaction-note">11:02:00 · 小林同学</span></span>
+                <span class="transaction-right"><span class="transaction-amount negative">−80</span><span class="balance-after">变动后 20</span></span>
+              </button>
+            </div>
+          </section>
+          </div>
+          <div class="ledger-page" data-page="2" hidden>
+            <section class="day-group" aria-label="2026年11月25日的金币变动">
+              <div class="day-heading">2026/11/25</div>
+              <div class="transaction-list">
+                <button class="transaction" type="button" data-id="answer-correct-older" data-type="gain" aria-label="答对新题，获得10金币，查看详情">
+                  <span class="transaction-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 12.5 10.2 16 17.5 8"/><circle cx="12" cy="12" r="9"/></svg></span>
+                  <span class="transaction-copy"><span class="transaction-title">答对新题</span><span class="transaction-note">16:28:00 · 月亮为什么会变化？</span></span>
+                  <span class="transaction-right"><span class="transaction-amount positive">+10</span><span class="balance-after">变动后 90</span></span>
+                </button>
+                <button class="transaction" type="button" data-id="answer-wrong-older" data-type="debit" aria-label="答错新题，扣除5金币，查看详情">
+                  <span class="transaction-icon debit" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="9"/></svg></span>
+                  <span class="transaction-copy"><span class="transaction-title">答错新题</span><span class="transaction-note">15:41:00 · 为什么会有彩虹？</span></span>
+                  <span class="transaction-right"><span class="transaction-amount negative">−5</span><span class="balance-after">变动后 80</span></span>
+                </button>
+              </div>
+            </section>
+            <section class="day-group" aria-label="2026年11月24日的金币变动">
+              <div class="day-heading">2026/11/24</div>
+              <div class="transaction-list">
+                <button class="transaction" type="button" data-id="shop-background" data-type="debit" aria-label="兑换晨光书房背景，扣除60金币，查看详情">
+                  <span class="transaction-icon debit" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 9h14l-1 11H6L5 9Z"/><path d="M9 9V7a3 3 0 0 1 6 0v2"/><path d="M9 13h6"/></svg></span>
+                  <span class="transaction-copy"><span class="transaction-title">兑换主页背景</span><span class="transaction-note">09:18:00 · 晨光书房</span></span>
+                  <span class="transaction-right"><span class="transaction-amount negative">−60</span><span class="balance-after">变动后 85</span></span>
+                </button>
+                <button class="transaction" type="button" data-id="answer-correct-older2" data-type="gain" aria-label="答对新题，获得10金币，查看详情">
+                  <span class="transaction-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 12.5 10.2 16 17.5 8"/><circle cx="12" cy="12" r="9"/></svg></span>
+                  <span class="transaction-copy"><span class="transaction-title">答对新题</span><span class="transaction-note">08:52:00 · 植物为什么向着太阳？</span></span>
+                  <span class="transaction-right"><span class="transaction-amount positive">+10</span><span class="balance-after">变动后 145</span></span>
+                </button>
+              </div>
+            </section>
+          </div>
+          <nav class="pagination" aria-label="金币明细分页">
+            <button class="page-button" id="prev-page" type="button" disabled>上一页</button>
+            <span class="page-index" id="page-index" aria-live="polite">第 1 页</span>
+            <button class="page-button" id="next-page" type="button">下一页</button>
+          </nav>
+          <div class="empty" id="empty"><strong>暂时没有这类记录</strong><span>金币变动后会显示在这里</span></div>
+        </div>
+        <section class="profile-demo" id="profile-demo" aria-label="我的页面金币入口示意">
+          <h2 class="profile-mock-title">我的</h2>
+          <div class="profile-mock-card" aria-label="金币余额组件">
+            <div class="profile-mock-balance"><strong>当前余额</strong><span class="profile-mock-link"><span class="coin" aria-hidden="true">¥</span>35</span></div>
+            <button class="ledger-entry-button" id="open-ledger" type="button" aria-label="打开全部金币收支记录">
+              <span class="ledger-entry-label"><span class="ledger-entry-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r=".8"/><circle cx="4" cy="12" r=".8"/><circle cx="4" cy="18" r=".8"/></svg></span>收支记录</span>
+              <span class="ledger-entry-arrow" aria-hidden="true">›</span>
+            </button>
+          </div>
+        </section>
+      </section>
+      <nav class="tabbar" aria-label="主导航">
+        <button class="tab" type="button">学习</button><button class="tab" type="button">题库</button><button class="tab" type="button">答题</button><button class="tab" type="button">错题本</button><button class="tab" type="button">收藏夹</button><button class="tab active" type="button" aria-current="page">我的</button>
+      </nav>
+      <div class="home-indicator" aria-hidden="true"></div>
+      <div class="scrim" id="scrim" role="presentation">
+        <section class="detail-sheet" role="dialog" aria-modal="true" aria-labelledby="detail-title">
+          <div class="sheet-grip" aria-hidden="true"></div>
+          <div class="sheet-head"><h2 id="detail-title">变动详情</h2><button class="sheet-close" id="close" type="button" aria-label="关闭详情">×</button></div>
+          <div class="sheet-amount" id="sheet-amount"><span class="coin" aria-hidden="true">¥</span><strong id="detail-amount">+10</strong><span>金币</span></div>
+          <dl class="detail-rows">
+            <div class="detail-row"><dt>变动类型</dt><dd id="detail-type">答题奖励</dd></div>
+            <div class="detail-row"><dt>变动说明</dt><dd id="detail-source">答对新题</dd></div>
+            <div class="detail-row"><dt>变动时间</dt><dd id="detail-time">11月30日 18:42</dd></div>
+            <div class="detail-row"><dt>变动后余额</dt><dd id="detail-balance">35 金币</dd></div>
+          </dl>
+        </section>
+      </div>
+    </section>
+    <aside class="guide">
+      <h1>金币明细 · UI 原型</h1>
+      <p class="lead">沿用轻知闯关的纸张底色、深色描边、金币橙色余额胶囊和漫画硬阴影。</p>
+      <ol class="guide-list">
+        <li><b>1</b><span>金币余额组件内提供“收支记录”按钮，直接进入全部明细。</span></li>
+        <li><b>2</b><span>收支明细不设近 30 天限制，按日期分组，并沿用题库的日期标记与时分秒呈现。</span></li>
+        <li><b>3</b><span>复用题库已有分页组件样式与上一页、下一页交互；示例共两页。</span></li>
+        <li><b>4</b><span>支持全部、获得、扣除筛选；点记录可看来源、时间和变动后余额。</span></li>
+        <li><b>5</b><span>本原型使用示例数据，只呈现界面与交互，不连接账户，也不改动业务逻辑。</span></li>
+      </ol>
+      <p class="guide-note">分页使用现有题库组件的视觉与交互约定；此处仅在独立原型内复现，后续开发可直接复用组件。</p>
+    </aside>
+  </main>
+  <script>
+    const device = document.getElementById('device');
+    const scrim = document.getElementById('scrim');
+    const filterButtons = [...document.querySelectorAll('.filter')];
+    const transactions = [...document.querySelectorAll('.transaction')];
+    const pages = [...document.querySelectorAll('.ledger-page')];
+    let currentPage = 1;
+    const records = {
+      'answer-correct': { amount: '+10', type: '答题奖励', source: '答对新题 · 火星为什么是红色？', time: '2026/11/30 18:42:00', balance: '35 金币', debit: false },
+      'answer-wrong': { amount: '−5', type: '答题扣除', source: '答错新题 · 植物如何向光生长？', time: '2026/11/30 17:16:00', balance: '25 金币', debit: true },
+      'answer-correct-old': { amount: '+10', type: '答题奖励', source: '答对新题 · 海水为什么是咸的？', time: '2026/11/28 10:33:00', balance: '30 金币', debit: false },
+      'shop-character': { amount: '−80', type: '商城兑换', source: '兑换学习伙伴 · 小林同学', time: '2026/11/27 11:02:00', balance: '20 金币', debit: true },
+      'answer-correct-older': { amount: '+10', type: '答题奖励', source: '答对新题 · 月亮为什么会变化？', time: '2026/11/25 16:28:00', balance: '90 金币', debit: false },
+      'answer-wrong-older': { amount: '−5', type: '答题扣除', source: '答错新题 · 为什么会有彩虹？', time: '2026/11/25 15:41:00', balance: '80 金币', debit: true },
+      'shop-background': { amount: '−60', type: '商城兑换', source: '兑换主页背景 · 晨光书房', time: '2026/11/24 09:18:00', balance: '85 金币', debit: true },
+      'answer-correct-older2': { amount: '+10', type: '答题奖励', source: '答对新题 · 植物为什么向着太阳？', time: '2026/11/24 08:52:00', balance: '145 金币', debit: false },
+    };
+    function setFilter(kind) {
+      filterButtons.forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.filter === kind)));
+      const activePage = pages.find((page) => Number(page.dataset.page) === currentPage);
+      let visible = 0;
+      activePage.querySelectorAll('.transaction').forEach((row) => {
+        const show = kind === 'all' || row.dataset.type === kind;
+        row.hidden = !show;
+        if (show) visible += 1;
+      });
+      activePage.querySelectorAll('.day-group').forEach((group) => { group.hidden = !group.querySelector('.transaction:not([hidden])'); });
+      document.getElementById('empty').classList.toggle('show', visible === 0);
+    }
+    function changePage(page) {
+      currentPage = Math.max(1, Math.min(pages.length, page));
+      pages.forEach((item) => { item.hidden = Number(item.dataset.page) !== currentPage; });
+      document.getElementById('page-index').textContent = `第 ${currentPage} 页`;
+      document.getElementById('prev-page').disabled = currentPage === 1;
+      document.getElementById('next-page').disabled = currentPage === pages.length;
+      setFilter(document.querySelector('.filter[aria-pressed="true"]').dataset.filter);
+      document.getElementById('screen').scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    function openDetail(id) {
+      const item = records[id];
+      if (!item) return;
+      document.getElementById('detail-amount').textContent = item.amount;
+      document.getElementById('detail-type').textContent = item.type;
+      document.getElementById('detail-source').textContent = item.source;
+      document.getElementById('detail-time').textContent = item.time;
+      document.getElementById('detail-balance').textContent = item.balance;
+      document.getElementById('sheet-amount').classList.toggle('debit', item.debit);
+      document.getElementById('detail-amount').className = item.debit ? 'negative' : 'positive';
+      scrim.classList.add('show');
+    }
+    function closeDetail() { scrim.classList.remove('show'); }
+    filterButtons.forEach((button) => button.addEventListener('click', () => setFilter(button.dataset.filter)));
+    transactions.forEach((row) => row.addEventListener('click', () => openDetail(row.dataset.id)));
+    document.getElementById('close').addEventListener('click', closeDetail);
+    scrim.addEventListener('click', (event) => { if (event.target === scrim) closeDetail(); });
+    document.getElementById('prev-page').addEventListener('click', () => changePage(currentPage - 1));
+    document.getElementById('next-page').addEventListener('click', () => changePage(currentPage + 1));
+    document.getElementById('back').addEventListener('click', () => {
+      const profileMode = device.classList.toggle('profile-mode');
+      document.getElementById('page-title').textContent = profileMode ? '我的' : '金币明细';
+    });
+    document.getElementById('open-ledger').addEventListener('click', () => {
+      device.classList.remove('profile-mode');
+      document.getElementById('page-title').textContent = '金币明细';
+    });
+  </script>
+</body>
+</html>

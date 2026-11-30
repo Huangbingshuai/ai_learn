@@ -54,7 +54,7 @@ export function createRequestClient({ transport, readSession, saveSession, login
     return signingIn
   }
 
-  return async function request<T>(options: RequestOptions): Promise<T> {
+  const request = async function request<T>(options: RequestOptions): Promise<T> {
     const current = await sessionToken()
     const response = await transport(options, current.accessToken)
     if (response.statusCode !== 401) return readResponse<T>(response)
@@ -63,6 +63,10 @@ export function createRequestClient({ transport, readSession, saveSession, login
     const renewed = await sessionToken()
     return readResponse<T>(await transport(options, renewed.accessToken))
   }
+  return Object.assign(request, {
+    session: sessionToken,
+    clearSession: () => saveSession(undefined),
+  })
 }
 
 export function messageForError(error: unknown): string {

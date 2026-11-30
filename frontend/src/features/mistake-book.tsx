@@ -3,13 +3,16 @@ import { useEffect, useRef, useState } from 'react'
 import { api } from '../api/client'
 import { messageForError } from '../api/request'
 import type { MistakePage } from '../api/types'
-import { Action, ErrorNote, StatusPanel } from '../components/comic'
+import { Action, ErrorNote, LoadingPanel, Pagination, StatusPanel } from '../components/comic'
+import { formatDateDivider, formatTimeOnly } from './flow'
 import {
   appendMistakePage,
   groupMistakesByTopic,
   mistakeBookViewState,
   type MistakeBookState,
 } from './mistakes'
+
+const PAGE_SIZE = 20
 
 export function MistakeBookScreen({ state, onState, onOpen, onHome, onQuestionBank }: {
   state: MistakeBookState
@@ -21,6 +24,7 @@ export function MistakeBookScreen({ state, onState, onOpen, onHome, onQuestionBa
   const [loading, setLoading] = useState(!state.loaded)
   const [error, setError] = useState('')
   const [reload, setReload] = useState(0)
+  const [pageIndex, setPageIndex] = useState(0)
   const requestId = useRef(0)
 
   useEffect(() => {
@@ -50,23 +54,8 @@ export function MistakeBookScreen({ state, onState, onOpen, onHome, onQuestionBa
     return () => { active = false }
   }, [onState, reload, state.loaded])
 
-  async function loadMore() {
-    if (!state.nextCursor || loading) return
-    const currentRequest = ++requestId.current
-    setLoading(true)
-    setError('')
-    try {
-      const page: MistakePage = await api.mistakes(undefined, undefined, state.nextCursor)
-      if (requestId.current === currentRequest) onState((previous) => appendMistakePage(previous, page, true))
-    } catch (problem) {
-      if (requestId.current === currentRequest) setError(messageForError(problem))
-    } finally {
-      if (requestId.current === currentRequest) setLoading(false)
-    }
-  }
-
   const viewState = mistakeBookViewState(state, loading, error)
-  if (viewState === 'loading') return <StatusPanel title='正在加载错题本…' />
+  if (viewState === 'loading') return <LoadingPanel />
   if (viewState === 'error') return <StatusPanel title='暂时无法查看错题本'>
     <ErrorNote>{error}</ErrorNote>
     <Action onClick={() => setReload((value) => value + 1)}>重新加载</Action>
@@ -78,21 +67,33 @@ export function MistakeBookScreen({ state, onState, onOpen, onHome, onQuestionBa
     </View>
   </StatusPanel>
 
+  const groups = groupMistakesByTopic(state.items)
+  const pageCount = Math.ceil(groups.length / PAGE_SIZE)
+  const currentPage = Math.min(pageIndex, pageCount - 1)
+  const pageGroups = groups.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE)
+
   return <>
     <View className='topic-library-list'>
-      {groupMistakesByTopic(state.items).map((group) => <Button key={group.topicKey}
-        className='mistake-topic-card ui-button' hoverClass='press-offset'
-        onClick={() => onOpen(group.items.map((item) => item.fingerprint))}>
-        <Text className='mistake-topic-title'>{group.title}</Text>
-        <Text className='mistake-topic-badge'>{group.items.length} 道错题</Text>
-        <Text className='mistake-topic-arrow'>›</Text>
-      </Button>)}
+      {pageGroups.map((group, index) => {
+        const date = formatDateDivider(group.questionCreatedAt)
+        const previousDate = index > 0 ? formatDateDivider(pageGroups[index - 1].questionCreatedAt) : null
+        return <View className='topic-library-entry' key={`${group.topicKey}-${group.questionCreatedAt ?? 'unknown'}`}>
+          {date !== previousDate && <Text className='topic-date-divider'>{date}</Text>}
+          <Button className='mistake-topic-card ui-button' hoverClass='press-offset'
+            onClick={() => onOpen(group.items.map((item) => item.fingerprint))}>
+            <View className='mistake-topic-copy'>
+              <Text className='mistake-topic-title'>{group.title}</Text>
+              <Text className='mistake-topic-created-time'>{formatTimeOnly(group.questionCreatedAt)}</Text>
+            </View>
+            <Text className='mistake-topic-badge'>{group.items.length} 道错题</Text>
+            <Text className='mistake-topic-arrow'>›</Text>
+          </Button>
+        </View>
+      })}
     </View>
     {error && <ErrorNote>{error}</ErrorNote>}
-    {state.nextCursor && <View className='mistake-more'>
-      <Action secondary disabled={loading} onClick={() => { void loadMore() }}>
-        {loading ? '正在加载…' : error ? '重试加载' : '加载更多错题'}
-      </Action>
-    </View>}
+    {pageCount > 1 && <Pagination page={currentPage + 1} hasPrevious={currentPage > 0}
+      hasNext={currentPage + 1 < pageCount} onPrevious={() => setPageIndex((value) => Math.max(0, value - 1))}
+      onNext={() => setPageIndex((value) => Math.min(pageCount - 1, value + 1))} />}
   </>
 }

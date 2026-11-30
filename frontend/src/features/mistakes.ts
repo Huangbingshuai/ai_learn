@@ -1,18 +1,24 @@
 import type { Mistake, MistakePage } from '../api/types'
 
-export type MistakeTopicGroup = { topicKey: string; title: string; items: Mistake[] }
+export type MistakeTopicGroup = { topicKey: string; title: string; questionCreatedAt?: string | null; items: Mistake[] }
 
 export function groupMistakesByTopic(items: Mistake[]): MistakeTopicGroup[] {
   const groups = new Map<string, MistakeTopicGroup>()
   for (const item of items) {
-    let group = groups.get(item.topicKey)
+    const createdAt = item.questionCreatedAt ?? null
+    const groupKey = `${item.topicKey}\u0000${createdAt ?? 'unknown'}`
+    let group = groups.get(groupKey)
     if (!group) {
-      group = { topicKey: item.topicKey, title: item.topicTitle, items: [] }
-      groups.set(item.topicKey, group)
+      group = { topicKey: item.topicKey, title: item.topicTitle, questionCreatedAt: createdAt, items: [] }
+      groups.set(groupKey, group)
     }
     group.items.push(item)
   }
-  return [...groups.values()]
+  return [...groups.values()].sort((left, right) => {
+    if (!left.questionCreatedAt) return right.questionCreatedAt ? 1 : 0
+    if (!right.questionCreatedAt) return -1
+    return right.questionCreatedAt.localeCompare(left.questionCreatedAt)
+  })
 }
 
 export function removeMistakeFromBook(state: MistakeBookState, fingerprint: string): MistakeBookState {
@@ -27,6 +33,7 @@ export function removeMistakeFromBook(state: MistakeBookState, fingerprint: stri
 export const TAB_DESTINATIONS = [
   { key: 'home', label: '学习' },
   { key: 'questionBank', label: '题库' },
+  { key: 'knowledgeLibrary', label: '知识库' },
   { key: 'answer', label: '答题' },
   { key: 'mistakeBook', label: '错题本' },
   { key: 'favorites', label: '收藏夹' },

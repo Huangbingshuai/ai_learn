@@ -15,10 +15,15 @@ export type BodyFor<P extends keyof paths, M extends keyof paths[P]> = paths[P][
 export type Session = For<'/v1/auth/wechat', 'post'>
 export type UserProfile = For<'/v1/me', 'get'>
 export type ProfileStats = For<'/v1/me/stats', 'get'>
+export type CoinLedgerPage = For<'/v1/coin-ledger', 'get'>
+export type CoinLedgerItem = CoinLedgerPage['items'][number]
 
 export type TopicList = For<'/v1/topics', 'get'>
 export type Topic = TopicList['items'][number]
-export type GenerationJob = For<'/v1/generation-jobs', 'post'>
+export type GenerationJob = For<'/v1/generation-jobs', 'post'> & {
+  studyScope?: 'FOCUSED' | 'WHOLE_DOCUMENT' | 'WHOLE_PAGE' | null
+  coverageProgress?: { completedBatches: number; totalBatches: number } | null
+}
 export type Attempt = For<'/v1/attempts', 'post'>
 export type QuizGroup = Pick<Attempt, 'quizId' | 'quizExpiresAt'>
 export type Question = NonNullable<Attempt['question']>
@@ -37,7 +42,8 @@ export type MistakeQuestion = Omit<Question, 'index' | 'aiGenerated'> & {
   evidenceIds: string[]
   aiGenerated?: boolean
 }
-export type Mistake = Omit<MistakeApiItem, 'question' | 'latestReceipt'> & {
+export type Mistake = Omit<MistakeApiItem, 'question' | 'latestReceipt' | 'questionCreatedAt'> & {
+  questionCreatedAt?: string | null
   question: MistakeQuestion
   latestReceipt: AnswerReceipt
 }

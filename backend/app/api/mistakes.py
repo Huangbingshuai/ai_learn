@@ -7,13 +7,14 @@ from binascii import Error as Base64Error
 from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Path, Query, Response
+from fastapi import APIRouter, Path, Query, Request, Response
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import and_, exists, func, or_, select
 
 from app.api.dependencies import DB, CurrentUser
 from app.api.errors import ApiError, ErrorView, not_found
 from app.db import MistakeItem, MistakeStatus, SavedTopic, utcnow
+from app.services.question_illustrations import public_question_illustration
 
 router = APIRouter(responses={401: {"model": ErrorView}, 404: {"model": ErrorView}})
 StatusValue = Literal["to_review", "mastered"]
@@ -30,6 +31,7 @@ class MistakeView(BaseModel):
     latestReceipt: dict
     topicKey: str
     topicTitle: str
+    questionCreatedAt: datetime | None
     wrongCount: int
     firstWrongAt: datetime
     lastWrongAt: datetime
@@ -54,13 +56,24 @@ def _status_value(status: str) -> StatusValue:
     return "mastered" if status == MistakeStatus.MASTERED.value else "to_review"
 
 
-def _view(item: MistakeItem) -> MistakeView:
+def _view(item: MistakeItem, settings, db: DB | None = None) -> MistakeView:
+    question = dict(item.question_snapshot)
+    receipt = dict(item.latest_receipt)
+    receipt_question = dict(receipt.get("question") or {})
+    reference = question.pop("illustration", None) or receipt_question.get("illustrationRef")
+    illustration = public_question_illustration(db, settings, item.user_id, reference)
+    if illustration:
+        question["illustration"] = illustration
+        receipt_question["illustration"] = illustration
+    receipt_question.pop("illustrationRef", None)
+    receipt["question"] = receipt_question
     return MistakeView(
         fingerprint=item.fingerprint,
-        question=item.question_snapshot,
-        latestReceipt=item.latest_receipt,
+        question=question,
+        latestReceipt=receipt,
         topicKey=item.topic_key,
         topicTitle=item.topic_title,
+        questionCreatedAt=item.question_created_at,
         wrongCount=item.wrong_count,
         firstWrongAt=item.first_wrong_at,
         lastWrongAt=item.last_wrong_at,
@@ -103,6 +116,7 @@ def _decode_cursor(cursor: str) -> tuple[datetime, str]:
 def list_mistakes(
     db: DB,
     user_id: CurrentUser,
+    request: Request,
     status: Annotated[StatusValue | None, Query()] = None,
     topicKey: Annotated[str | None, Query(min_length=1, max_length=64)] = None,
     cursor: Annotated[str | None, Query(max_length=512)] = None,
@@ -148,7 +162,7 @@ def list_mistakes(
         .order_by(SavedTopic.title, SavedTopic.topic_key)
     ).all()
     return MistakePage(
-        items=[_view(item) for item in items],
+        items=[_view(item, request.app.state.settings, db) for item in items],
         nextCursor=_encode_cursor(items[-1]) if has_more and items else None,
         pendingCount=pending_count or 0,
         topics=[MistakeTopic(topicKey=key, title=title) for key, title in topics],
@@ -159,6 +173,7 @@ def list_mistakes(
 def get_mistake(
     db: DB,
     user_id: CurrentUser,
+    request: Request,
     fingerprint: Annotated[str, Path(pattern=r"^[0-9a-f]{64}$")],
 ) -> MistakeView:
     item = db.scalar(
@@ -170,7 +185,7 @@ def get_mistake(
     )
     if item is None:
         raise not_found()
-    return _view(item)
+    return _view(item, request.app.state.settings, db)
 
 
 @router.patch("/mistakes/{fingerprint}", response_model=MistakeView)
@@ -178,6 +193,7 @@ def update_mistake_status(
     body: MistakeStatusUpdate,
     db: DB,
     user_id: CurrentUser,
+    request: Request,
     fingerprint: Annotated[str, Path(pattern=r"^[0-9a-f]{64}$")],
 ) -> MistakeView:
     with db.begin():
@@ -196,7 +212,7 @@ def update_mistake_status(
         item.mastered_at = utcnow() if body.status == "mastered" else None
         item.updated_at = utcnow()
         db.flush()
-        return _view(item)
+        return _view(item, request.app.state.settings, db)
 
 
 @router.delete("/mistakes/{fingerprint}", status_code=204)

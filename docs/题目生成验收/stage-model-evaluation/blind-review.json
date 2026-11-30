@@ -1,0 +1,1171 @@
+[
+  {
+    "caseId": "http-cache",
+    "blindId": "64c184fa48a7c8252abc5619",
+    "topic": {
+      "topicKey": "http-cache",
+      "title": "理解 HTTP 缓存中 no-cache 和 no-store 的区别",
+      "originalInput": "理解 HTTP 缓存中 no-cache 和 no-store 的区别",
+      "scope": "理解 HTTP 缓存中 no-cache 和 no-store 的区别",
+      "version": "eval-tavily-v1",
+      "evidence": [
+        {
+          "evidenceId": "p1",
+          "text": "Under RFC 9111, the HTTP caching standard in force as of 2026, a no-cache response may be stored by any cache but must be revalidated with the origin before each reuse, while a no-store response may not be stored at all. A successful no-cache revalidation returns a 304 Not Modified of a few hundred bytes instead of the full body, which is the entire performance difference between the two directives. The behavior that catches teams out sits at the edge. Varnish's built-in logic, nginx proxy\\_cache and Cloudflare's default cache behavior all decline to store a response marked no-cache. On those layers, no-cache behaves like no-store, and every request becomes a full origin fetch. What no-cache, no-store and private each permit a cache to do",
+          "sourceTitle": "Cache-Control no-cache vs no-store vs private Explained",
+          "sourceOrganization": "blog.blazingcdn.com",
+          "sourceUrl": "https://blog.blazingcdn.com/en-us/cache-control-no-cache-vs-no-store-vs-private-explained",
+          "verifiedAt": "2026-11-26",
+          "usable": null,
+          "duplicate": null,
+          "corePointIds": [],
+          "keySourceIds": []
+        },
+        {
+          "evidenceId": "p2",
+          "text": "Evaluated November 2026 against RFC 9111 and current vendor documentation. The short answer on no-cache vs no-store: no-cache means \"store it, but confirm with the origin before every reuse,\" no-store means \"never write it to any cache,\" and private means \"only the end user's browser may keep it.\" Use no-store only for responses that must never be persisted, such as account statements or one-time tokens. Use no-cache for HTML entry points that must always be current. Use private for per-user responses that can still be reused in the browser for 60 seconds or more.",
+          "sourceTitle": "Cache-Control no-cache vs no-store vs private Explained",
+          "sourceOrganization": "blog.blazingcdn.com",
+          "sourceUrl": "https://blog.blazingcdn.com/en-us/cache-control-no-cache-vs-no-store-vs-private-explained",
+          "verifiedAt": "2026-11-26",
+          "usable": null,
+          "duplicate": null,
+          "corePointIds": [],
+          "keySourceIds": []
+        },
+        {
+          "evidenceId": "p3",
+          "text": "Each directive answers three separate questions: may the response be stored, may it be reused without contacting the origin, and which caches the answer applies to. The table separates those questions. It also adds public with max-age=0 and must-revalidate as a reference point, because that combination is often confused with no-cache. | Directive | Browser may store | Shared cache (CDN, proxy) may store | Reuse without origin contact | Common default at the edge | --- --- | no-cache | Yes | Yes, per spec | Never; every reuse needs a 304 or 200 from origin | Not cached (bypass or hit-for-miss) | | no-store | No | No | Not applicable, nothing is stored | Not cached | | private | Yes | No | In the browser, until max-age expires | Not cached, unless a TTL floor overrides it |",
+          "sourceTitle": "Cache-Control no-cache vs no-store vs private Explained",
+          "sourceOrganization": "blog.blazingcdn.com",
+          "sourceUrl": "https://blog.blazingcdn.com/en-us/cache-control-no-cache-vs-no-store-vs-private-explained",
+          "verifiedAt": "2026-11-26",
+          "usable": null,
+          "duplicate": null,
+          "corePointIds": [],
+          "keySourceIds": []
+        },
+        {
+          "evidenceId": "p4",
+          "text": "a cache that understands and conforms to the requirements for that response's status code.¶ A response that contains the must-understand directive SHOULD also contain the no-store directive. When a cache that implements the must-understand directive receives a response that includes it, the cache SHOULD ignore the no-store directive if it understands and implements the status code's caching requirements.¶ 5.2.2.4. no-cache Skip to TOC Argument syntax:¶ The no-cache response directive, in its unqualified form (without an argument), indicates that the response MUST NOT be used to satisfy any other request without forwarding it for validation and receiving a successful response; see Section 4.3.¶ This allows an origin server to prevent a cache from using",
+          "sourceTitle": "RFC 9111: HTTP Caching | RFC Editor",
+          "sourceOrganization": "rfc-editor.org",
+          "sourceUrl": "https://www.rfc-editor.org/info/rfc9111",
+          "verifiedAt": "2026-11-26",
+          "usable": null,
+          "duplicate": null,
+          "corePointIds": [],
+          "keySourceIds": []
+        },
+        {
+          "evidenceId": "p5",
+          "text": "A cache MUST NOT store a response to a request unless:¶ the request method is understood by the cache;¶ the response status code is final (see Section 15 of [HTTP]);¶ if the response status code is 206 or 304, or the must-understand cache directive (see Section 5.2.2.3) is present: the cache understands the response status code;¶ the no-store cache directive is not present in the response (see Section 5.2.2.5);¶ if the cache is shared: the private response directive is either not present or allows a shared cache to store a modified response; see Section 5.2.2.7);¶ if the cache is shared: the Authorization header field is not present in the request (see Section 11.6.2 of [HTTP]) or a response directive is present that explicitly allows shared caching (see Section 3.5); and¶",
+          "sourceTitle": "RFC 9111: HTTP Caching | RFC Editor",
+          "sourceOrganization": "rfc-editor.org",
+          "sourceUrl": "https://www.rfc-editor.org/info/rfc9111",
+          "verifiedAt": "2026-11-26",
+          "usable": null,
+          "duplicate": null,
+          "corePointIds": [],
+          "keySourceIds": []
+        },
+        {
+          "evidenceId": "p6",
+          "text": "response.¶ The field names given are not limited to the set of header fields defined by this specification. Field names are case-insensitive.¶ This directive uses the quoted-string form of the argument syntax. A sender SHOULD NOT generate the token form (even if quoting appears not to be needed for single-entry lists).¶ Note: The qualified form of the directive is often handled by caches as if an unqualified no-cache directive was received; that is, the special handling for the qualified form is not widely implemented.¶ 5.2.2.5. no-store Skip to TOC The no-store response directive indicates that a cache MUST NOT store any part of either the immediate request or the response and MUST NOT use the response to satisfy any other request.¶",
+          "sourceTitle": "RFC 9111: HTTP Caching | RFC Editor",
+          "sourceOrganization": "rfc-editor.org",
+          "sourceUrl": "https://www.rfc-editor.org/info/rfc9111",
+          "verifiedAt": "2026-11-26",
+          "usable": null,
+          "duplicate": null,
+          "corePointIds": [],
+          "keySourceIds": []
+        },
+        {
+          "evidenceId": "p7",
+          "text": "Despite the name, no-cache allows a cache to store a response, but not to reuse it without checking with the origin first. no-store is the directive that tells caches not to store it at all. Mixing these up is a common way to leak private pages through shared caches. The directives that matter RFC 9111 defines these response directives: max-age, must-revalidate, must-understand, no-cache, no-store, no-transform, private, proxy-revalidate, public and s-maxage. In short: no-store. A cache must not store any part of the request or the response. The RFC notes it is not a reliable privacy mechanism on its own. no-cache. The stored response must not be used to satisfy a later request without successful validation with the origin. max-age. Freshness lifetime in seconds.",
+          "sourceTitle": "Cache-Control cheat sheet: no-cache vs no-store and the rest",
+          "sourceOrganization": "safeguard.sh",
+          "sourceUrl": "https://safeguard.sh/resources/blog/http-cache-control-directives-cheat-sheet",
+          "verifiedAt": "2026-11-26",
+          "usable": null,
+          "duplicate": null,
+          "corePointIds": [],
+          "keySourceIds": []
+        },
+        {
+          "evidenceId": "p8",
+          "text": "max-age. Freshness lifetime in seconds. s-maxage. Applies to shared caches only and overrides max-age and Expires there. must-revalidate. Once stale, the response needs origin validation before reuse. A cache that cannot reach the origin should return an error, ideally 504, instead of serving stale data. public. Allows storage even where it would otherwise be prohibited, such as for responses to authenticated requests. private. Shared caches must not store it. A browser cache may. Note that immutable, a directive you may have seen, is not part of RFC 9111. How freshness is computed",
+          "sourceTitle": "Cache-Control cheat sheet: no-cache vs no-store and the rest",
+          "sourceOrganization": "safeguard.sh",
+          "sourceUrl": "https://safeguard.sh/resources/blog/http-cache-control-directives-cheat-sheet",
+          "verifiedAt": "2026-11-26",
+          "usable": null,
+          "duplicate": null,
+          "corePointIds": [],
+          "keySourceIds": []
+        },
+        {
+          "evidenceId": "p9",
+          "text": "How freshness is computed A response is fresh while its freshness lifetime exceeds its current age. Lifetime comes from the first applicable source: s-maxage for shared caches, then max-age, then Expires minus Date, then heuristics. If a directive appears more than once, a cache either uses the first or treats the response as stale. Heuristics apply only when no explicit expiration exists. The RFC suggests basing it on Last-Modified, for example about ten percent of the time since the last change, but mandates no algorithm. Set explicit values so you never depend on a guess. The Age header is the cache's estimate of seconds since the origin generated or validated the response. Validation and Vary",
+          "sourceTitle": "Cache-Control cheat sheet: no-cache vs no-store and the rest",
+          "sourceOrganization": "safeguard.sh",
+          "sourceUrl": "https://safeguard.sh/resources/blog/http-cache-control-directives-cheat-sheet",
+          "verifiedAt": "2026-11-26",
+          "usable": null,
+          "duplicate": null,
+          "corePointIds": [],
+          "keySourceIds": []
+        },
+        {
+          "evidenceId": "p10",
+          "text": "5.2.2.4. no-cache Argument syntax: The no-cache response directive, in its unqualified form (without an argument), indicates that the response MUST NOT be used to satisfy any other request without forwarding it for validation and receiving a successful response; see Section 4.3. This allows an origin server to prevent a cache from using the response to satisfy a request without contacting it, even by caches that have been configured to send stale responses.",
+          "sourceTitle": "RFC 9111 - HTTP Caching",
+          "sourceOrganization": "httpwg.org",
+          "sourceUrl": "https://httpwg.org/specs/rfc9111.html",
+          "verifiedAt": "2026-11-26",
+          "usable": null,
+          "duplicate": null,
+          "corePointIds": [],
+          "keySourceIds": []
+        },
+        {
+          "evidenceId": "p11",
+          "text": "This directive uses the quoted-string form of the argument syntax. A sender SHOULD NOT generate the token form (even if quoting appears not to be needed for single-entry lists). Note: The qualified form of the directive is often handled by caches as if an unqualified no-cache directive was received; that is, the special handling for the qualified form is not widely implemented. 5.2.2.5. no-store The no-store response directive indicates that a cache MUST NOT store any part of either the immediate request or the response and MUST NOT use the response to satisfy any other request.",
+          "sourceTitle": "RFC 9111 - HTTP Caching",
+          "sourceOrganization": "httpwg.org",
+          "sourceUrl": "https://httpwg.org/specs/rfc9111.html",
+          "verifiedAt": "2026-11-26",
+          "usable": null,
+          "duplicate": null,
+          "corePointIds": [],
+          "keySourceIds": []
+        },
+        {
+          "evidenceId": "p12",
+          "text": "5.2.1.5. no-store The no-store request directive indicates that a cache MUST NOT store any part of either this request or any response to it. This directive applies to both private and shared caches. \"MUST NOT store\" in this context means that the cache MUST NOT intentionally store the information in non-volatile storage and MUST make a best-effort attempt to remove the information from volatile storage as promptly as possible after forwarding it. This directive is not a reliable or sufficient mechanism for ensuring privacy. In particular, malicious or compromised caches might not recognize or obey this directive, and communications networks might be vulnerable to eavesdropping.",
+          "sourceTitle": "RFC 9111 - HTTP Caching",
+          "sourceOrganization": "httpwg.org",
+          "sourceUrl": "https://httpwg.org/specs/rfc9111.html",
+          "verifiedAt": "2026-11-26",
+          "usable": null,
+          "duplicate": null,
+          "corePointIds": [],
+          "keySourceIds": []
+        },
+        {
+          "evidenceId": "p13",
+          "text": "When Origin Cache Control is enabled, the following Cache-Control directives prevent Cloudflare from serving stale content, per RFC 9111 §4.2.4 ↗︎: must-revalidate — Prohibits serving stale content; the cache must revalidate with the origin first. proxy-revalidate — Same as must-revalidate, but only applies to shared caches (like Cloudflare). s-maxage — Implies proxy-revalidate semantics, so shared caches cannot serve stale content. no-cache — Requires revalidation before serving any cached response. If any of these directives are present alongside stale-while-revalidate, Cloudflare will not serve stale content — requests will return EXPIRED instead of UPDATING. Workaround for different edge and browser TTLs",
+          "sourceTitle": "Revalidation",
+          "sourceOrganization": "developers.cloudflare.com",
+          "sourceUrl": "https://developers.cloudflare.com/cache/concepts/revalidation",
+          "verifiedAt": "2026-11-26",
+          "usable": null,
+          "duplicate": null,
+          "corePointIds": [],
+          "keySourceIds": []
+        },
+        {
+          "evidenceId": "p14",
+          "text": "Change the ETag whenever the content changes. Responses that share an ETag are interchangeable as far as caches are concerned. A strong ETag changes whenever the response body changes, by definition. A weak ETag ought to change whenever you want caches to stop using old responses (RFC 9110, section 8.8.1 ↗︎). Keep Last-Modified accurate. It is the time the content last changed (RFC 9110, section 8.8.2 ↗︎). When a GET or HEAD request carries If-Modified-Since without If-None-Match, answer 304 if the content has not changed since that time. When the request carries both, ignore If-Modified-Since and let If-None-Match decide (RFC 9110, section 13.1.3 ↗︎).",
+          "sourceTitle": "Revalidation",
+          "sourceOrganization": "developers.cloudflare.com",
+          "sourceUrl": "https://developers.cloudflare.com/cache/concepts/revalidation",
+          "verifiedAt": "2026-11-26",
+          "usable": null,
+          "duplicate": null,
+          "corePointIds": [],
+          "keySourceIds": []
+        },
+        {
+          "evidenceId": "p15",
+          "text": "Revalidation is fully asynchronous. When a cached asset expires and stale-while-revalidate is set, the first request that arrives after expiry triggers revalidation in the background. That request immediately receives stale content with an UPDATING status instead of blocking until the origin responds. All following requests also receive stale content with an UPDATING status until the origin responds. Once revalidation completes, subsequent requests receive fresh content with a HIT status.",
+          "sourceTitle": "Revalidation",
+          "sourceOrganization": "developers.cloudflare.com",
+          "sourceUrl": "https://developers.cloudflare.com/cache/concepts/revalidation",
+          "verifiedAt": "2026-11-26",
+          "usable": null,
+          "duplicate": null,
+          "corePointIds": [],
+          "keySourceIds": []
+        },
+        {
+          "evidenceId": "p16",
+          "text": "Which Cache-Control directives actually change CDN behaviour Shared caches and private caches read the same header and reach different conclusions. RFC 9111 defines the freshness model, RFC 5861 adds the two stale extensions, and RFC 8246 adds immutable. Everything else in the header is either a permission or a prohibition. The table below covers only directives that measurably change what an edge node does. | Directive | Effect at the CDN edge | Most common mistake | --- | max-age | Freshness lifetime for every cache, browser included | Using one value for both browser and edge, so a purge cannot reach the browser copy | | s-maxage | Overrides max-age for shared caches only; also overrides Expires | Assuming it is additive to max-age instead of a replacement |",
+          "sourceTitle": "Cache-Control and stale-while-revalidate for CDN Caching",
+          "sourceOrganization": "blog.blazingcdn.com",
+          "sourceUrl": "https://blog.blazingcdn.com/en-us/cache-control-stale-while-revalidate-cdn-caching",
+          "verifiedAt": "2026-11-26",
+          "usable": null,
+          "duplicate": null,
+          "corePointIds": [],
+          "keySourceIds": []
+        }
+      ],
+      "evidenceAt": "2026-11-26T17:20:44.622822+00:00"
+    },
+    "quiz": {
+      "title": "理解 HTTP 缓存中 no-cache 和 no-store 的区别",
+      "takeaways": [
+        {
+          "text": "no-cache 允许缓存存储响应，但每次使用前必须向源站验证。",
+          "evidenceIds": [
+            "p1"
+          ]
+        },
+        {
+          "text": "no-store 禁止任何缓存存储请求或响应的任何部分。",
+          "evidenceIds": [
+            "p6"
+          ]
+        },
+        {
+          "text": "在 Varnish、nginx proxy_cache 等边缘层，no-cache 常被实现为不存储，导致行为类似 no-store。",
+          "evidenceIds": [
+            "p1"
+          ]
+        },
+        {
+          "text": "混淆 no-cache 和 no-store 可能导致敏感数据通过共享缓存泄露。",
+          "evidenceIds": [
+            "p7"
+          ]
+        }
+      ],
+      "questions": [
+        {
+          "questionId": "q01",
+          "type": "single",
+          "stem": "根据 RFC 9111，关于 no-cache 指令的描述，下列哪项是正确的？",
+          "options": [
+            {
+              "optionId": "A",
+              "text": "缓存不得存储该响应，且不得复用。"
+            },
+            {
+              "optionId": "B",
+              "text": "缓存可以存储该响应，但在复用时必须向源站验证。"
+            },
+            {
+              "optionId": "C",
+              "text": "缓存可以存储并直接复用，无需联系源站。"
+            },
+            {
+              "optionId": "D",
+              "text": "只有浏览器可以存储，CDN 等共享缓存不得存储。"
+            }
+          ],
+          "correctOptionIds": [
+            "B"
+          ],
+          "explanation": "A 不符合。这是 no-store 的定义，no-cache 允许存储但需验证。 B 符合。RFC 9111 规定 no-cache 响应可存储但复用前必须向源站验证。 C 不符合。no-cache 禁止在未验证的情况下直接复用响应。 D 不符合。规范允许共享缓存存储 no-cache 响应，仅限制其复用方式。",
+          "evidenceIds": [
+            "p1",
+            "p4",
+            "p3"
+          ]
+        },
+        {
+          "questionId": "q02",
+          "type": "single",
+          "stem": "如果希望确保响应不被任何缓存持久化存储，应使用哪个指令？",
+          "options": [
+            {
+              "optionId": "A",
+              "text": "no-cache"
+            },
+            {
+              "optionId": "B",
+              "text": "private"
+            },
+            {
+              "optionId": "C",
+              "text": "no-store"
+            },
+            {
+              "optionId": "D",
+              "text": "must-revalidate"
+            }
+          ],
+          "correctOptionIds": [
+            "C"
+          ],
+          "explanation": "A 不符合。no-cache 允许存储，不符合“不被任何缓存持久化存储”的要求。 B 不符合。private 仅限制共享缓存，浏览器仍可存储，且未禁止存储。 C 符合。no-store 明确指示缓存不得存储请求或响应的任何部分。 D 不符合。must-revalidate 关注过期后的验证行为，不禁止初始存储。",
+          "evidenceIds": [
+            "p7",
+            "p2",
+            "p6",
+            "p8"
+          ]
+        },
+        {
+          "questionId": "q03",
+          "type": "single",
+          "stem": "在 Varnish 和 nginx proxy_cache 等边缘缓存中，标记为 no-cache 的响应通常会被如何处理？",
+          "options": [
+            {
+              "optionId": "A",
+              "text": "被正常存储，并在下次请求时直接返回。"
+            },
+            {
+              "optionId": "B",
+              "text": "被拒绝存储，每个请求都回源获取完整内容。"
+            },
+            {
+              "optionId": "C",
+              "text": "被存储，但仅在验证通过后才提供服务。"
+            },
+            {
+              "optionId": "D",
+              "text": "被忽略，按照默认缓存策略处理。"
+            }
+          ],
+          "correctOptionIds": [
+            "B"
+          ],
+          "explanation": "A 不符合。这些边缘层默认拒绝存储标记为 no-cache 的响应。 B 符合。资料指出在这些层 no-cache 表现为不存储，每次请求回源。 C 不符合。如果未被存储，则不存在“存储后验证提供服务”的流程。 D 不符合。指令被明确处理为 bypass 或 hit-for-miss，而非忽略。",
+          "evidenceIds": [
+            "p1"
+          ]
+        },
+        {
+          "questionId": "q04",
+          "type": "single",
+          "stem": "以下哪种场景最适合使用 no-store 指令？",
+          "options": [
+            {
+              "optionId": "A",
+              "text": "需要始终显示最新内容的 HTML 入口页面。"
+            },
+            {
+              "optionId": "B",
+              "text": "用户账户对账单或一次性令牌。"
+            },
+            {
+              "optionId": "C",
+              "text": "可以在浏览器中重用 60 秒以上的个人响应。"
+            },
+            {
+              "optionId": "D",
+              "text": "静态资源文件，如 CSS 和 JavaScript。"
+            }
+          ],
+          "correctOptionIds": [
+            "B"
+          ],
+          "explanation": "A 不符合。HTML 入口页通常使用 no-cache 以保持最新且允许存储验证。 B 符合。账户对账单和一次性令牌属于绝不应被持久化的敏感数据。 C 不符合。此类场景适合使用 private 指令，而非禁止存储的 no-store。 D 不符合。静态资源通常配合 max-age 长期缓存，无需 no-store。",
+          "evidenceIds": [
+            "p2",
+            "p8"
+          ]
+        },
+        {
+          "questionId": "q05",
+          "type": "single",
+          "stem": "关于 no-cache 和 no-store 的主要性能差异，下列说法正确的是？",
+          "options": [
+            {
+              "optionId": "A",
+              "text": "no-cache 总是返回完整的响应体，而 no-store 返回 304。"
+            },
+            {
+              "optionId": "B",
+              "text": "no-cache 验证成功时返回 304，节省带宽；no-store 根本不存储。"
+            },
+            {
+              "optionId": "C",
+              "text": "两者在性能上没有区别，因为都不允许直接复用。"
+            },
+            {
+              "optionId": "D",
+              "text": "no-store 比 no-cache 更快，因为它省去了验证步骤。"
+            }
+          ],
+          "correctOptionIds": [
+            "B"
+          ],
+          "explanation": "A 不符合。事实相反，no-cache 验证成功时返回较小的 304 响应。 B 符合。no-cache 通过 304 节省带宽，no-store 因不存储而无此优化。 C 不符合。两者在带宽消耗和延迟上有显著的性能差异。 D 不符合。no-store 每次均需完整获取内容，通常比有缓存的 no-cache 慢。",
+          "evidenceIds": [
+            "p1"
+          ]
+        },
+        {
+          "questionId": "q06",
+          "type": "single",
+          "stem": "混淆 no-cache 和 no-store 可能导致什么安全问题？",
+          "options": [
+            {
+              "optionId": "A",
+              "text": "服务器负载过高。"
+            },
+            {
+              "optionId": "B",
+              "text": "敏感页面通过共享缓存泄露。"
+            },
+            {
+              "optionId": "C",
+              "text": "浏览器无法渲染页面。"
+            },
+            {
+              "optionId": "D",
+              "text": "DNS 解析失败。"
+            }
+          ],
+          "correctOptionIds": [
+            "B"
+          ],
+          "explanation": "A 不符合。负载过高是性能问题，非混淆指令导致的主要安全风险。 B 符合。混淆可能导致本应私密的数据通过共享缓存泄露给其他用户。 C 不符合。这与页面渲染能力无关，而是数据可见性问题。 D 不符合。HTTP 头部指令不影响 DNS 解析过程。",
+          "evidenceIds": [
+            "p7"
+          ]
+        },
+        {
+          "questionId": "q07",
+          "type": "multi",
+          "stem": "根据 RFC 9111，以下哪些陈述正确描述了 no-cache 的行为？",
+          "options": [
+            {
+              "optionId": "A",
+              "text": "缓存可以存储该响应。"
+            },
+            {
+              "optionId": "B",
+              "text": "缓存可以直接复用该响应，无需联系源站。"
+            },
+            {
+              "optionId": "C",
+              "text": "缓存必须在每次复用时向源站验证。"
+            },
+            {
+              "optionId": "D",
+              "text": "该指令防止缓存使用未经验证的响应来满足其他请求。"
+            }
+          ],
+          "correctOptionIds": [
+            "A",
+            "C",
+            "D"
+          ],
+          "explanation": "A 符合。RFC 9111 明确指出 no-cache 响应可以被缓存存储。 B 不符合。no-cache 禁止在未联系源站验证的情况下直接复用。 C 符合。规范规定必须在每次复用时转发请求进行验证并获成功响应。 D 符合。该指令的核心目的即防止缓存使用未经验证的响应满足请求。",
+          "evidenceIds": [
+            "p1",
+            "p4",
+            "p10"
+          ]
+        },
+        {
+          "questionId": "q08",
+          "type": "multi",
+          "stem": "以下哪些情况表明应该使用 no-store 指令？",
+          "options": [
+            {
+              "optionId": "A",
+              "text": "响应包含一次性令牌。"
+            },
+            {
+              "optionId": "B",
+              "text": "响应是用户的银行对账单。"
+            },
+            {
+              "optionId": "C",
+              "text": "响应是公共的静态图片，希望长期缓存。"
+            },
+            {
+              "optionId": "D",
+              "text": "响应包含敏感个人信息，绝不应被持久化。"
+            }
+          ],
+          "correctOptionIds": [
+            "A",
+            "B",
+            "D"
+          ],
+          "explanation": "A 符合。一次性令牌属于绝不应被持久化的敏感数据，适用 no-store。 B 符合。账户对账单包含敏感财务信息，必须禁止任何缓存存储。 C 不符合。公共静态图片适合长期缓存，与 no-store 的禁止存储相悖。 D 符合。敏感个人信息若被持久化存在泄露风险，必须使用 no-store。",
+          "evidenceIds": [
+            "p2",
+            "p8"
+          ]
+        },
+        {
+          "questionId": "q09",
+          "type": "multi",
+          "stem": "关于 no-cache 和 no-store 在边缘缓存中的表现，以下哪些说法正确？",
+          "options": [
+            {
+              "optionId": "A",
+              "text": "在某些边缘层，no-cache 可能表现为不存储。"
+            },
+            {
+              "optionId": "B",
+              "text": "RFC 9111 规定 no-cache 必须被所有缓存存储。"
+            },
+            {
+              "optionId": "C",
+              "text": "Varnish 和 nginx proxy_cache 默认不存储 no-cache 响应。"
+            },
+            {
+              "optionId": "D",
+              "text": "Cloudflare 的默认行为会将 no-cache 视为不缓存。"
+            }
+          ],
+          "correctOptionIds": [
+            "A",
+            "C",
+            "D"
+          ],
+          "explanation": "A 符合。资料指出在某些边缘层实现中，no-cache 表现得像 no-store。 B 不符合。RFC 9111 允许存储，但具体实现可能选择不同策略。 C 符合。Varnish 和 nginx proxy_cache 等默认逻辑拒绝存储 no-cache。 D 符合。Cloudflare 默认行为也将 no-cache 视为不缓存（bypass）。",
+          "evidenceIds": [
+            "p1"
+          ]
+        },
+        {
+          "questionId": "q10",
+          "type": "judge",
+          "stem": "no-cache 指令意味着缓存绝对不能存储该响应。",
+          "options": [
+            {
+              "optionId": "A",
+              "text": "正确"
+            },
+            {
+              "optionId": "B",
+              "text": "错误"
+            }
+          ],
+          "correctOptionIds": [
+            "B"
+          ],
+          "explanation": "正确 不符合。陈述错误，no-cache 允许存储，只是限制复用条件。 错误 符合。陈述正确，no-cache 允许存储，只有 no-store 才禁止存储。",
+          "evidenceIds": [
+            "p1"
+          ]
+        },
+        {
+          "questionId": "q11",
+          "type": "judge",
+          "stem": "no-store 指令适用于请求和响应双方，缓存不得存储任何部分。",
+          "options": [
+            {
+              "optionId": "A",
+              "text": "正确"
+            },
+            {
+              "optionId": "B",
+              "text": "错误"
+            }
+          ],
+          "correctOptionIds": [
+            "A"
+          ],
+          "explanation": "正确 符合。陈述正确，no-store 同时适用于请求和响应，禁止存储任何部分。 错误 不符合。陈述正确，故“错误”选项不符合题意。",
+          "evidenceIds": [
+            "p12"
+          ]
+        },
+        {
+          "questionId": "q12",
+          "type": "judge",
+          "stem": "在边缘缓存中，no-cache 和 no-store 的行为完全相同，都是不存储。",
+          "options": [
+            {
+              "optionId": "A",
+              "text": "正确"
+            },
+            {
+              "optionId": "B",
+              "text": "错误"
+            }
+          ],
+          "correctOptionIds": [
+            "B"
+          ],
+          "explanation": "正确 不符合。陈述错误，规范定义不同，仅在特定边缘实现中表现相似。 错误 符合。陈述错误，规范层面两者定义截然不同，不能等同。",
+          "evidenceIds": [
+            "p1"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "caseId": "moon",
+    "blindId": "0a734d03343a2c9fbed3e91c",
+    "topic": {
+      "topicKey": "moon",
+      "title": "普通月相由什么产生？如何和月食区分？",
+      "originalInput": "普通月相由什么产生？如何和月食区分？",
+      "scope": "普通月相由什么产生？如何和月食区分？",
+      "version": "eval-tavily-v1",
+      "evidence": [
+        {
+          "evidenceId": "p1",
+          "text": "In the animation, the blue dot is the sub-Earth point, and the yellow cone is the subsolar point. The lunar latitude and longitude of the sub-Earth point is a measure of the Moon's libration. For example, when the blue dot moves to the left of the meridian (the line at 0 degrees longitude), an extra bit of the Moon's western limb is rotating into view, and when it moves above the equator, a bit of the far side beyond the north pole becomes visible. At any given time, half of the Moon is in sunlight, and the subsolar point is in the center of the lit half. Full Moon occurs when the subsolar point is near the center of the Moon's disk. When the subsolar point is somewhere on the far side of the Moon, observers on Earth see a crescent phase.",
+          "sourceTitle": "NASA SVS | Moon Phase and Libration, 2026",
+          "sourceOrganization": "svs.gsfc.nasa.gov",
+          "sourceUrl": "https://svs.gsfc.nasa.gov/5587",
+          "verifiedAt": "2026-11-26",
+          "usable": null,
+          "duplicate": null,
+          "corePointIds": [],
+          "keySourceIds": []
+        },
+        {
+          "evidenceId": "p2",
+          "text": "The Named Phases The following is a gallery containing examples of each of the Moon phases that have names in English. New, full, and quarter phases occur on specific days, while crescent and gibbous phases are the transitions between these points and span multiple days. The quarters are so named because they occur when the Moon is one fourth or three fourths of the way through its cycle of phases. Many people find this confusing, though, since visually they are half moons. It might be helpful to remember that the visible half of the Moon's disk is really only one quarter of its spherical surface. Waxing crescent. Visible toward the southwest in early evening. Images Waxing crescent. Visible toward the southwest in early evening.",
+          "sourceTitle": "NASA SVS | Moon Phase and Libration, 2026",
+          "sourceOrganization": "svs.gsfc.nasa.gov",
+          "sourceUrl": "https://svs.gsfc.nasa.gov/5587",
+          "verifiedAt": "2026-11-26",
+          "usable": null,
+          "duplicate": null,
+          "corePointIds": [],
+          "keySourceIds": []
+        },
+        {
+          "evidenceId": "p3",
+          "text": "The most noticed monthly variation in the Moon's appearance is the cycle of phases, caused by the changing angle of the Sun as the Moon orbits the Earth. The cycle begins with the waxing (growing) crescent Moon visible in the west just after sunset. By first quarter, the Moon is high in the sky at sunset and sets around midnight. The full Moon rises at sunset and is high in the sky at midnight. The third quarter Moon is often surprisingly conspicuous in the daylit western sky long after sunrise. Celestial north is up in these images, corresponding to the view from the northern hemisphere. The descriptions of the print resolution stills also assume a northern hemisphere orientation. (There is also a south-up version of this page.)",
+          "sourceTitle": "NASA SVS | Moon Phase and Libration, 2026",
+          "sourceOrganization": "svs.gsfc.nasa.gov",
+          "sourceUrl": "https://svs.gsfc.nasa.gov/5587",
+          "verifiedAt": "2026-11-26",
+          "usable": null,
+          "duplicate": null,
+          "corePointIds": [],
+          "keySourceIds": []
+        },
+        {
+          "evidenceId": "p4",
+          "text": "The Moon is always half-lit by the Sun. Like Earth, it has a day side and a night side, which change as the Moon rotates. Contents Position of Moon and Sun, matched with depictions of the Moon’s phases as seen from Earth’s viewpoint. In our entire solar system, the only object that shines with its own light is the Sun. That light always beams onto Earth and Moon from the direction of the Sun, illuminating half of our planet in its orbit and reflecting off the surface of the Moon to create moonlight. Sometimes the entire face of the Moon glows brightly. Other times we see only a thin crescent of light. Sometimes the Moon seems to disappear. These shifts are called Moon phases.",
+          "sourceTitle": "Moon Phases - NASA Science",
+          "sourceOrganization": "science.nasa.gov",
+          "sourceUrl": "https://science.nasa.gov/moon/moon-phases",
+          "verifiedAt": "2026-11-26",
+          "usable": null,
+          "duplicate": null,
+          "corePointIds": [],
+          "keySourceIds": []
+        },
+        {
+          "evidenceId": "p5",
+          "text": "The eight lunar phases are, in order: new Moon, waxing crescent, first quarter, waxing gibbous, full Moon, waning gibbous, third quarter, and waning crescent. The cycle repeats about once a month (every 29.5 days). Like Earth, the Moon has a day side and a night side, which change as the Moon rotates. The Sun always illuminates half of the Moon while the other half remains dark, but how much we are able to see of that illuminated half changes as the Moon travels through its orbit. Current Moon Phase All Moon Phases Let’s take a look at the individual phases, and how the movements of the Moon and Sun appear to us as we watch from the Northern Hemisphere on Earth: New Moon",
+          "sourceTitle": "Moon Phases - NASA Science",
+          "sourceOrganization": "science.nasa.gov",
+          "sourceUrl": "https://science.nasa.gov/moon/moon-phases",
+          "verifiedAt": "2026-11-26",
+          "usable": null,
+          "duplicate": null,
+          "corePointIds": [],
+          "keySourceIds": []
+        },
+        {
+          "evidenceId": "p6",
+          "text": "Moon at Waning Gibbous phase Last Quarter The Moon looks like it’s half illuminated from the perspective of Earth, but really you’re seeing half of the half of the Moon that’s illuminated by the Sun ― or a quarter. A last quarter Moon, also known as a third quarter Moon, rises around the middle of the night and sets around midday. Moon at Last Quarter phase Moon at Last Quarter phase Waning Crescent The Moon is nearly back to the point in its orbit where its dayside directly faces the Sun, and all that we see from our perspective is a thin curve. Moon at Waning Crescent phase Moon at Waning Crescent phase Our Wobbly Moon",
+          "sourceTitle": "Moon Phases - NASA Science",
+          "sourceOrganization": "science.nasa.gov",
+          "sourceUrl": "https://science.nasa.gov/moon/moon-phases",
+          "verifiedAt": "2026-11-26",
+          "usable": null,
+          "duplicate": null,
+          "corePointIds": [],
+          "keySourceIds": []
+        },
+        {
+          "evidenceId": "p7",
+          "text": "The Moon does not produce its own light. There is only one source of light in our solar system, and that is the Sun. Without the Sun, our Moon would be completely dark. What you may have heard referred to as “moonlight” is actually just sunlight reflecting off of the Moon’s surface. The Sun’s light comes from one direction, and it always illuminates, or lights up, one half of the Moon – the side of the Moon that is facing the Sun. The other side of the Moon is dark. The position of the Moon and the Sun during Each of the Moon’s phases and the Moon as it appears from Earth during each phase. The position of the Moon and the Sun during Each of the Moon’s phases and the Moon as it appears from Earth during each phase. Credit: NASA/JPL-Caltech",
+          "sourceTitle": "What Are the Moon’s Phases? | NASA Space Place – NASA Science for Kids",
+          "sourceOrganization": "spaceplace.nasa.gov",
+          "sourceUrl": "https://spaceplace.nasa.gov/moon-phases",
+          "verifiedAt": "2026-11-26",
+          "usable": null,
+          "duplicate": null,
+          "corePointIds": [],
+          "keySourceIds": []
+        },
+        {
+          "evidenceId": "p8",
+          "text": "On Earth, our view of the illuminated part of the Moon changes each night, depending on where the Moon is in its orbit, or path, around Earth. When we have a full view of the completely illuminated side of the Moon, that phase is known as a full moon. But following the night of each full moon, as the Moon orbits around Earth, we start to see less of the Moon lit by the Sun. Eventually, the Moon reaches a point in its orbit when we don’t see any of the Moon illuminated. At that point, the far side of the Moon is facing the Sun. This phase is called a new moon. During the new moon, the side facing Earth is dark. The eight Moon phases: 🌑 New: We cannot see the Moon when it is a new moon.",
+          "sourceTitle": "What Are the Moon’s Phases? | NASA Space Place – NASA Science for Kids",
+          "sourceOrganization": "spaceplace.nasa.gov",
+          "sourceUrl": "https://spaceplace.nasa.gov/moon-phases",
+          "verifiedAt": "2026-11-26",
+          "usable": null,
+          "duplicate": null,
+          "corePointIds": [],
+          "keySourceIds": []
+        },
+        {
+          "evidenceId": "p9",
+          "text": "🌑 New: We cannot see the Moon when it is a new moon. 🌒 Waxing Crescent: In the Northern Hemisphere, we see the waxing crescent phase as a thin crescent of light on the right. 🌓 First Quarter: We see the first quarter phase as a half moon. 🌔 Waxing Gibbous: The waxing gibbous phase is between a half moon and full moon. Waxing means it is getting bigger. 🌕 Full: We can see the Moon completely illuminated during full moons. 🌖 Waning Gibbous: The waning gibbous phase is between a full moon and a half moon. Waning means it is getting smaller. 🌗 Third Quarter: We see the third quarter moon as a half moon, too. It is the opposite half as illuminated in the first quarter moon. 🌘 Waning Crescent: In the Northern Hemisphere, we see the waning crescent phase as a thin crescent of light on the left.",
+          "sourceTitle": "What Are the Moon’s Phases? | NASA Space Place – NASA Science for Kids",
+          "sourceOrganization": "spaceplace.nasa.gov",
+          "sourceUrl": "https://spaceplace.nasa.gov/moon-phases",
+          "verifiedAt": "2026-11-26",
+          "usable": null,
+          "duplicate": null,
+          "corePointIds": [],
+          "keySourceIds": []
+        },
+        {
+          "evidenceId": "p10",
+          "text": "New moon: The moon is between Earth and the sun, and the side of the moon facing toward us receives no direct sunlight; it is lit only by dim sunlight reflected from Earth. Waxing crescent: As the moon moves around Earth, the side we can see gradually becomes more illuminated by direct sunlight. First quarter: The moon is 90 degrees away from the sun in the sky and is half-illuminated from our point of view. We call it \"first quarter\" because the moon has traveled about a quarter of the way around Earth since the new moon. Floating 3D Moon Night Light Lamp | RRP $239.97 | Now: $139.97 Floating 3D Moon Night Light Lamp | RRP $239.97 | Now: $139.97",
+          "sourceTitle": "What is the moon phase today? Lunar phases 2026 | Space",
+          "sourceOrganization": "space.com",
+          "sourceUrl": "https://www.space.com/18880-moon-phases.html",
+          "verifiedAt": "2026-11-26",
+          "usable": null,
+          "duplicate": null,
+          "corePointIds": [],
+          "keySourceIds": []
+        },
+        {
+          "evidenceId": "p11",
+          "text": "Full moon: The moon is 180 degrees away from the sun and is as close as it can be to being fully illuminated by the sun from our perspective. The sun, Earth and the moon are aligned, but because the moon’s orbit is not exactly in the same plane as Earth’s orbit around the sun, they rarely form a perfect line. When they do, we have a lunar eclipse as Earth's shadow crosses the moon's face. Waning gibbous: More than half of the moon's face appears to be getting sunlight, but the amount is decreasing. Last quarter: The moon has moved another quarter of the way around Earth, to the third quarter position. The sun's light is now shining on the other half of the visible face of the moon.",
+          "sourceTitle": "What is the moon phase today? Lunar phases 2026 | Space",
+          "sourceOrganization": "space.com",
+          "sourceUrl": "https://www.space.com/18880-moon-phases.html",
+          "verifiedAt": "2026-11-26",
+          "usable": null,
+          "duplicate": null,
+          "corePointIds": [],
+          "keySourceIds": []
+        },
+        {
+          "evidenceId": "p12",
+          "text": "Dec. 17 – 12:43 a.m. (EST) Dec. 23 – 8:28 p.m. (EST) Dec. 1 – 1:09 a.m. (EST) Phases of the moon — How to photograph the moon using a camera: techniques, kit, and settings — How to observe the moon with a telescope — What you can see in this month's night sky — Best cameras for astrophotography The moon, like Earth, is a sphere, and it is always half-illuminated by the sun. As the moon travels around Earth, we see more or less of the illuminated half. Moon phases describe how much of the moon's disk is illuminated from our perspective. A yellow full moon glows in a dark sky with streaks of cloud lining its disk. A silver full moon rises behind the black silhouetted horizon in a dark night sky. An orange full moon is photographed above a red tractor in a field at night.",
+          "sourceTitle": "What is the moon phase today? Lunar phases 2026 | Space",
+          "sourceOrganization": "space.com",
+          "sourceUrl": "https://www.space.com/18880-moon-phases.html",
+          "verifiedAt": "2026-11-26",
+          "usable": null,
+          "duplicate": null,
+          "corePointIds": [],
+          "keySourceIds": []
+        },
+        {
+          "evidenceId": "p13",
+          "text": "Lunar eclipses occur during the full moon phase, and solar eclipses occur during the new moon phase. We can't normally see the corona—the Sun's outer atmosphere — because Sun's surface below it is so much brighter. But during a total solar eclipse, the corona emerges, offering unique opportunities to study it. We can't normally see the corona—the Sun's outer atmosphere — because Sun's surface below it is so much brighter. But during a total solar eclipse, the corona emerges, offering unique opportunities to study it. An eclipse season is one of only two periods during each year when the Sun, the Moon, and Earth are aligned, allowing eclipses to occur. Each season lasts about 35 days and repeats just short of six months later!",
+          "sourceTitle": "Eclipses - NASA Science",
+          "sourceOrganization": "science.nasa.gov",
+          "sourceUrl": "https://science.nasa.gov/eclipses",
+          "verifiedAt": "2026-11-26",
+          "usable": null,
+          "duplicate": null,
+          "corePointIds": [],
+          "keySourceIds": []
+        },
+        {
+          "evidenceId": "p14",
+          "text": "About Eclipses An eclipse is an awe-inspiring celestial event that drastically changes the appearance of the two biggest objects we see in our sky: our Sun and Moon. On Earth, people can experience solar and lunar eclipses when Earth, the Moon, and the Sun line up. Safety is the number one priority when viewing a solar eclipse. Be sure to follow these safety guidelines when viewing a solar eclipse. Quick Facts The next total solar eclipse visible in the contiguous United States will be on Aug. 23, 2044. The next total solar eclipse visible in the contiguous United States will be on Aug. 23, 2044. Lunar eclipses occur during the full moon phase, and solar eclipses occur during the new moon phase.",
+          "sourceTitle": "Eclipses - NASA Science",
+          "sourceOrganization": "science.nasa.gov",
+          "sourceUrl": "https://science.nasa.gov/eclipses",
+          "verifiedAt": "2026-11-26",
+          "usable": null,
+          "duplicate": null,
+          "corePointIds": [],
+          "keySourceIds": []
+        },
+        {
+          "evidenceId": "p15",
+          "text": "Because they don’t happen every month, a lunar eclipse is a special event. Unlike solar eclipses, lots of people get to see each lunar eclipse. If you live on the nighttime half of Earth when the eclipse happens, you’ll be able to see it. Remembering the Difference It’s easy to get these two types of eclipses mixed up. An easy way to remember the difference is in the name. The name tells you what gets darker when the eclipse happens. In a solar eclipse, the Sun gets darker. In a lunar eclipse, the Moon gets darker. Related Resources for Educators Launchpad: Solar Eclipses More About the Sun and Moon Animation showing all the phases of the Moon. The Moon's phases in Oreos Game box cover for the game Helios. Play Helios! Cartoon illustration of the Moon smiling. How far away is the Moon?",
+          "sourceTitle": "Lunar Eclipses and Solar Eclipses | NASA Space Place – NASA Science for Kids",
+          "sourceOrganization": "spaceplace.nasa.gov",
+          "sourceUrl": "https://spaceplace.nasa.gov/eclipses",
+          "verifiedAt": "2026-11-26",
+          "usable": null,
+          "duplicate": null,
+          "corePointIds": [],
+          "keySourceIds": []
+        },
+        {
+          "evidenceId": "p16",
+          "text": "Caution! Eye Safety During a Total Solar Eclipse Except during the brief total phase of a total solar eclipse, when the Moon completely blocks the Sun’s bright face, it is not safe to look directly at the Sun without specialized eye protection for solar viewing. For safety information, visit the NASA Eclipse Safety Page. Lunar Eclipse During a lunar eclipse, Earth gets in the way of the Sun’s light hitting the Moon. That means that during the night, a full moon fades away as Earth’s shadow covers it up. The Moon can also look reddish because Earth’s atmosphere absorbs the other colors while it bends some sunlight toward the Moon. Sunlight bending through the atmosphere and absorbing other colors is also why sunsets are orange and red.",
+          "sourceTitle": "Lunar Eclipses and Solar Eclipses | NASA Space Place – NASA Science for Kids",
+          "sourceOrganization": "spaceplace.nasa.gov",
+          "sourceUrl": "https://spaceplace.nasa.gov/eclipses",
+          "verifiedAt": "2026-11-26",
+          "usable": null,
+          "duplicate": null,
+          "corePointIds": [],
+          "keySourceIds": []
+        }
+      ],
+      "evidenceAt": "2026-11-26T17:20:44.623749+00:00"
+    },
+    "quiz": {
+      "title": "普通月相由什么产生？如何和月食区分？",
+      "takeaways": [
+        {
+          "text": "月球本身不发光，我们看到的月光是太阳光在月球表面的反射。",
+          "evidenceIds": [
+            "p7"
+          ]
+        },
+        {
+          "text": "月相变化是由月球绕地球公转时，日、地、月三者相对位置改变导致我们看到的被照亮部分不同所致。",
+          "evidenceIds": [
+            "p3"
+          ]
+        },
+        {
+          "text": "月食是地球运行到太阳和月球之间，地球的影子遮挡了月球造成的特殊现象，仅发生在满月时。",
+          "evidenceIds": [
+            "p16"
+          ]
+        }
+      ],
+      "questions": [
+        {
+          "questionId": "q01",
+          "type": "single",
+          "stem": "我们在地球上看到的月光，其光源主要来自哪里？",
+          "options": [
+            {
+              "optionId": "A",
+              "text": "月球自身核聚变产生的光芒"
+            },
+            {
+              "optionId": "B",
+              "text": "地球大气层散射的星光"
+            },
+            {
+              "optionId": "C",
+              "text": "太阳光照射到月球表面后的反射"
+            },
+            {
+              "optionId": "D",
+              "text": "月球内部放射性元素衰变的热辐射"
+            }
+          ],
+          "correctOptionIds": [
+            "C"
+          ],
+          "explanation": "A 不符合。资料明确指出月球不产生自身光芒，仅反射太阳光。 B 不符合。月光源自太阳照射月球后的反射，而非地球散射星光。 C 符合。资料证实月光是太阳光照射月球表面后反射形成的。 D 不符合。资料未提及热辐射发光，且明确说明月球不产生自身光。",
+          "evidenceIds": [
+            "p7",
+            "p4"
+          ]
+        },
+        {
+          "questionId": "q02",
+          "type": "single",
+          "stem": "关于月球被太阳照亮的情况，以下哪项描述是正确的？",
+          "options": [
+            {
+              "optionId": "A",
+              "text": "月球总是只有半个球面被太阳照亮"
+            },
+            {
+              "optionId": "B",
+              "text": "月球有时会被太阳完全照亮，有时完全黑暗"
+            },
+            {
+              "optionId": "C",
+              "text": "月球被照亮的面积随季节变化而改变"
+            },
+            {
+              "optionId": "D",
+              "text": "月球朝向地球的一面始终被完全照亮"
+            }
+          ],
+          "correctOptionIds": [
+            "A"
+          ],
+          "explanation": "A 符合。资料多次指出太阳总是照亮月球的一半球面。 B 不符合。月球始终有一半被照亮，不会完全黑暗或完全照亮。 C 不符合。被照亮面积由轨道位置决定，与季节无关。 D 不符合。朝向地球的一面随轨道变化，并非始终被完全照亮。",
+          "evidenceIds": [
+            "p4",
+            "p5",
+            "p8"
+          ]
+        },
+        {
+          "questionId": "q03",
+          "type": "single",
+          "stem": "为什么会出现月相变化（如从新月到满月）？",
+          "options": [
+            {
+              "optionId": "A",
+              "text": "月球自身的形状在不断膨胀和收缩"
+            },
+            {
+              "optionId": "B",
+              "text": "月球绕地球公转改变了日地月三者的角度"
+            },
+            {
+              "optionId": "C",
+              "text": "地球的大气层厚度周期性变化遮挡了光线"
+            },
+            {
+              "optionId": "D",
+              "text": "太阳发出的光线强度忽强忽弱"
+            }
+          ],
+          "correctOptionIds": [
+            "B"
+          ],
+          "explanation": "A 不符合。月相变化源于视角改变，非月球形状膨胀收缩。 B 符合。资料指出月相由月球绕地公转改变日地月角度引起。 C 不符合。月相是几何位置变化结果，非大气厚度遮挡所致。 D 不符合。太阳光强度稳定，月相变化源于相对位置改变。",
+          "evidenceIds": [
+            "p3",
+            "p8",
+            "p7"
+          ]
+        },
+        {
+          "questionId": "q04",
+          "type": "single",
+          "stem": "当月球处于“满月”（Full Moon）阶段时，太阳、地球和月球的位置关系大致是怎样的？",
+          "options": [
+            {
+              "optionId": "A",
+              "text": "月球位于太阳和地球之间"
+            },
+            {
+              "optionId": "B",
+              "text": "地球位于太阳和月球之间"
+            },
+            {
+              "optionId": "C",
+              "text": "月球位于地球的侧面，与太阳成90度角"
+            },
+            {
+              "optionId": "D",
+              "text": "三者形成直角三角形，地球在顶点"
+            }
+          ],
+          "correctOptionIds": [
+            "B"
+          ],
+          "explanation": "A 不符合。月球位于日地之间对应新月，而非满月。 B 符合。满月时地球位于太阳和月球之间，三者大致对齐。 C 不符合。成90度角对应上弦月或下弦月，非满月位置。 D 不符合。满月时三者近似直线排列，非直角三角形关系。",
+          "evidenceIds": [
+            "p10",
+            "p11"
+          ]
+        },
+        {
+          "questionId": "q05",
+          "type": "single",
+          "stem": "为什么“上弦月”（First Quarter）和“下弦月”（Third/Last Quarter）被称为“四分之一”，尽管它们在视觉上看起来像“半圆”？",
+          "options": [
+            {
+              "optionId": "A",
+              "text": "因为此时月球只有一半的面积被照亮"
+            },
+            {
+              "optionId": "B",
+              "text": "因为这是一个月周期的中间点"
+            },
+            {
+              "optionId": "C",
+              "text": "因为月球已经完成了整个轨道周期的四分之一或四分之三"
+            },
+            {
+              "optionId": "D",
+              "text": "因为此时月球距离地球是最近或最远的四分之一"
+            }
+          ],
+          "correctOptionIds": [
+            "C"
+          ],
+          "explanation": "A 不符合。虽然视觉呈半圆，但“四分之一”指轨道进程而非光照面积比例命名逻辑。 B 不符合。名称源于轨道行程比例，而非单纯的时间中点概念。 C 符合。资料解释名称源于月球完成了轨道周期的四分之一或四分之三。 D 不符合。名称与距离远近无关，而是基于轨道运行的角度进度。",
+          "evidenceIds": [
+            "p2",
+            "p10"
+          ]
+        },
+        {
+          "questionId": "q06",
+          "type": "single",
+          "stem": "在农历的一个月中，月相变化的顺序依次是？",
+          "options": [
+            {
+              "optionId": "A",
+              "text": "新月 -> 盈凸月 -> 上弦月 -> 满月 -> 亏凸月 -> 下弦月 -> 残月 -> 新月"
+            },
+            {
+              "optionId": "B",
+              "text": "新月 -> 上弦月 -> 盈凸月 -> 满月 -> 亏凸月 -> 下弦月 -> 残月 -> 新月"
+            },
+            {
+              "optionId": "C",
+              "text": "满月 -> 上弦月 -> 新月 -> 下弦月 -> 满月"
+            },
+            {
+              "optionId": "D",
+              "text": "新月 -> 满月 -> 上弦月 -> 下弦月 -> 新月"
+            }
+          ],
+          "correctOptionIds": [
+            "B"
+          ],
+          "explanation": "A 不符合。顺序错误，盈凸月应在上弦月之后，满月之前。 B 符合。顺序符合资料列出的八个阶段：新月、上弦、盈凸、满月等。 C 不符合。顺序混乱，缺失多个阶段且逻辑颠倒。 D 不符合。顺序错误，上弦月应在新月和满月之间。",
+          "evidenceIds": [
+            "p5"
+          ]
+        },
+        {
+          "questionId": "q07",
+          "type": "judge",
+          "stem": "月食（Lunar Eclipse）通常发生在满月期间。",
+          "options": [
+            {
+              "optionId": "A",
+              "text": "正确"
+            },
+            {
+              "optionId": "B",
+              "text": "错误"
+            }
+          ],
+          "correctOptionIds": [
+            "A"
+          ],
+          "explanation": "正确 符合。资料明确指出月食发生在满月期间。 错误 不符合。资料确认月食确实发生在满月相位。",
+          "evidenceIds": [
+            "p13",
+            "p14"
+          ]
+        },
+        {
+          "questionId": "q08",
+          "type": "judge",
+          "stem": "每次满月发生时，都会出现月食现象。",
+          "options": [
+            {
+              "optionId": "A",
+              "text": "正确"
+            },
+            {
+              "optionId": "B",
+              "text": "错误"
+            }
+          ],
+          "correctOptionIds": [
+            "B"
+          ],
+          "explanation": "正确 不符合。因轨道倾角，三者极少完美对齐，故月食不每月发生。 错误 符合。资料指出由于轨道平面差异，月食并不每月发生。",
+          "evidenceIds": [
+            "p11"
+          ]
+        },
+        {
+          "questionId": "q09",
+          "type": "single",
+          "stem": "在月食期间，月球呈现 reddish（红褐色）的主要原因是什么？",
+          "options": [
+            {
+              "optionId": "A",
+              "text": "月球表面岩石在高温下发红"
+            },
+            {
+              "optionId": "B",
+              "text": "地球大气层折射并散射了部分太阳光到月球上"
+            },
+            {
+              "optionId": "C",
+              "text": "太阳活动增强导致发出更多红光"
+            },
+            {
+              "optionId": "D",
+              "text": "月球自身发出了红色的荧光"
+            }
+          ],
+          "correctOptionIds": [
+            "B"
+          ],
+          "explanation": "A 不符合。红色非岩石高温发红，而是光线折射散射结果。 B 符合。资料解释地球大气吸收其他颜色并弯曲红光至月球。 C 不符合。红色源于地球大气光学效应，非太阳活动增强。 D 不符合。月球自身不发光，红色来自反射的太阳光。",
+          "evidenceIds": [
+            "p16",
+            "p7"
+          ]
+        },
+        {
+          "questionId": "q10",
+          "type": "multi",
+          "stem": "下列关于月相和月食的区别，哪些说法是正确的？",
+          "options": [
+            {
+              "optionId": "A",
+              "text": "月相是每月必然发生的周期性视觉变化"
+            },
+            {
+              "optionId": "B",
+              "text": "月食是由于地球影子遮挡月球造成的"
+            },
+            {
+              "optionId": "C",
+              "text": "月食可以发生在新月、上弦月或满月任何阶段"
+            },
+            {
+              "optionId": "D",
+              "text": "月相变化是因为月球自身发光能力的强弱变化"
+            }
+          ],
+          "correctOptionIds": [
+            "A",
+            "B"
+          ],
+          "explanation": "A 符合。月相是每月周期性发生的正常现象，每29.5天循环。 B 符合。月食定义即为地球影子遮挡月球造成的现象。 C 不符合。月食仅发生在满月时，需日地月对齐。 D 不符合。月球不发光，月相变化源于视角改变而非发光能力变化。",
+          "evidenceIds": [
+            "p5",
+            "p16",
+            "p13",
+            "p7"
+          ]
+        },
+        {
+          "questionId": "q11",
+          "type": "single",
+          "stem": "如果我们在北半球看到月亮右侧有亮光，且亮度逐渐增加，这属于哪种月相？",
+          "options": [
+            {
+              "optionId": "A",
+              "text": "Waxing Crescent (盈眉月)"
+            },
+            {
+              "optionId": "B",
+              "text": "Waning Crescent (残月)"
+            },
+            {
+              "optionId": "C",
+              "text": "Waxing Gibbous (盈凸月)"
+            },
+            {
+              "optionId": "D",
+              "text": "Waning Gibbous (亏凸月)"
+            }
+          ],
+          "correctOptionIds": [
+            "A"
+          ],
+          "explanation": "A 符合。北半球右侧亮光且增加对应盈眉月（Waxing Crescent）。 B 不符合。残月左侧有亮光且亮度减小，与题意相反。 C 不符合。盈凸月是大于一半的亮光，题干暗示为月牙状。 D 不符合。亏凸月亮度减小，与题意“逐渐增加”不符。",
+          "evidenceIds": [
+            "p9"
+          ]
+        },
+        {
+          "questionId": "q12",
+          "type": "judge",
+          "stem": "日食（Solar Eclipse）发生在新月（New Moon）期间。",
+          "options": [
+            {
+              "optionId": "A",
+              "text": "正确"
+            },
+            {
+              "optionId": "B",
+              "text": "错误"
+            }
+          ],
+          "correctOptionIds": [
+            "A"
+          ],
+          "explanation": "正确 符合。资料明确指出日食发生在新月期间。 错误 不符合。资料确认日食确实发生在新月相位。",
+          "evidenceIds": [
+            "p13",
+            "p14"
+          ]
+        }
+      ]
+    }
+  }
+]

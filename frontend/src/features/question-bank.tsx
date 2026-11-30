@@ -3,12 +3,13 @@ import { useEffect, useState } from 'react'
 import { api } from '../api/client'
 import { messageForError } from '../api/request'
 import type { Topic } from '../api/types'
-import { Action, ComicRow, ErrorNote, Sheet, StatusPanel } from '../components/comic'
+import { Action, ComicRow, ErrorNote, LoadingPanel, Pagination, Sheet, StatusPanel } from '../components/comic'
 
-export function QuestionBankScreen({ onTopic, onRedo, onHome }: {
+export function QuestionBankScreen({ onTopic, onRedo, onHome, onViewPrompt }: {
   onTopic: (topic: Topic) => void
   onRedo: (topic: Topic) => void
   onHome: () => void
+  onViewPrompt: (prompt: string) => void
 }) {
   const [topicPages, setTopicPages] = useState<Topic[][]>([])
   const [pageCursors, setPageCursors] = useState<(string | null)[]>([])
@@ -26,9 +27,9 @@ export function QuestionBankScreen({ onTopic, onRedo, onHome }: {
   const allLoadedTopics = topicPages.flat()
   const deletableTopics = allLoadedTopics.filter((topic) => topic.canDelete)
   const pageDeletableTopics = topics.filter((topic) => topic.canDelete)
-  const selectedTopics = deletableTopics.filter((topic) => selectedKeys.has(topic.topicKey))
+  const selectedTopics = deletableTopics.filter((topic) => selectedKeys.has(topic.quizId))
   const allPageSelected = pageDeletableTopics.length > 0
-    && pageDeletableTopics.every((topic) => selectedKeys.has(topic.topicKey))
+    && pageDeletableTopics.every((topic) => selectedKeys.has(topic.quizId))
   const hasNextPage = pageIndex + 1 < topicPages.length || Boolean(pageCursors[pageIndex])
 
   useEffect(() => {
@@ -82,15 +83,15 @@ export function QuestionBankScreen({ onTopic, onRedo, onHome }: {
     if (!topic.canDelete || deleting) return
     setSelectedKeys((previous) => {
       const next = new Set(previous)
-      if (next.has(topic.topicKey)) next.delete(topic.topicKey)
-      else next.add(topic.topicKey)
+      if (next.has(topic.quizId)) next.delete(topic.quizId)
+      else next.add(topic.quizId)
       return next
     })
   }
 
   function toggleSelectAll() {
     if (deleting) return
-    const pageKeys = pageDeletableTopics.map((topic) => topic.topicKey)
+    const pageKeys = pageDeletableTopics.map((topic) => topic.quizId)
     setSelectedKeys((previous) => {
       const next = new Set(previous)
       pageKeys.forEach((key) => allPageSelected ? next.delete(key) : next.add(key))
@@ -109,19 +110,17 @@ export function QuestionBankScreen({ onTopic, onRedo, onHome }: {
     setDeleting(true)
     setError('')
     try {
-      const topicsToDelete = [...selectedTopics]
+      const topicsToDelete = [...new Map(selectedTopics.map((topic) => [topic.topicKey, topic])).values()]
       const results = await Promise.allSettled(topicsToDelete.map((topic) => api.deleteTopic(topic.topicKey)))
-      const succeededKeys = new Set(topicsToDelete.filter((_, index) => results[index].status === 'fulfilled')
-        .map((topic) => topic.topicKey))
-      const failedKeys = new Set(topicsToDelete.filter((_, index) => results[index].status === 'rejected')
-        .map((topic) => topic.topicKey))
+      const succeededKeys = new Set(topicsToDelete.filter((_, index) => results[index].status === 'fulfilled').map((topic) => topic.topicKey))
+      const failedKeys = new Set(topicsToDelete.filter((_, index) => results[index].status === 'rejected').map((topic) => topic.topicKey))
       const nextPages = topicPages.map((page) => page.filter((topic) => !succeededKeys.has(topic.topicKey)))
       setTopicPages(nextPages)
       if (!nextPages[pageIndex]?.length) {
         const nearestPage = nextPages.findIndex((page) => page.length > 0)
         setPageIndex(nearestPage < 0 ? 0 : nearestPage)
       }
-      setSelectedKeys(failedKeys)
+      setSelectedKeys(new Set(selectedTopics.filter((topic) => failedKeys.has(topic.topicKey)).map((topic) => topic.quizId)))
       setConfirmDeleteOpen(false)
       if (failedKeys.size) {
         setError(`已删除 ${succeededKeys.size} 个，${failedKeys.size} 个删除失败；失败项仍保留，可重新选择后重试。`)
@@ -156,54 +155,69 @@ export function QuestionBankScreen({ onTopic, onRedo, onHome }: {
         <Button className='topic-selection-action redo-action ui-button' hoverClass='row-press'
           disabled={!selectedTopics.length || deleting} onClick={redoSelectedTopics}>重新做题</Button>
       </View> : <Button className='topic-selection-toggle ui-button'
-        hoverClass='row-press' onClick={toggleSelectionMode}>选择</Button>}
+        hoverClass='row-press' aria-pressed={selectionMode} onClick={toggleSelectionMode}>选择</Button>}
     </View>}
     {error && <ErrorNote>{error}</ErrorNote>}
-    {loading ? <StatusPanel title='正在加载题库…' />
+    {loading ? <LoadingPanel />
       : topics.length === 0 && allLoadedTopics.length === 0 && !pageCursors.some(Boolean) ? <StatusPanel title='题库空空的'>
       <View className='empty-actions'>
         <Action onClick={onHome}>去学习</Action>
       </View>
     </StatusPanel> : <View className='topic-library-list'>
-      {topics.map((topic) => <View className='topic-library-row' key={topic.topicKey}>
-        <Button className={`topic ui-button topic-library-card user-topic${selectedKeys.has(topic.topicKey) ? ' is-selected' : ''}`}
-          hoverClass='press-offset' onClick={() => selectionMode ? toggleSelection(topic) : onTopic(topic)}>
-          {selectionMode && topic.canDelete && <Text className={`topic-select-mark${selectedKeys.has(topic.topicKey) ? ' checked' : ''}`} aria-hidden>
-            {selectedKeys.has(topic.topicKey) ? '✓' : ''}
-          </Text>}
-          <View className='topic-library-copy'>
-            <Text className='topic-title'>{topic.title}</Text>
-            {topic.attemptId && typeof topic.answeredCount === 'number'
-              && typeof topic.totalQuestions === 'number'
-              && <Text className='topic-progress'>{topic.attemptStatus === 'PASSED' ? '已完成' : '已答'} {topic.answeredCount}/{topic.totalQuestions} 题</Text>}
-            {topic.originalInput && topic.originalInput.trim() !== topic.title.trim()
-              && <Text className='topic-original-input'>原始提问：{topic.originalInput}</Text>}
-          </View>
-          <Text className='mistake-topic-arrow' aria-hidden>›</Text>
-        </Button>
-      </View>)}
-      {(pageIndex > 0 || hasNextPage) && <View className='topic-pagination'>
-        <Button className='topic-page-button ui-button' hoverClass='row-press' disabled={pageIndex === 0 || loadingPage || deleting}
-          onClick={goToPreviousPage}>上一页</Button>
-        <Text className='topic-page-index'>第 {pageIndex + 1} 页</Text>
-        <Button className='topic-page-button ui-button' hoverClass='row-press' disabled={!hasNextPage || loadingPage || deleting}
-          onClick={() => { void goToNextPage() }}>{loadingPage ? '加载中…' : '下一页'}</Button>
-      </View>}
+      {topics.map((topic, index) => {
+        const date = new Date(topic.createdAt).toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' })
+        const time = new Date(topic.createdAt).toLocaleTimeString('zh-CN', {
+          hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+        })
+        const previousDate = index > 0
+          ? new Date(topics[index - 1].createdAt).toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' })
+          : null
+        return <View className='topic-library-entry' key={topic.quizId}>
+        {date !== previousDate && <Text className='topic-date-divider'>{date}</Text>}
+        <View className='topic-library-row'>
+        <View className={`topic topic-library-card user-topic${selectedKeys.has(topic.quizId) ? ' is-selected' : ''}`}>
+          <Button className='topic-library-main ui-button' hoverClass='press-offset'
+            aria-pressed={selectionMode ? selectedKeys.has(topic.quizId) : undefined}
+            onClick={() => selectionMode ? toggleSelection(topic) : onTopic(topic)}>
+            {selectionMode && topic.canDelete && <Text className={`topic-select-mark${selectedKeys.has(topic.quizId) ? ' checked' : ''}`} aria-hidden>
+              {selectedKeys.has(topic.quizId) ? '✓' : ''}
+            </Text>}
+            <View className='topic-library-copy'>
+              <Text className='topic-title'>{topic.title}</Text>
+              <Text className='topic-created-date'>{time} · {topic.totalQuestions ?? 0} 题</Text>
+              {topic.attemptId && typeof topic.answeredCount === 'number'
+                && typeof topic.totalQuestions === 'number'
+                && <Text className='topic-progress'>{topic.attemptStatus === 'PASSED' ? '已完成' : '已答'} {topic.answeredCount}/{topic.totalQuestions} 题</Text>}
+            </View>
+            <Text className='mistake-topic-arrow' aria-hidden>›</Text>
+          </Button>
+          {topic.originalInput && <View className='topic-original-row'>
+            <Text className='topic-original-input'>提问：{topic.originalInput}</Text>
+            <Button className='topic-prompt-view ui-button' hoverClass='row-press'
+              onClick={() => { if (topic.originalInput) onViewPrompt(topic.originalInput) }}>查看</Button>
+          </View>}
+        </View>
+        </View>
+        </View>
+      })}
+      {(topicPages.length > 1 || hasNextPage) && <Pagination page={pageIndex + 1} hasPrevious={pageIndex > 0}
+        hasNext={hasNextPage} loading={loadingPage || deleting} onPrevious={goToPreviousPage}
+        onNext={() => { void goToNextPage() }} />}
     </View>}
     {error && !loading && <Action secondary onClick={() => setReload((value) => value + 1)}>重新加载</Action>}
     {redoPickerOpen && <Sheet title='重新做题' onClose={() => setRedoPickerOpen(false)}>
       <View className='topic-redo-list'>
-        {selectedTopics.map((topic) => <ComicRow key={topic.topicKey} onClick={() => {
+        {selectedTopics.map((topic) => <ComicRow key={topic.quizId} onClick={() => {
           setRedoPickerOpen(false)
           onRedo(topic)
         }}>{topic.title}</ComicRow>)}
       </View>
     </Sheet>}
-    {confirmDeleteOpen && <Sheet title={`删除 ${selectedTopics.length} 个主题？`} onClose={() => { if (!deleting) setConfirmDeleteOpen(false) }}>
-      <Text className='body-copy'>选中的主题将从题库移除，已有学习记录会保留。</Text>
+    {confirmDeleteOpen && <Sheet title={`删除 ${selectedTopics.length} 条题库记录？`} onClose={() => { if (!deleting) setConfirmDeleteOpen(false) }}>
+      <Text className='body-copy'>选中的题库记录将被移除，已有答题记录会保留。</Text>
       <View className='topic-delete-actions'>
         <Action secondary disabled={deleting} onClick={() => setConfirmDeleteOpen(false)}>先保留</Action>
-        <Action disabled={deleting} onClick={() => { void deleteSelectedTopics() }}>{deleting ? '正在删除…' : `确认删除 ${selectedTopics.length} 个`}</Action>
+        <Action disabled={deleting} onClick={() => { void deleteSelectedTopics() }}>{deleting ? '正在删除…' : '确认删除'}</Action>
       </View>
     </Sheet>}
   </>

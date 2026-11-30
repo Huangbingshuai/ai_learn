@@ -1,0 +1,817 @@
+[
+  {
+    "jobId": "ddbf1451-8fb8-4775-b9f2-466625dd4c9a",
+    "topic": "为什么会有四季",
+    "status": "FAILED",
+    "questionCount": 0,
+    "errorCode": "PROVIDER_TIMEOUT",
+    "reviewRounds": [
+      {
+        "round": 1,
+        "findings": [
+          {
+            "stem": "地球产生四季的根本原因是以下哪一项？",
+            "reason": "公转速度不均非四季成因，且材料未提及此说。",
+            "optionId": "A",
+            "issueCode": "absence_based_exclusion",
+            "optionText": "地球绕太阳公转的速度不均匀，导致热量分布不均。",
+            "questionId": "q02",
+            "disposition": "rejected",
+            "evidenceIds": []
+          },
+          {
+            "stem": "地球产生四季的根本原因是以下哪一项？",
+            "reason": "太阳辐射强度无周期性波动的证据支持。",
+            "optionId": "D",
+            "issueCode": "citation_missing",
+            "optionText": "太阳辐射强度随时间周期性波动。",
+            "questionId": "q02",
+            "disposition": "rejected",
+            "evidenceIds": []
+          },
+          {
+            "stem": "当北半球处于夏季时，南半球为何处于冬季？",
+            "reason": "云层遮挡未被提及，无依据支持。",
+            "optionId": "C",
+            "issueCode": "absence_based_exclusion",
+            "optionText": "南半球被云层遮挡，无法接收到足够阳光。",
+            "questionId": "q03",
+            "disposition": "rejected",
+            "evidenceIds": []
+          },
+          {
+            "stem": "当北半球处于夏季时，南半球为何处于冬季？",
+            "reason": "反射率更高未被提及，无证据支持。",
+            "optionId": "D",
+            "issueCode": "absence_based_exclusion",
+            "optionText": "南半球地表反射率更高，吸收热量少。",
+            "questionId": "q03",
+            "disposition": "rejected",
+            "evidenceIds": []
+          },
+          {
+            "stem": "下列哪一项最能体现地轴倾斜对季节的影响？",
+            "reason": "自转速度无季节变化的证据支持。",
+            "optionId": "A",
+            "issueCode": "citation_missing",
+            "optionText": "地球自转速度随季节变化。",
+            "questionId": "q09",
+            "disposition": "rejected",
+            "evidenceIds": []
+          },
+          {
+            "stem": "为什么极地夏季气温不会像热带地区那样高？",
+            "reason": "大气稀薄保温差未被明确提及，无法确认。",
+            "optionId": "C",
+            "issueCode": "unknown_option",
+            "optionText": "因为极地大气稀薄，保温能力差。",
+            "questionId": "q10",
+            "disposition": "rejected",
+            "evidenceIds": []
+          },
+          {
+            "stem": "为什么极地夏季气温不会像热带地区那样高？",
+            "reason": "植被储存热量未被讨论，无依据支持。",
+            "optionId": "D",
+            "issueCode": "unknown_option",
+            "optionText": "因为极地缺乏植被，无法储存热量。",
+            "questionId": "q10",
+            "disposition": "rejected",
+            "evidenceIds": []
+          },
+          {
+            "stem": "为什么极地夏季气温不会像热带地区那样高？",
+            "reason": "冰雪高反射率降低吸热，但非主因。",
+            "optionId": "A",
+            "issueCode": "answer_mismatch",
+            "optionText": "因为极地冰雪反射率极高，吸收热量少。",
+            "questionId": "q10",
+            "disposition": "rejected",
+            "evidenceIds": [
+              "web-03"
+            ]
+          }
+        ]
+      },
+      {
+        "round": 2,
+        "findings": [
+          {
+            "stem": "根据资料，下列哪一项是导致四季形成的主要原因？",
+            "reason": "地球自转速度无周期性增减的证据。",
+            "optionId": "C",
+            "issueCode": "citation_missing",
+            "optionText": "地球自转速度在一年中发生周期性增减。",
+            "questionId": "q02",
+            "disposition": "rejected",
+            "evidenceIds": []
+          },
+          {
+            "stem": "根据资料，下列哪一项是导致四季形成的主要原因？",
+            "reason": "太阳辐射强度未被提及随位置显著变化。",
+            "optionId": "D",
+            "issueCode": "absence_based_exclusion",
+            "optionText": "太阳辐射强度随地球公转位置发生显著周期性变化。",
+            "questionId": "q02",
+            "disposition": "rejected",
+            "evidenceIds": []
+          },
+          {
+            "stem": "资料明确指出，当北半球处于夏季时，南半球处于冬季。这一现象最直接的成因是？",
+            "reason": "赤道热量稳定不导致两极失衡。",
+            "optionId": "C",
+            "issueCode": "citation_missing",
+            "optionText": "赤道地区全年接收热量稳定，导致两极热量分配失衡。",
+            "questionId": "q03",
+            "disposition": "rejected",
+            "evidenceIds": []
+          },
+          {
+            "stem": "下列哪项最准确描述了太阳直射点的运动规律？",
+            "reason": "太阳直射点不沿轨道向西移动。",
+            "optionId": "D",
+            "issueCode": "citation_missing",
+            "optionText": "太阳直射点在公转轨道上持续向西移动。",
+            "questionId": "q04",
+            "disposition": "rejected",
+            "evidenceIds": []
+          },
+          {
+            "stem": "以下哪一现象可被资料直接用作‘地轴倾斜导致四季’的关键证据？",
+            "reason": "公转周期与地轴倾斜无直接关联。",
+            "optionId": "A",
+            "issueCode": "citation_missing",
+            "optionText": "地球公转周期恰好为365.25天。",
+            "questionId": "q09",
+            "disposition": "rejected",
+            "evidenceIds": []
+          },
+          {
+            "stem": "以下哪一现象可被资料直接用作‘地轴倾斜导致四季’的关键证据？",
+            "reason": "月相变化与季节无关。",
+            "optionId": "C",
+            "issueCode": "citation_missing",
+            "optionText": "月相每月有规律地变化。",
+            "questionId": "q09",
+            "disposition": "rejected",
+            "evidenceIds": []
+          },
+          {
+            "stem": "以下哪一现象可被资料直接用作‘地轴倾斜导致四季’的关键证据？",
+            "reason": "自转周期不影响季节形成。",
+            "optionId": "D",
+            "issueCode": "citation_missing",
+            "optionText": "地球自转一周约为24小时。",
+            "questionId": "q09",
+            "disposition": "rejected",
+            "evidenceIds": []
+          },
+          {
+            "stem": "资料指出，极地夏季虽有长达六个月的白昼（极昼），但气温仍不高。其根本原因在于？",
+            "reason": "资料未提温室气体浓度差异。",
+            "optionId": "A",
+            "issueCode": "citation_missing",
+            "optionText": "极地大气中温室气体浓度低于热带地区。",
+            "questionId": "q10",
+            "disposition": "rejected",
+            "evidenceIds": []
+          },
+          {
+            "stem": "资料指出，极地夏季虽有长达六个月的白昼（极昼），但气温仍不高。其根本原因在于？",
+            "reason": "资料未提及地热释放受阻。",
+            "optionId": "C",
+            "issueCode": "absence_based_exclusion",
+            "optionText": "极地地表被永久冰盖覆盖，导致地热释放受阻。",
+            "questionId": "q10",
+            "disposition": "rejected",
+            "evidenceIds": []
+          },
+          {
+            "stem": "资料指出，极地夏季虽有长达六个月的白昼（极昼），但气温仍不高。其根本原因在于？",
+            "reason": "公转速度变化未被提及影响气温。",
+            "optionId": "D",
+            "issueCode": "absence_based_exclusion",
+            "optionText": "地球公转速度在远日点附近显著减慢。",
+            "questionId": "q10",
+            "disposition": "rejected",
+            "evidenceIds": []
+          }
+        ]
+      }
+    ],
+    "modelCalls": [
+      {
+        "callNumber": 1,
+        "stage": "planning",
+        "provider": "qwen",
+        "model": "qwen-flash",
+        "status": "succeeded",
+        "durationMs": 1976,
+        "inputTokens": 597,
+        "cachedInputTokens": 0,
+        "outputTokens": 187
+      },
+      {
+        "callNumber": 2,
+        "stage": "sources",
+        "provider": "qwen",
+        "model": "qwen-flash",
+        "status": "succeeded",
+        "durationMs": 1786,
+        "inputTokens": 6565,
+        "cachedInputTokens": 0,
+        "outputTokens": 143
+      },
+      {
+        "callNumber": 3,
+        "stage": "generation",
+        "provider": "qwen",
+        "model": "qwen-flash",
+        "status": "succeeded",
+        "durationMs": 27610,
+        "inputTokens": 3005,
+        "cachedInputTokens": 0,
+        "outputTokens": 3398
+      },
+      {
+        "callNumber": 4,
+        "stage": "review",
+        "provider": "qwen",
+        "model": "qwen-flash",
+        "status": "succeeded",
+        "durationMs": 27050,
+        "inputTokens": 4168,
+        "cachedInputTokens": 0,
+        "outputTokens": 3578
+      },
+      {
+        "callNumber": 5,
+        "stage": "repair",
+        "provider": "qwen",
+        "model": "qwen-plus",
+        "status": "succeeded",
+        "durationMs": 33351,
+        "inputTokens": 4609,
+        "cachedInputTokens": 0,
+        "outputTokens": 1457
+      },
+      {
+        "callNumber": 6,
+        "stage": "review",
+        "provider": "qwen",
+        "model": "qwen-flash",
+        "status": "succeeded",
+        "durationMs": 26970,
+        "inputTokens": 4243,
+        "cachedInputTokens": 2560,
+        "outputTokens": 3384
+      },
+      {
+        "callNumber": 7,
+        "stage": "repair",
+        "provider": "qwen",
+        "model": "qwen-plus",
+        "status": "failed",
+        "durationMs": 180247,
+        "inputTokens": null,
+        "cachedInputTokens": null,
+        "outputTokens": null
+      }
+    ],
+    "searchSummary": {
+      "batchCount": 1,
+      "attemptCount": 2,
+      "reservedCredits": 2,
+      "failedQueryCount": 0,
+      "extractSuccessCount": 0,
+      "successfulQueryCount": 2
+    },
+    "containsRawSourceText": false
+  },
+  {
+    "jobId": "ad845df2-e0ac-409d-a450-f852ea8a8d0f",
+    "topic": "为什么会有四季",
+    "status": "FAILED",
+    "questionCount": 0,
+    "errorCode": "GENERATION_QUALITY_FAILED",
+    "reviewRounds": [
+      {
+        "round": 1,
+        "findings": [
+          {
+            "stem": "为什么赤道地区没有明显的四季之分？",
+            "reason": "资料未提及云层覆盖影响光照，属无依据推断。",
+            "optionId": "D",
+            "issueCode": "absence_based_exclusion",
+            "optionText": "因为赤道地区常年被云层覆盖，无法接受阳光。",
+            "questionId": "q04",
+            "disposition": "rejected",
+            "evidenceIds": []
+          },
+          {
+            "stem": "下列哪一项最能解释为何两极地区即使有半年白昼，气温也不高？",
+            "reason": "反射率影响存在但未在资料中明确说明为主要原因。",
+            "optionId": "A",
+            "issueCode": "unknown_option",
+            "optionText": "因为极地冰面反射大量阳光，导致吸热少。",
+            "questionId": "q06",
+            "disposition": "rejected",
+            "evidenceIds": []
+          },
+          {
+            "stem": "下列哪一项最能解释为何两极地区即使有半年白昼，气温也不高？",
+            "reason": "大气稀薄影响未被资料提及，无法确认。",
+            "optionId": "C",
+            "issueCode": "unknown_option",
+            "optionText": "因为极地大气稀薄，无法保留热量。",
+            "questionId": "q06",
+            "disposition": "rejected",
+            "evidenceIds": []
+          },
+          {
+            "stem": "下列哪一项最能解释为何两极地区即使有半年白昼，气温也不高？",
+            "reason": "风速影响未在资料中出现，缺乏支持。",
+            "optionId": "D",
+            "issueCode": "unknown_option",
+            "optionText": "因为极地风速极大，散热过快。",
+            "questionId": "q06",
+            "disposition": "rejected",
+            "evidenceIds": []
+          },
+          {
+            "stem": "下列哪一项最能体现‘阳光照射角度’对季节的影响？",
+            "reason": "白昼长短也影响加热时间，是季节因素之一。",
+            "optionId": "B",
+            "issueCode": "answer_mismatch",
+            "optionText": "冬季白昼短，所以气温更低。",
+            "questionId": "q12",
+            "disposition": "rejected",
+            "evidenceIds": [
+              "web-03"
+            ]
+          }
+        ]
+      }
+    ],
+    "modelCalls": [
+      {
+        "callNumber": 1,
+        "stage": "planning",
+        "provider": "qwen",
+        "model": "qwen-flash",
+        "status": "succeeded",
+        "durationMs": 2092,
+        "inputTokens": 597,
+        "cachedInputTokens": 0,
+        "outputTokens": 190
+      },
+      {
+        "callNumber": 2,
+        "stage": "sources",
+        "provider": "qwen",
+        "model": "qwen-flash",
+        "status": "succeeded",
+        "durationMs": 2418,
+        "inputTokens": 6362,
+        "cachedInputTokens": 0,
+        "outputTokens": 158
+      },
+      {
+        "callNumber": 3,
+        "stage": "generation",
+        "provider": "qwen",
+        "model": "qwen-flash",
+        "status": "succeeded",
+        "durationMs": 36814,
+        "inputTokens": 3492,
+        "cachedInputTokens": 0,
+        "outputTokens": 3715
+      },
+      {
+        "callNumber": 4,
+        "stage": "review",
+        "provider": "qwen",
+        "model": "qwen-flash",
+        "status": "succeeded",
+        "durationMs": 37605,
+        "inputTokens": 4846,
+        "cachedInputTokens": 0,
+        "outputTokens": 3764
+      },
+      {
+        "callNumber": 5,
+        "stage": "review",
+        "provider": "qwen",
+        "model": "qwen-flash",
+        "status": "failed",
+        "durationMs": 5033,
+        "inputTokens": null,
+        "cachedInputTokens": null,
+        "outputTokens": null
+      },
+      {
+        "callNumber": 6,
+        "stage": "sources",
+        "provider": "qwen",
+        "model": "qwen-flash",
+        "status": "succeeded",
+        "durationMs": 2579,
+        "inputTokens": 12180,
+        "cachedInputTokens": 0,
+        "outputTokens": 132
+      },
+      {
+        "callNumber": 7,
+        "stage": "repair",
+        "provider": "qwen",
+        "model": "qwen-plus",
+        "status": "failed",
+        "durationMs": 32,
+        "inputTokens": null,
+        "cachedInputTokens": null,
+        "outputTokens": null
+      }
+    ],
+    "searchSummary": {
+      "batchCount": 2,
+      "attemptCount": 4,
+      "reservedCredits": 6,
+      "failedQueryCount": 0,
+      "extractSuccessCount": 0,
+      "successfulQueryCount": 4
+    },
+    "containsRawSourceText": false
+  },
+  {
+    "jobId": "d3da0028-bcf1-4bd0-a745-1936c3be01ab",
+    "topic": "地球自转为什么会形成昼夜",
+    "status": "SUCCEEDED",
+    "questionCount": 12,
+    "errorCode": null,
+    "reviewRounds": [
+      {
+        "round": 1,
+        "findings": [
+          {
+            "stem": "为什么地球自转的周期被定义为24小时的太阳日？",
+            "reason": "自转速度并非完全恒定，受多种因素影响",
+            "optionId": "D",
+            "issueCode": "unknown_option",
+            "optionText": "因为地球自转速度在24小时内保持不变。",
+            "questionId": "q04",
+            "disposition": "replaced",
+            "evidenceIds": []
+          },
+          {
+            "stem": "为什么地球自转的周期被定义为24小时的太阳日？",
+            "reason": "太阳日以太阳视运动周期定义，为24小时",
+            "optionId": "B",
+            "issueCode": "answer_mismatch",
+            "optionText": "因为太阳每天从东边升起、西边落下，周期正好是24小时。",
+            "questionId": "q04",
+            "disposition": "replaced",
+            "evidenceIds": [
+              "web-04"
+            ]
+          },
+          {
+            "stem": "下列哪项不是昼夜交替现象的直接结果？",
+            "reason": "不同地区昼夜时间不同，导致地方时差异",
+            "optionId": "A",
+            "issueCode": "answer_mismatch",
+            "optionText": "全球各地存在地方时差异。",
+            "questionId": "q10",
+            "disposition": "replaced",
+            "evidenceIds": [
+              "web-02"
+            ]
+          },
+          {
+            "stem": "下列哪项不是昼夜交替现象的直接结果？",
+            "reason": "极昼极夜由地轴倾斜引起，属昼夜现象延伸",
+            "optionId": "B",
+            "issueCode": "answer_mismatch",
+            "optionText": "两极地区出现极昼或极夜现象。",
+            "questionId": "q10",
+            "disposition": "replaced",
+            "evidenceIds": [
+              "web-02"
+            ]
+          },
+          {
+            "stem": "下列哪项不是昼夜交替现象的直接结果？",
+            "reason": "太阳日作为基本时间单位，源于昼夜周期",
+            "optionId": "C",
+            "issueCode": "answer_mismatch",
+            "optionText": "太阳日成为人类计时的基本单位。",
+            "questionId": "q10",
+            "disposition": "replaced",
+            "evidenceIds": [
+              "web-02"
+            ]
+          },
+          {
+            "stem": "下列哪项不是昼夜交替现象的直接结果？",
+            "reason": "昼夜交替导致温差，而非使温度分布均匀",
+            "optionId": "D",
+            "issueCode": "answer_mismatch",
+            "optionText": "地球表面温度分布趋于均匀。",
+            "questionId": "q10",
+            "disposition": "replaced",
+            "evidenceIds": [
+              "web-02"
+            ]
+          }
+        ]
+      },
+      {
+        "round": 2,
+        "findings": [
+          {
+            "stem": "根据资料，地球自转导致昼夜交替的周期被定义为24小时的太阳日，其根本依据是什么？",
+            "reason": "恒星日为23时56分4秒，太阳日因公转叠加而为24小时",
+            "optionId": "A",
+            "issueCode": "answer_mismatch",
+            "optionText": "因为地球自转一周的实际时间为23时56分4秒（恒星日），但需叠加公转效应才能匹配太阳位置变化。",
+            "questionId": "q04",
+            "disposition": "replaced",
+            "evidenceIds": [
+              "web-04"
+            ]
+          },
+          {
+            "stem": "根据资料，地球自转导致昼夜交替的周期被定义为24小时的太阳日，其根本依据是什么？",
+            "reason": "阳光照亮一半地球是前提，但周期定义基于太阳位置回归",
+            "optionId": "B",
+            "issueCode": "answer_mismatch",
+            "optionText": "因为地球是不发光、不透明的球体，阳光只能照亮一半，自转使明暗交界线持续移动，完成一次循环需24小时。",
+            "questionId": "q04",
+            "disposition": "replaced",
+            "evidenceIds": [
+              "web-04"
+            ]
+          }
+        ]
+      }
+    ],
+    "modelCalls": [
+      {
+        "callNumber": 1,
+        "stage": "planning",
+        "provider": "qwen",
+        "model": "qwen-flash",
+        "status": "succeeded",
+        "durationMs": 2132,
+        "inputTokens": 600,
+        "cachedInputTokens": 0,
+        "outputTokens": 168
+      },
+      {
+        "callNumber": 2,
+        "stage": "sources",
+        "provider": "qwen",
+        "model": "qwen-flash",
+        "status": "succeeded",
+        "durationMs": 1975,
+        "inputTokens": 6397,
+        "cachedInputTokens": 0,
+        "outputTokens": 113
+      },
+      {
+        "callNumber": 3,
+        "stage": "generation",
+        "provider": "qwen",
+        "model": "qwen-flash",
+        "status": "succeeded",
+        "durationMs": 33698,
+        "inputTokens": 2728,
+        "cachedInputTokens": 0,
+        "outputTokens": 3542
+      },
+      {
+        "callNumber": 4,
+        "stage": "review",
+        "provider": "qwen",
+        "model": "qwen-flash",
+        "status": "succeeded",
+        "durationMs": 39301,
+        "inputTokens": 3805,
+        "cachedInputTokens": 0,
+        "outputTokens": 3871
+      },
+      {
+        "callNumber": 5,
+        "stage": "repair",
+        "provider": "qwen",
+        "model": "qwen-plus",
+        "status": "succeeded",
+        "durationMs": 19702,
+        "inputTokens": 3839,
+        "cachedInputTokens": 0,
+        "outputTokens": 857
+      },
+      {
+        "callNumber": 6,
+        "stage": "review",
+        "provider": "qwen",
+        "model": "qwen-flash",
+        "status": "succeeded",
+        "durationMs": 37933,
+        "inputTokens": 3914,
+        "cachedInputTokens": 0,
+        "outputTokens": 3906
+      },
+      {
+        "callNumber": 7,
+        "stage": "repair",
+        "provider": "qwen",
+        "model": "qwen-plus",
+        "status": "succeeded",
+        "durationMs": 11215,
+        "inputTokens": 3730,
+        "cachedInputTokens": 2688,
+        "outputTokens": 457
+      },
+      {
+        "callNumber": 8,
+        "stage": "review",
+        "provider": "qwen",
+        "model": "qwen-flash",
+        "status": "succeeded",
+        "durationMs": 37672,
+        "inputTokens": 3892,
+        "cachedInputTokens": 0,
+        "outputTokens": 3830
+      }
+    ],
+    "searchSummary": {
+      "batchCount": 1,
+      "attemptCount": 2,
+      "reservedCredits": 2,
+      "failedQueryCount": 0,
+      "extractSuccessCount": 0,
+      "successfulQueryCount": 2
+    },
+    "containsRawSourceText": false
+  },
+  {
+    "jobId": "0ece26d8-d652-4450-bff9-39c9b31a4898",
+    "topic": "月球为什么会有盈亏",
+    "status": "SUCCEEDED",
+    "questionCount": 7,
+    "errorCode": null,
+    "reviewRounds": [
+      {
+        "round": 1,
+        "findings": [
+          {
+            "stem": "下列关于月相成因的描述中，哪一项是正确的？",
+            "reason": "满月时亮面朝向地球，但选项未说明位置关系是否准确。",
+            "optionId": "B",
+            "issueCode": "unknown_option",
+            "optionText": "月球的亮面朝向地球时，我们就能看到满月。",
+            "questionId": "q01",
+            "disposition": "rejected",
+            "evidenceIds": [
+              "web-02"
+            ]
+          },
+          {
+            "stem": "关于月球的公转与自转，以下哪些说法是正确的？",
+            "reason": "每天月球升起时间比前一天晚约50分钟。",
+            "optionId": "D",
+            "issueCode": "answer_mismatch",
+            "optionText": "月球每天升起的时间比前一天提前约50分钟。",
+            "questionId": "q02",
+            "disposition": "rejected",
+            "evidenceIds": [
+              "web-01"
+            ]
+          },
+          {
+            "stem": "下列哪项最准确地描述了满月（望）时地球、太阳与月球的位置关系？",
+            "reason": "虽三者常近直线，但主次顺序明确为地球居中。",
+            "optionId": "D",
+            "issueCode": "unknown_option",
+            "optionText": "三者呈一条直线，但无明确主次顺序。",
+            "questionId": "q04",
+            "disposition": "rejected",
+            "evidenceIds": [
+              "web-02"
+            ]
+          },
+          {
+            "stem": "关于月相变化的观测规律，以下哪些说法是正确的？",
+            "reason": "上弦月在上半夜出现在西方天空。",
+            "optionId": "A",
+            "issueCode": "answer_mismatch",
+            "optionText": "上弦月通常在上半夜出现在西方天空。",
+            "questionId": "q05",
+            "disposition": "rejected",
+            "evidenceIds": [
+              "web-03"
+            ]
+          },
+          {
+            "stem": "关于月相变化的观测规律，以下哪些说法是正确的？",
+            "reason": "q05 全部选项都符合题意，请替换干扰项。",
+            "optionId": null,
+            "issueCode": "no_distractor",
+            "optionText": null,
+            "questionId": "q05",
+            "disposition": "rejected",
+            "evidenceIds": []
+          },
+          {
+            "stem": "下列关于月相名称与观测时间的关系，哪些说法是正确的？",
+            "reason": "眉月与残月位置互换，形状不能唯一判断。",
+            "optionId": "C",
+            "issueCode": "answer_mismatch",
+            "optionText": "眉月和残月的位置是互换的，因此不能仅凭形状判断。",
+            "questionId": "q08",
+            "disposition": "rejected",
+            "evidenceIds": [
+              "web-04"
+            ]
+          },
+          {
+            "stem": "下列关于月相名称与观测时间的关系，哪些说法是正确的？",
+            "reason": "q08 全部选项都符合题意，请替换干扰项。",
+            "optionId": null,
+            "issueCode": "no_distractor",
+            "optionText": null,
+            "questionId": "q08",
+            "disposition": "rejected",
+            "evidenceIds": []
+          }
+        ]
+      }
+    ],
+    "modelCalls": [
+      {
+        "callNumber": 1,
+        "stage": "planning",
+        "provider": "qwen",
+        "model": "qwen-flash",
+        "status": "succeeded",
+        "durationMs": 2411,
+        "inputTokens": 600,
+        "cachedInputTokens": 0,
+        "outputTokens": 227
+      },
+      {
+        "callNumber": 2,
+        "stage": "sources",
+        "provider": "qwen",
+        "model": "qwen-flash",
+        "status": "succeeded",
+        "durationMs": 2211,
+        "inputTokens": 5421,
+        "cachedInputTokens": 0,
+        "outputTokens": 163
+      },
+      {
+        "callNumber": 3,
+        "stage": "generation",
+        "provider": "qwen",
+        "model": "qwen-flash",
+        "status": "succeeded",
+        "durationMs": 38493,
+        "inputTokens": 4381,
+        "cachedInputTokens": 0,
+        "outputTokens": 3839
+      },
+      {
+        "callNumber": 4,
+        "stage": "review",
+        "provider": "qwen",
+        "model": "qwen-flash",
+        "status": "succeeded",
+        "durationMs": 38803,
+        "inputTokens": 5714,
+        "cachedInputTokens": 0,
+        "outputTokens": 3849
+      },
+      {
+        "callNumber": 5,
+        "stage": "repair",
+        "provider": "qwen",
+        "model": "qwen-plus",
+        "status": "failed",
+        "durationMs": 43659,
+        "inputTokens": 6562,
+        "cachedInputTokens": 0,
+        "outputTokens": 1941
+      }
+    ],
+    "searchSummary": {
+      "batchCount": 1,
+      "attemptCount": 2,
+      "reservedCredits": 2,
+      "failedQueryCount": 0,
+      "extractSuccessCount": 0,
+      "successfulQueryCount": 2
+    },
+    "containsRawSourceText": false
+  }
+]

@@ -1,14 +1,14 @@
 from pydantic import Field, model_validator
 
-from app.domain.quizzes import Identifier, QuizModel
+from app.domain.quizzes import MAX_WHOLE_DOCUMENT_QUESTIONS, Identifier, QuizModel
 
 RULES_VERSION = "summary-v1"
 
 
 class SummaryItem(QuizModel):
     text: str = Field(min_length=1, max_length=500)
-    questionIds: list[Identifier] = Field(max_length=20)
-    evidenceIds: list[Identifier] = Field(max_length=20)
+    questionIds: list[Identifier] = Field(max_length=MAX_WHOLE_DOCUMENT_QUESTIONS)
+    evidenceIds: list[Identifier] = Field(max_length=MAX_WHOLE_DOCUMENT_QUESTIONS)
 
     @model_validator(mode="after")
     def has_reference(self):
@@ -19,7 +19,7 @@ class SummaryItem(QuizModel):
 
 class SummaryContent(QuizModel):
     knowledgeReview: list[SummaryItem] = Field(min_length=1, max_length=12)
-    mistakeNotes: list[SummaryItem] = Field(max_length=20)
+    mistakeNotes: list[SummaryItem] = Field(max_length=MAX_WHOLE_DOCUMENT_QUESTIONS)
     reviewSuggestions: list[SummaryItem] = Field(min_length=1, max_length=12)
 
 

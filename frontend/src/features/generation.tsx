@@ -1,10 +1,11 @@
 import { Text, View } from '@tarojs/components'
+import Taro from '@tarojs/taro'
 import { useEffect, useRef, useState } from 'react'
 import { api, type PendingGeneration } from '../api/client'
 import { attemptNeedsRegeneration, messageForError, RequestError } from '../api/request'
 import type { Attempt, GenerationJob, QuizGroup } from '../api/types'
 import { Action, Tape } from '../components/comic'
-import { FIRST_POLL_DELAY, formatElapsed, generationPhases, generationProgressPercent, nextPollDelay } from './flow'
+import { advanceGenerationProgress, FIRST_POLL_DELAY, formatElapsed, generationPhaseLabel, nextPollDelay, quizRejectionFailure, videoProcessingNotice, webpageFailureCopy } from './flow'
 
 export type GenerationIntent =
   | PendingGeneration
@@ -20,11 +21,40 @@ type Failure = {
 function jobFailure(job: GenerationJob): Failure {
   const issue = job.error
   const retry = issue?.retryable ? 'new' : 'none'
+  const rejection = issue && quizRejectionFailure(issue.code, issue.requestId)
+  if (rejection) return rejection
+  if (job.source === 'WEBPAGE' && issue) {
+    const copy = webpageFailureCopy(issue.code)
+    if (copy) return { ...copy, retry, requestId: issue.requestId }
+  }
+  if (job.source === 'VIDEO' && issue) {
+    const titles: Record<string, string> = {
+      VIDEO_INVALID_LINK: '视频链接无效',
+      VIDEO_PLATFORM_UNSUPPORTED: '暂不支持这个视频平台',
+      VIDEO_UNAVAILABLE: '当前无法读取这个视频',
+      VIDEO_PARSER_CONFIGURATION: 'ALAPI Token、接口权限或可用额度不足',
+      VIDEO_PARSER_UNAVAILABLE: 'ALAPI 视频内容提取暂不可用',
+      VIDEO_TOO_LONG: '视频时长超出处理上限',
+      VIDEO_AUDIO_TOO_LARGE: '视频音轨超出处理上限',
+      VIDEO_ASR_CONFIGURATION: '音轨转写尚未配置',
+      VIDEO_ASR_PROVIDER_FAILED: '音轨转写失败',
+      VIDEO_ASR_PENDING: '音轨正在转写',
+      VIDEO_NO_SPEECH: '视频里没有可用语音内容',
+      VIDEO_AUDIO_UNAVAILABLE: '当前无法提取视频音轨',
+      VIDEO_TRANSCRIPT_TOO_LARGE: '视频转写内容过长',
+      VIDEO_EVIDENCE_INSUFFICIENT: '视频内容依据不足',
+      VIDEO_QUALITY_FAILED: '视频题目没有通过核验',
+    }
+    return { title: titles[issue.code] || '视频题目暂时没生成', description: issue.message, retry, requestId: issue.requestId }
+  }
   if (issue?.code === 'QUIZ_EXPIRED') {
     return { title: '这组练习已到期', description: issue.message, retry, requestId: issue.requestId }
   }
   if (issue?.code === 'SOURCE_INSUFFICIENT') {
-    return { title: '这个主题的依据不足', description: '找到的资料还支撑不了 12 道有依据的题。可以缩小范围或换个主题。', retry, requestId: issue.requestId }
+    return { title: '这个主题的依据不足', description: '找到的资料还支撑不了足够多的有依据题目。可以缩小范围或换个主题。', retry, requestId: issue.requestId }
+  }
+  if (issue?.code === 'RAG_EVIDENCE_INSUFFICIENT') {
+    return { title: '所选资料和问题关联不足', description: issue.message, retry: 'new', requestId: issue.requestId }
   }
   if (issue?.code === 'TOPIC_NEEDS_CLARIFICATION') {
     return { title: '想了解哪一部分？', description: issue.message, retry, requestId: issue.requestId }
@@ -61,12 +91,28 @@ export function GenerationScreen({ intent, visible, inline = false, onCancel, on
   const [retryTrigger, setRetryTrigger] = useState(0)
   const job = useRef<GenerationJob>()
   const jobId = useRef(intent.kind === 'generate' ? intent.jobId : undefined)
-  const phaseProgress = useRef<{ phase: GenerationJob['phase']; startedAt: number }>({
-    phase: undefined, startedAt: Date.now(),
-  })
   const intentIdentity = intent.kind === 'generate'
     ? `${intent.key}:${JSON.stringify(intent.input)}:${intent.jobId ?? ''}`
     : `${intent.key}:${intent.topicKey}`
+  const progressIdentity = intent.kind === 'generate'
+    ? `${intent.key}:${JSON.stringify(intent.input)}`
+    : `${intent.key}:${intent.topicKey}`
+  const generationProgress = useRef<{
+    identity: string
+    phase: GenerationJob['phase']
+    phaseStartedAt: number
+    phaseStartPercent: number
+    percent: number
+  }>({ identity: progressIdentity, phase: undefined, phaseStartedAt: Date.now(), phaseStartPercent: 0, percent: 0 })
+  if (generationProgress.current.identity !== progressIdentity) {
+    generationProgress.current = {
+      identity: progressIdentity,
+      phase: undefined,
+      phaseStartedAt: now,
+      phaseStartPercent: 0,
+      percent: 0,
+    }
+  }
   const group = useRef<QuizGroup>()
   const attemptKey = `${intent.key}-attempt`
   const callbacks = useRef({ onOpen, onInvalidTopic, onJobId, onFailed })
@@ -102,7 +148,7 @@ export function GenerationScreen({ intent, visible, inline = false, onCancel, on
             job.current = result
             setStatus(result)
             setConnecting(false)
-            if (result.status === 'FAILED') {
+            if (result.status === 'FAILED' || result.status === 'REJECTED') {
               const failed = jobFailure(result)
               callbacks.current.onFailed(failed.description)
               setFailure(failed)
@@ -149,9 +195,12 @@ export function GenerationScreen({ intent, visible, inline = false, onCancel, on
         }
         const unavailable = group.current && attemptNeedsRegeneration(problem)
         const insufficient = requestError?.code === 'SOURCE_INSUFFICIENT'
-        if (unavailable || insufficient || requestError?.code === 'MISSING_QUIZ'
-          || requestError?.status === 404 || (requestError && !requestError.retryable)) {
+        const reportedToHome = unavailable || insufficient || requestError?.code === 'MISSING_QUIZ'
+          || requestError?.status === 404 || (requestError && !requestError.retryable)
+        if (reportedToHome) {
           callbacks.current.onFailed(messageForError(problem))
+        } else {
+          Taro.showToast({ title: '题目生成遇到问题', icon: 'none', duration: 3000 })
         }
         setFailure({
           title: unavailable ? '这组练习已不可用' : insufficient ? '这个主题的依据不足' : '题目暂时没准备好',
@@ -171,28 +220,43 @@ export function GenerationScreen({ intent, visible, inline = false, onCancel, on
   }, [attemptKey, failure, intentIdentity, retryTrigger, visible])
 
   const live = intent.kind === 'generate'
+  const wholeDocument = Boolean(live && (
+    status?.studyScope === 'WHOLE_DOCUMENT'
+    || (intent.input.source === 'RAG' && !intent.input.topic.trim())
+  ))
+  const videoSource = status?.source === 'VIDEO'
   const title = live ? status?.topicTitle || intent.title : intent.title
   const createdAt = status?.createdAt ? Date.parse(status.createdAt) : NaN
   const startedAt = Number.isFinite(createdAt) ? createdAt : live ? intent.requestedAt : now
   const phase = status?.status === 'SUCCEEDED' ? '正在打开练习'
-    : status?.phase ? generationPhases[status.phase]
+    : status?.phase ? generationPhaseLabel(status.phase, wholeDocument)
       : status?.status === 'QUEUED' ? '排队中'
         : status ? '准备开始处理' : jobId.current ? '读取出题进度' : '正在提交主题'
-  if (phaseProgress.current.phase !== status?.phase) {
-    phaseProgress.current = { phase: status?.phase, startedAt: now }
+  if (generationProgress.current.phase !== status?.phase) {
+    generationProgress.current.phase = status?.phase
+    generationProgress.current.phaseStartedAt = now
+    generationProgress.current.phaseStartPercent = generationProgress.current.percent
   }
-  const elapsedMs = Math.max(0, now - phaseProgress.current.startedAt)
+  const elapsedMs = Math.max(0, now - generationProgress.current.phaseStartedAt)
   const percent = status?.status === 'SUCCEEDED' ? 100
-    : generationProgressPercent(status?.phase, elapsedMs)
+    : advanceGenerationProgress(
+      generationProgress.current.phaseStartPercent,
+      status?.phase,
+      elapsedMs,
+      wholeDocument ? status?.coverageProgress ?? null : undefined,
+    )
+  generationProgress.current.percent = percent
 
   if (inline) {
     if (status?.status === 'SUCCEEDED') return null
     if (failure) return <View className='generation-inline-error'>
-      <Text className='field-error'>{failure.title}</Text>
-      <Action onClick={failure.retry === 'new' ? onStartAgain : () => {
-        setFailure(undefined)
-        setRetryTrigger((version) => version + 1)
-      }}>{failure.retry === 'new' ? '重新生成' : '重试'}</Action>
+      <View className='generation-inline-copy'>
+        <Text className='field-error'>{failure.title}</Text>
+        <Text className='generation-inline-description'>{failure.description}</Text>
+      </View>
+      <Action onClick={failure.retry === 'new' ? onStartAgain : () => onCancel(true)}>
+        {failure.retry === 'new' ? '重新生成' : '修改输入'}
+      </Action>
     </View>
     return <View className='generation-inline' aria-label='题目生成进度'>
       <View className='generation-inline-meta'>
@@ -202,7 +266,14 @@ export function GenerationScreen({ intent, visible, inline = false, onCancel, on
           <Text className='generation-inline-percent'>{percent}%</Text>
         </View>
       </View>
-      <View className='generation-progress-track' aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+      <View
+        className='generation-progress-track'
+        role='progressbar'
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={percent}
+        aria-label='题目生成进度'
+      >
         <View className='generation-progress-fill' style={{ width: `${percent}%` }} />
       </View>
     </View>
@@ -215,7 +286,7 @@ export function GenerationScreen({ intent, visible, inline = false, onCancel, on
       <View className='manifest-title'>
         {failure ? <Text>{failure.title}</Text> : <>
           <Text>{live ? '正在准备' : '正在打开'}</Text>
-          <Text className='manifest-emphasis'>{live ? '你的 12 道题' : '这组练习'}</Text>
+          <Text className='manifest-emphasis'>{live ? '正在准备题目' : '这组练习'}</Text>
         </>}
       </View>
       <View className='spot' aria-hidden />
@@ -230,6 +301,10 @@ export function GenerationScreen({ intent, visible, inline = false, onCancel, on
       </View>
       <Text className='stage-note'>{connecting
         ? '正在重新连接，作业会在后台继续。'
+          : videoSource
+            ? videoProcessingNotice(status?.phase)
+        : status?.source === 'WEBPAGE'
+          ? '正在读取网页并核对正文依据；如果页面需要登录或无法提取，可以粘贴正文后再生成。'
         : now - startedAt >= 30_000
           ? '查资料和逐题核对有时会久一点。可以先回首页，稍后接着看。'
           : '题组通过核验后会自动保存。'}</Text>
