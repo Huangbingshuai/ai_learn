@@ -2,7 +2,25 @@
 
 轻知闯关是一款微信小程序学习应用：输入感兴趣的主题，生成有资料依据的练习题，逐题作答并查看讲解；答完后可以回顾学习记录、错题和收藏，并查看 AI 学习总结。
 
-![轻知闯关首页](docs/images/readme-home.png)
+## 界面预览
+
+<table>
+  <tr><th>首页</th><th>题库</th></tr>
+  <tr>
+    <td><img src="docs/images/readme-home.png" width="250" alt="轻知闯关首页与主题出题入口"></td>
+    <td><img src="docs/images/readme-question-bank.png" width="250" alt="按日期浏览题组和答题进度"></td>
+  </tr>
+  <tr><th>知识库</th><th>答题与解析</th></tr>
+  <tr>
+    <td><img src="docs/images/readme-knowledge-library.png" width="250" alt="管理 PDF、DOCX 等学习资料"></td>
+    <td><img src="docs/images/readme-answer.png" width="250" alt="练习答题、金币反馈和题目解析"></td>
+  </tr>
+  <tr><th>错题本</th><th>金币小铺</th></tr>
+  <tr>
+    <td><img src="docs/images/readme-mistakes.png" width="250" alt="按题组回顾错题"></td>
+    <td><img src="docs/images/readme-coin-shop.png" width="250" alt="浏览学习伙伴和主页背景"></td>
+  </tr>
+</table>
 
 ## 功能
 
