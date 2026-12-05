@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#f8f5ee" />
+  <title>轻知闯关 · 纸感练习页原型</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --desk: #dce8dd;
+      --paper: #faf7ef;
+      --sheet: #fffdf6;
+      --shade: #ece5d7;
+      --ink: #302720;
+      --muted: #70665b;
+      --line: #75685a;
+      --mint: #e0edda;
+      --mint-line: #76936d;
+      --yellow: #f8e48f;
+      --yellow-deep: #b28c25;
+      --coral: #f5d8ce;
+      --coral-line: #c27b69;
+      --blue: #c9dce4;
+      --nav: #f7f1e4;
+      --shadow: #3027201a;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      background: var(--desk);
+      color: var(--ink);
+      font: 15px/1.45 "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    button { color: inherit; font: inherit; }
+    .app {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      width: min(100%, 402px);
+      height: min(900px, 100dvh);
+      min-height: 720px;
+      margin: 0 auto;
+      overflow: hidden;
+      background:
+        repeating-linear-gradient(0deg, transparent 0 31px, #8679670a 31px 32px),
+        var(--paper);
+      box-shadow: 0 18px 55px #29342d26;
+    }
+    @media (min-width: 600px) {
+      body { display: grid; place-items: center; padding: 22px; }
+      .app { height: min(900px, calc(100dvh - 44px)); min-height: 720px; border: 1px solid #766b5d; border-radius: 24px; }
+    }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between;
+      min-height: 61px; padding: 10px 18px 9px;
+      border-bottom: 1px solid #786b5a;
+      background: #faf7efed;
+      box-shadow: 0 2px 0 #30272008;
+      z-index: 2;
+    }
+    .brand { display: flex; align-items: center; gap: 9px; font-size: 19px; font-weight: 900; letter-spacing: .02em; }
+    .brand-mark { position: relative; width: 28px; height: 30px; transform: rotate(-4deg); }
+    .brand-mark::before, .brand-mark::after { content: ""; position: absolute; border: 1.7px solid var(--ink); background: var(--yellow); border-radius: 3px 7px 4px 2px; }
+    .brand-mark::before { inset: 3px 4px 1px 1px; box-shadow: 2px 2px 0 var(--ink); }
+    .brand-mark::after { inset: 6px 8px 4px 7px; background: var(--paper); border-radius: 2px 5px 3px 2px; }
+    .brand-dot { position:absolute; width:5px;height:5px;right:2px;top:0;background:#d78169;border:1px solid var(--ink);border-radius:50%;z-index:1; }
+    .top-actions { display:flex; align-items:center; gap:8px; }
+    .round-action { display:grid;place-items:center;width:34px;height:34px;border:1px solid var(--line);border-radius:50%;background:var(--sheet);box-shadow:1px 2px 0 var(--shadow);cursor:pointer; }
+    .round-action:active { transform:translate(1px,1px);box-shadow:none; }
+    .round-action svg { width:17px;height:17px; }
+    .scroll {
+      flex: 1; min-height:0; overflow:auto; padding: 14px 17px 12px;
+      scrollbar-width: none;
+    }
+    .scroll::-webkit-scrollbar { display:none; }
+    .meta-row { display:flex;align-items:center;justify-content:space-between;gap:9px;margin:0 1px 10px; }
+    .topic-tag {
+      display:inline-flex;max-width:230px;align-items:center;gap:6px;padding:4px 10px 5px 8px;
+      border:1px solid #7f7367;border-radius:3px 13px 5px 8px;background:#e5edf0;
+      font-size:11px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+      box-shadow:1px 2px 0 #30272012; transform:rotate(-.4deg);
+    }
+    .topic-tag::before { content:"";width:7px;height:7px;flex:none;border-radius:50%;background:#87a991;border:1px solid #536e5c; }
+    .jump {
+      display:flex;align-items:center;gap:5px;padding:4px 9px 5px;border:1px solid var(--line);
+      border-radius:5px 11px 5px 11px;background:var(--sheet);box-shadow:1px 2px 0 var(--ink);
+      font-size:13px;font-weight:850;cursor:pointer;white-space:nowrap;
+    }
+    .jump b { font-size:17px;line-height:1;color:#496f83; }
+    .jump .slash { color:var(--muted);font-weight:700; }
+    .jump svg { width:12px;height:12px; }
+    .progress { display:grid;grid-template-columns:repeat(8,1fr);gap:5px;margin:0 2px 14px; }
+    .progress i { height:5px;border-radius:4px;background:#d8d0c2;transform:rotate(-.5deg); }
+    .progress i.done { background:#92ad96; }
+    .progress i:nth-child(2n).done { transform:rotate(.8deg); }
+    .progress i.current { position:relative;background:var(--yellow);outline:1px solid var(--yellow-deep);outline-offset:1px; }
+    .question {
+      position:relative;padding:13px 14px 15px;margin:0 1px 13px;
+      background:var(--sheet);border:1.3px solid var(--ink);border-radius:7px 15px 8px 12px;
+      box-shadow:3px 4px 0 #30272015;
+    }
+    .question::before { content:"";position:absolute;inset:4px 4px 3px 3px;border:1px solid #8a7c6c5c;border-radius:6px 12px 7px 9px;pointer-events:none; }
+    .question-head { position:relative;display:flex;align-items:center;justify-content:space-between;margin-bottom:8px; }
+    .eyebrow { display:flex;align-items:center;gap:7px;color:#62584e;font-size:11px;font-weight:800; }
+    .eyebrow .pencil { width:22px;height:3px;background:#c67f69;border-radius:4px;transform:rotate(-25deg); }
+    .points { position:relative;padding:3px 8px 4px;background:var(--yellow);border:1px solid #8a702c;border-radius:2px 7px 2px 6px;font-size:10px;font-weight:850;transform:rotate(2deg); }
+    .stem { position:relative;margin:0;font-size:19px;font-weight:900;line-height:1.4;letter-spacing:.01em; }
+    .stem .underline { background:linear-gradient(transparent 74%,#f2df8d 74% 93%,transparent 93%); }
+    .illustration {
+      position:relative;overflow:hidden;height:148px;margin:0 1px 14px;
+      border:1px solid #5f6759;border-radius:12px 8px 11px 7px;
+      background:
+        radial-gradient(ellipse at 30% 20%,#ffffff75 0 1px,transparent 2px),
+        linear-gradient(180deg,#e8f0e9 0%,#eef1e3 65%,#cbded0 100%);
+      box-shadow:2px 3px 0 #30272016;
+    }
+    .illustration svg { width:100%;height:100%;display:block; }
+    .sketch-note { position:absolute;right:9px;top:8px;padding:3px 7px;background:#f8e58c;border:1px solid #7b6530;border-radius:2px 6px 2px 5px;font-size:10px;font-weight:850;transform:rotate(3deg); }
+    .answer-title { display:flex;align-items:center;justify-content:space-between;margin:0 2px 7px;color:#63584e;font-size:11px;font-weight:850;letter-spacing:.03em; }
+    .answer-title .hint { display:flex;align-items:center;gap:4px;font-weight:700;color:#84786a; }
+    .answer-title svg { width:13px;height:13px; }
+    .answers { display:grid;gap:7px; }
+    .answer {
+      position:relative;display:flex;width:100%;min-height:47px;align-items:center;gap:10px;padding:7px 10px;
+      text-align:left;background:#fffdf8;border:1px solid #8b7d6e;border-radius:5px 11px 6px 8px;
+      box-shadow:1px 2px 0 #30272012;cursor:pointer;transition:transform .12s ease,background .12s ease,box-shadow .12s ease;
+    }
+    .answer:nth-child(2n) { border-radius:8px 5px 10px 6px;transform:rotate(.12deg); }
+    .answer:nth-child(2n+1) { transform:rotate(-.12deg); }
+    .answer:active { transform:translate(1px,1px) rotate(0);box-shadow:none; }
+    .answer.selected { background:var(--mint);border-color:#64846b;box-shadow:1px 2px 0 #42624b44; }
+    .letter { display:grid;place-items:center;width:24px;height:24px;flex:none;border:1px solid #72675d;border-radius:5px 7px 4px 7px;background:#f4eddf;font-size:12px;font-weight:900; }
+    .answer.selected .letter { background:#bcd2b4;border-color:#54745a; }
+    .answer-copy { flex:1;font-size:12px;font-weight:700;line-height:1.35; }
+    .answer-check { display:grid;place-items:center;width:18px;height:18px;flex:none;border:1.3px solid #73675b;border-radius:50%;background:#fffdf8; }
+    .answer.selected .answer-check { border-color:#476b52;background:#6f936f;color:white; }
+    .answer-check svg { width:12px;height:12px;opacity:0; }
+    .answer.selected .answer-check svg { opacity:1; }
+    .scribble { position:absolute;right:45px;top:-4px;width:22px;height:9px;border-top:1px solid #806a44;transform:rotate(-8deg);opacity:.5; }
+    .note {
+      position:relative;display:flex;gap:9px;align-items:flex-start;margin:13px 4px 2px;padding:9px 10px 10px;
+      background:#f3e9c9;border:1px solid #94815a;border-radius:3px 10px 4px 7px;box-shadow:2px 3px 0 #30272012;
+      transform:rotate(-.2deg);
+    }
+    .note::before { content:"";position:absolute;top:-5px;left:16px;width:35px;height:9px;background:#e9d994c9;border:1px solid #9b854d8c;transform:rotate(-4deg); }
+    .note-icon { display:grid;place-items:center;width:22px;height:22px;flex:none;margin-top:1px;border:1px solid #75643b;border-radius:50%;font-size:13px;font-weight:900;color:#755f2d; }
+    .note-copy { font-size:11px;line-height:1.5;color:#554a38; }
+    .note-copy b { display:block;margin-bottom:1px;font-size:11px;color:#4b3d2b; }
+    .footer { position:relative;z-index:3;flex:none;background:var(--nav);border-top:1.5px solid var(--ink);box-shadow:0 -3px 10px #3027200b; }
+    .submit-wrap { padding:9px 17px 10px; }
+    .submit {
+      position:relative;display:flex;width:100%;height:43px;align-items:center;justify-content:center;gap:8px;
+      background:var(--yellow);border:1.3px solid var(--ink);border-radius:5px 12px 5px 9px;
+      box-shadow:2px 3px 0 var(--ink);font-size:14px;font-weight:900;cursor:pointer;transition:transform .12s ease,box-shadow .12s ease;
+    }
+    .submit::before { content:"";position:absolute;inset:3px;border:1px solid #8d722d66;border-radius:3px 9px 3px 7px;pointer-events:none; }
+    .submit:active { transform:translate(2px,3px);box-shadow:none; }
+    .submit svg { width:16px;height:16px; }
+    .submit.done { background:#dcebd6; }
+    .tabs { display:grid;grid-template-columns:repeat(7,1fr);gap:1px;padding:4px 6px max(7px, env(safe-area-inset-bottom)); }
+    .tab { min-width:0;height:42px;padding:0 1px;border:1px solid transparent;border-radius:4px 8px 5px 7px;background:transparent;color:#5f554a;font-size:10px;font-weight:750;white-space:nowrap;cursor:pointer; }
+    .tab.active { border-color:var(--ink);background:#f2e4b5;box-shadow:1px 2px 0 var(--ink);color:#332a20;font-weight:900;transform:rotate(-.6deg); }
+    .toast { position:absolute;left:50%;bottom:150px;z-index:5;transform:translate(-50%,8px);padding:7px 12px;background:#302720;color:white;border-radius:6px;font-size:12px;opacity:0;pointer-events:none;transition:opacity .16s ease,transform .16s ease;white-space:nowrap; }
+    .toast.show { opacity:1;transform:translate(-50%,0); }
+    .drawer-backdrop { position:absolute;inset:0;z-index:7;background:#24201955;opacity:0;pointer-events:none;transition:opacity .18s ease; }
+    .drawer-backdrop.open { opacity:1;pointer-events:auto; }
+    .drawer { position:absolute;left:0;right:0;bottom:0;padding:17px 18px 24px;background:var(--sheet);border:1.3px solid var(--ink);border-bottom:0;border-radius:18px 18px 0 0;box-shadow:0 -5px 20px #3027202b;transform:translateY(105%);transition:transform .22s cubic-bezier(.2,.72,.25,1); }
+    .drawer-backdrop.open .drawer { transform:translateY(0); }
+    .drawer-title { display:flex;justify-content:space-between;align-items:center;margin-bottom:13px;font-size:16px;font-weight:900; }
+    .drawer-close { border:1px solid var(--line);border-radius:50%;width:30px;height:30px;background:var(--paper);font-size:18px;cursor:pointer; }
+    .number-grid { display:grid;grid-template-columns:repeat(4,1fr);gap:9px; }
+    .number { height:43px;border:1px solid #8b7d6e;border-radius:5px 11px 5px 8px;background:var(--sheet);box-shadow:1px 2px 0 #30272018;font-weight:900;cursor:pointer; }
+    .number.ok { background:var(--mint);border-color:#76936d; }
+    .number.wrong { background:var(--coral);border-color:var(--coral-line); }
+    .number.active { background:var(--yellow);border-color:var(--yellow-deep); }
+    .legend { display:flex;gap:15px;margin-top:14px;color:var(--muted);font-size:10px; }
+    .legend span { display:flex;align-items:center;gap:5px; }
+    .legend i { width:9px;height:9px;border:1px solid #847a6f;border-radius:50%;background:var(--mint); }
+    .legend .l-wrong { background:var(--coral);border-color:var(--coral-line); }
+    .legend .l-pending { background:var(--sheet);border-style:dashed; }
+    .legend .l-current { border-radius:2px;background:var(--yellow);border-color:var(--yellow-deep); }
+    @media (prefers-reduced-motion: reduce) { *,*::before,*::after { transition-duration:.01ms!important;animation-duration:.01ms!important; } }
+  </style>
+</head>
+<body>
+  <main class="app" aria-label="轻知闯关练习页原型">
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark"><i class="brand-dot"></i></span><span>轻知闯关</span></div>
+      <div class="top-actions">
+        <button class="round-action" aria-label="帮助" title="帮助"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M9.7 9a2.4 2.4 0 1 1 4.2 1.6c-.9 1-1.9 1.2-1.9 2.8M12 17h.01" stroke-linecap="round"/></svg></button>
+        <button class="round-action" id="favorite" aria-label="收藏题目" title="收藏题目"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9L12 3Z" stroke-linejoin="round"/></svg></button>
+      </div>
+    </header>
+    <section class="scroll">
+      <div class="meta-row">
+        <span class="topic-tag">自然科学 · 水循环</span>
+        <button class="jump" id="jump" aria-haspopup="dialog"><b>06</b><span class="slash">/ 08</span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m4 6 4 4 4-4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      </div>
+      <div class="progress" aria-label="答题进度"><i class="done"></i><i class="done"></i><i class="done"></i><i class="done"></i><i class="done"></i><i class="current"></i><i></i><i></i></div>
+      <article class="question">
+        <div class="question-head"><span class="eyebrow"><i class="pencil"></i>单选题 · 第 6 题</span><span class="points">本题 2 分</span></div>
+        <h1 class="stem">水循环中，水从地表进入大气的方式是<span class="underline">什么？</span></h1>
+      </article>
+      <figure class="illustration" aria-label="手绘水循环插画">
+        <span class="sketch-note">水循环手记</span>
+        <svg viewBox="0 0 360 155" role="img" aria-label="太阳照耀湖面，水汽上升形成云，再化作雨滴">
+          <g fill="none" stroke="#45554a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M0 118c28-3 43 2 66 0s40-4 66 0 44 3 68 0 47-3 71 0 54 2 89-1" fill="#b9d2be"/>
+            <path d="M0 126c23-3 42 2 65 0s42-3 65 0 41 2 65 0 44-3 67 0 64 2 98-1" stroke="#6f9a86"/>
+            <path d="M27 119c7-2 13-2 20 0m24 5c8-2 14-2 21 0m164-4c8-2 14-2 22 0m19 4c7-2 13-2 20 0" stroke="#7ca890"/>
+            <path d="M94 83c-2-10 3-18 11-21 0-11 8-19 20-17 8-12 28-8 31 5 12-2 21 7 20 19 9 2 14 8 12 17H105c-5 0-9-1-11-3Z" fill="#fffdf6"/>
+            <path d="M208 53c-1-8 4-14 11-16 1-9 8-14 17-13 8-10 23-7 26 4 10-2 17 5 17 14 7 2 11 7 9 13h-70c-5 0-8-1-10-2Z" fill="#fffdf6"/>
+            <path d="M123 93v17m16-21v21m16-17v17" stroke="#648d72" stroke-width="2"/>
+            <path d="m119 96 4-5 4 5m12-4 4-5 4 5m12 4 4-5 4 5" stroke="#648d72"/>
+            <path d="M238 75v17m14-22v22m14-17v17" stroke="#7594a0"/>
+            <path d="m234 89 4 5 4-5m10 0 4 5 4-5m10 0 4 5 4-5" stroke="#7594a0"/>
+            <circle cx="48" cy="38" r="14" fill="#f7df83"/>
+            <path d="M48 14v-6m0 60v-6M24 38h-6m60 0h-6M31 21l-5-5m44 44-5-5m0-34 5-5M31 55l-5 5" stroke="#806b39"/>
+            <path d="M66 62c9 5 14 12 16 21m97-11c10-6 19-9 29-9" stroke="#627c62" stroke-dasharray="3 4"/>
+            <path d="m78 80 5 4 1-7m119-15 7-1-3 6" stroke="#627c62"/>
+            <path d="M291 108c9-8 18-9 27-1l18 11h-67l22-10Z" fill="#c8b895"/>
+            <path d="M12 112c16-16 24-19 39-21m285 13c-8-8-13-10-20-11" stroke="#9b8a69"/>
+          </g>
+          <g fill="#6e8c72"><circle cx="110" cy="72" r="1.4"/><circle cx="128" cy="69" r="1.2"/><circle cx="152" cy="75" r="1.4"/><circle cx="222" cy="56" r="1.2"/><circle cx="272" cy="55" r="1.4"/></g>
+        </svg>
+      </figure>
+      <div class="answer-title"><span>选择一个答案</span><span class="hint"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2v12M3 6l5-4 5 4" stroke-linecap="round" stroke-linejoin="round"/></svg>先想想水汽从哪来</span></div>
+      <div class="answers" role="group" aria-label="答案选项">
+        <button class="answer selected" data-answer="A"><span class="letter">A</span><span class="answer-copy">蒸发：液态水受热变成水蒸气。</span><span class="answer-check"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m3 8 3 3 7-7" stroke-linecap="round" stroke-linejoin="round"/></svg></span><i class="scribble"></i></button>
+        <button class="answer" data-answer="B"><span class="letter">B</span><span class="answer-copy">凝结：水蒸气遇冷变成小水滴。</span><span class="answer-check"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m3 8 3 3 7-7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
+        <button class="answer" data-answer="C"><span class="letter">C</span><span class="answer-copy">降水：云中的水滴落回地面。</span><span class="answer-check"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m3 8 3 3 7-7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
+        <button class="answer" data-answer="D"><span class="letter">D</span><span class="answer-copy">径流：地表水汇入河流和湖泊。</span><span class="answer-check"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m3 8 3 3 7-7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
+      </div>
+      <aside class="note"><span class="note-icon">?</span><div class="note-copy"><b>纸条提示</b>太阳给水提供热量，水就会变成看不见的水蒸气，慢慢升到空中。</div></aside>
+    </section>
+    <footer class="footer">
+      <div class="submit-wrap"><button class="submit" id="submit"><span>确认答案</span><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 9h11m-4-4 4 4-4 4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+      <nav class="tabs" aria-label="底部导航">
+        <button class="tab">学习</button><button class="tab">题库</button><button class="tab">知识库</button><button class="tab active">答题</button><button class="tab">错题本</button><button class="tab">收藏夹</button><button class="tab">我的</button>
+      </nav>
+    </footer>
+    <div class="toast" id="toast" role="status"></div>
+    <div class="drawer-backdrop" id="drawer" aria-hidden="true">
+      <section class="drawer" role="dialog" aria-modal="true" aria-label="跳转到题目">
+        <div class="drawer-title"><span>跳转到题目</span><button class="drawer-close" id="closeDrawer" aria-label="关闭">×</button></div>
+        <div class="number-grid">
+          <button class="number wrong">01</button><button class="number ok">02</button><button class="number wrong">03</button><button class="number wrong">04</button>
+          <button class="number ok">05</button><button class="number active">06</button><button class="number">07</button><button class="number">08</button>
+        </div>
+        <div class="legend"><span><i></i>答对</span><span><i class="l-wrong"></i>答错</span><span><i class="l-pending"></i>待作答</span><span><i class="l-current"></i>当前题</span></div>
+      </section>
+    </div>
+  </main>
+  <script>
+    const toast = document.querySelector('#toast')
+    let toastTimer
+    function showToast(message) { toast.textContent = message; toast.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => toast.classList.remove('show'), 1600) }
+    document.querySelectorAll('.answer').forEach((button) => button.addEventListener('click', () => {
+      document.querySelectorAll('.answer').forEach((item) => item.classList.remove('selected'))
+      button.classList.add('selected')
+    }))
+    document.querySelector('#favorite').addEventListener('click', (event) => {
+      const active = event.currentTarget.dataset.active === 'true'
+      event.currentTarget.dataset.active = String(!active)
+      event.currentTarget.style.background = active ? 'var(--sheet)' : 'var(--yellow)'
+      showToast(active ? '已取消收藏' : '已收藏这道题')
+    })
+    const drawer = document.querySelector('#drawer')
+    function closeDrawer() { drawer.classList.remove('open'); drawer.setAttribute('aria-hidden', 'true') }
+    document.querySelector('#jump').addEventListener('click', () => { drawer.classList.add('open'); drawer.setAttribute('aria-hidden', 'false') })
+    document.querySelector('#closeDrawer').addEventListener('click', closeDrawer)
+    drawer.addEventListener('click', (event) => { if (event.target === drawer) closeDrawer() })
+    document.querySelectorAll('.number').forEach((button, index) => button.addEventListener('click', () => {
+      document.querySelectorAll('.number').forEach((item) => item.classList.remove('active'))
+      button.classList.add('active')
+      document.querySelector('#jump b').textContent = String(index + 1).padStart(2, '0')
+      document.querySelector('.eyebrow').innerHTML = `<i class="pencil"></i>单选题 · 第 ${index + 1} 题`
+      closeDrawer()
+      showToast(`已跳转到第 ${index + 1} 题`)
+    }))
+    document.querySelector('#submit').addEventListener('click', (event) => {
+      const selected = document.querySelector('.answer.selected')
+      if (!selected) return showToast('先选一个答案吧')
+      event.currentTarget.classList.add('done')
+      event.currentTarget.querySelector('span').textContent = '答案已记录 · 查看解析'
+      showToast(`已记录选项 ${selected.dataset.answer}`)
+    })
+    document.querySelectorAll('.tab').forEach((button) => button.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach((item) => item.classList.remove('active'))
+      button.classList.add('active')
+      showToast(`原型导航：${button.textContent}`)
+    }))
+  </script>
+</body>
+</html>

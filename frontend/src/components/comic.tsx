@@ -26,6 +26,10 @@ export function Action({ children, onClick, secondary = false, disabled = false 
   </Button>
 }
 
+export function PlatformPortal({ children }: PropsWithChildren) {
+  return __QINGZHI_BROWSER_PREVIEW__ ? <>{children}</> : <RootPortal>{children}</RootPortal>
+}
+
 export function Pagination({ page, hasPrevious, hasNext, loading = false, onPrevious, onNext }: {
   page: number
   hasPrevious: boolean
@@ -134,7 +138,7 @@ export function QuestionNumberPicker({ items, currentQuestionId, onSelect, onOpe
       <Text className='question-jump-total'>/ {items.length}</Text>
       <Text className='question-jump-chevron' aria-hidden>⌄</Text>
     </Button>
-    {open && <RootPortal>
+    {open && <PlatformPortal>
       <View className={`question-number-picker-scrim${closing ? ' is-closing' : ''}`} style={{ bottom: `${tabsOffset}px` }}
         onClick={() => hidePicker()} />
       <View id='question-number-picker-panel' className={`question-number-picker-panel${closing ? ' is-closing' : ''}`}
@@ -178,7 +182,7 @@ export function QuestionNumberPicker({ items, currentQuestionId, onSelect, onOpe
         <View className='question-number-legend-item'><View className='question-number-dot current' style={{ borderColor: '#c99523', backgroundColor: '#fff0c2' }} /><Text>当前题</Text></View>
       </View>
       </View>
-    </RootPortal>}
+    </PlatformPortal>}
   </>
 }
 
@@ -258,16 +262,21 @@ export function Sheet({ title, onClose, children, scrollable = true, placement =
 
 export function getWindowLayout() {
   const { windowWidth, windowHeight, screenHeight, statusBarHeight = 0, safeArea } = Taro.getWindowInfo()
-  const menu = Taro.getMenuButtonBoundingClientRect()
-  const scale = windowWidth / 375
+  const browserPreview = __QINGZHI_BROWSER_PREVIEW__
+  const width = browserPreview ? Math.min(windowWidth, 375) : windowWidth
+  const height = browserPreview ? Math.min(windowHeight, 920) : windowHeight
+  const scale = width / 375
+  const previewStatusBarHeight = 44 * scale
+  const actualStatusBarHeight = browserPreview ? previewStatusBarHeight : statusBarHeight
+  const menu = browserPreview ? { width: 0, bottom: 0, top: 0, left: width } : Taro.getMenuButtonBoundingClientRect()
   const menuAvailable = menu.width > 0 && menu.bottom > menu.top
-  const headerHeight = Math.max(statusBarHeight + 53 * scale, menuAvailable ? menu.bottom + 5 * scale : 0)
+  const headerHeight = Math.max(actualStatusBarHeight + 53 * scale, menuAvailable ? menu.bottom + 5 * scale : 0)
   return {
-    windowHeight,
+    windowHeight: height,
     headerHeight,
-    headerRight: menuAvailable ? Math.max(windowWidth - menu.left + 8 * scale, 17 * scale) : 17 * scale,
-    statusBarHeight,
-    safeBottom: safeArea ? Math.max(0, screenHeight - safeArea.bottom) : 0,
+    headerRight: browserPreview ? 94 * scale : menuAvailable ? Math.max(windowWidth - menu.left + 8 * scale, 17 * scale) : 17 * scale,
+    statusBarHeight: actualStatusBarHeight,
+    safeBottom: browserPreview ? 25 * scale : safeArea ? Math.max(0, screenHeight - safeArea.bottom) : 0,
     tabHeight: 50 * scale,
     screenInset: 17 * scale,
   }

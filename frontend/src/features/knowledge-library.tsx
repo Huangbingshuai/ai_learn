@@ -87,11 +87,9 @@ export function KnowledgeLibraryScreen() {
     uploadInFlight.current = true
     setError('')
     try {
-      const result = await Taro.chooseMessageFile({
-        count: 1,
-        type: 'file',
-      })
-      const file = result.tempFiles[0]
+      const file = __QINGZHI_BROWSER_PREVIEW__
+        ? { path: 'preview://local-fixture', name: '我的新学习资料.pdf' }
+        : (await Taro.chooseMessageFile({ count: 1, type: 'file' })).tempFiles[0]
       if (!file || !DOCUMENT_EXTENSIONS.has(file.name.split('.').pop()?.toLowerCase() || '')) {
         setError('请选择 PDF、DOCX、TXT 或 Markdown 资料。')
         return

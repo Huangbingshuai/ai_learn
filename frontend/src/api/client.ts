@@ -1,10 +1,12 @@
 import Taro from '@tarojs/taro'
 import { makeKey, prunePendingGenerations } from '../features/flow'
+import { createPreviewApi } from './preview'
 import { createRequestClient, readResponse, RequestError, type RequestOptions, type Session } from './request'
 import type { AiSummary, AnswerReceipt, Attempt, BodyFor, CoinLedgerPage, GenerationJob, LearningRecord, Mistake, MistakePage, MistakeStatus, ProfileStats, QuizGroup, RecordPage, TopicList, UserProfile } from './types'
 
-const SESSION_KEY = __QINGZHI_DEV_AUTH__ ? 'qingzhi.session.dev.v1' : 'qingzhi.session.wechat.v1'
-const DEVICE_KEY = 'qingzhi.device.v1'
+const SESSION_KEY = __QINGZHI_BROWSER_PREVIEW__ ? 'qingzhi.preview.session.v1'
+  : __QINGZHI_DEV_AUTH__ ? 'qingzhi.session.dev.v1' : 'qingzhi.session.wechat.v1'
+const DEVICE_KEY = __QINGZHI_BROWSER_PREVIEW__ ? 'qingzhi.preview.device.v1' : 'qingzhi.device.v1'
 
 function readSaved<T>(key: string): T | undefined {
   try {
@@ -133,7 +135,7 @@ const request = createRequestClient({
   },
 })
 
-export const api = {
+const liveApi = {
   cachedKnowledgeDocuments: () => knowledgeDocumentCache && knowledgeDocumentCache.userId === activeUserId
     ? [...knowledgeDocumentCache.items]
     : undefined,
@@ -281,6 +283,9 @@ export const api = {
     path: `/v1/records/${encodeURIComponent(id)}/ai-summary/retry`, method: 'POST', idempotencyKey,
   }),
 }
+
+export type ApiClient = typeof liveApi
+export const api: ApiClient = __QINGZHI_BROWSER_PREVIEW__ ? createPreviewApi() : liveApi
 
 export type KnowledgeDocument = {
   documentId: string

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import {
   api, readPendingGenerations, savePendingGenerations, type KnowledgeDocument, type PendingGeneration, type TopicInput,
 } from '../../api/client'
+import { appStorageKey } from '../../api/storage'
 import { messageForError, RequestError } from '../../api/request'
 import type { AnswerReceipt, Attempt, Evidence, LearningRecord, Topic, UserProfile } from '../../api/types'
 import { Action, EvidenceSheet, Header, LoadingPanel, Sheet, Tabs, getWindowLayout } from '../../components/comic'
@@ -62,7 +63,7 @@ const titles: Record<Screen['name'], string> = {
 
 const RECENT_GENERATION_FAILURE_WINDOW_MS = 30 * 60 * 1000
 
-const CURRENT_ATTEMPT_STORAGE_KEY = 'qingzhi.current-learning-attempt.v1'
+const CURRENT_ATTEMPT_STORAGE_KEY = appStorageKey('qingzhi.current-learning-attempt.v1')
 
 function readCurrentAttemptId() {
   try {
@@ -109,6 +110,13 @@ export default function Index() {
   const mistakeScrollTop = useRef(0)
   const cache = useRef(new Map<string, LearningRecord>()).current
   const profileUserId = useRef<string>()
+
+  useEffect(() => {
+    if (!__QINGZHI_BROWSER_PREVIEW__) return
+    const resize = () => setLayout(getWindowLayout())
+    window.addEventListener('resize', resize)
+    return () => window.removeEventListener('resize', resize)
+  }, [])
 
   function applyProfile(next: UserProfile) {
     if (profileUserId.current !== next.userId) {
@@ -687,8 +695,7 @@ export default function Index() {
           : screen.name === 'mistakes' ? `mistakes:${screen.recordId}`
             : screen.name === 'review' ? `review:${screen.recordId}:${screen.questionId}`
               : screen.name
-  return <OutfitContext.Provider value={currentUserOutfit(outfit, profile?.userId)}>
-    <BackgroundContext.Provider value={currentUserBackground(background, profile?.userId)}><View className='app-shell' style={{ height: `${layout.windowHeight}px` }}>
+  const appShell = <View className='app-shell' style={{ height: `${layout.windowHeight}px` }}>
     <Header title={(screen.name === 'mistakeQuiz' || screen.name === 'mistakeFeedback') && mistakeQueue.current?.kind === 'favorites' ? '收藏练习' : titles[screen.name]} layout={layout} onBack={screen.name === 'coinLedger' || !tab ? onBack : undefined} />
     <ScrollView className='app-scroll' key={routeKey} style={{ height: `${bodyHeight}px` }}
       scrollWithAnimation enhanced showScrollbar={false} bounces={false} refresherEnabled={false}
@@ -729,6 +736,28 @@ export default function Index() {
     {promptToView && <Sheet title='当时的提问' onClose={() => setPromptToView('')}>
       <Text className='body-copy topic-original-full' userSelect>{promptToView}</Text>
     </Sheet>}
-    </View></BackgroundContext.Provider>
+    </View>
+  return <OutfitContext.Provider value={currentUserOutfit(outfit, profile?.userId)}>
+    <BackgroundContext.Provider value={currentUserBackground(background, profile?.userId)}>
+      {__QINGZHI_BROWSER_PREVIEW__ ? <View className='prototype-stage'>
+        <View className='prototype-device' style={{ height: `${layout.windowHeight}px` }}>
+          {appShell}
+          <View className='prototype-statusbar' aria-hidden>
+            <Text className='prototype-status-time'>22:22</Text>
+            <View className='prototype-island' />
+            <View className='prototype-status-icons'>
+              <View className='prototype-wifi'><View className='prototype-wifi-dot' /></View>
+              <View className='prototype-battery'><View className='prototype-battery-fill' /></View>
+            </View>
+          </View>
+          <View className='wechat-capsule' aria-hidden>
+            <View className='capsule-dots'><View className='capsule-dot' /><View className='capsule-dot' /><View className='capsule-dot' /></View>
+            <View className='capsule-divider' />
+            <View className='capsule-circle' />
+          </View>
+          <View className='prototype-home-indicator' aria-hidden><View className='prototype-home-bar' /></View>
+        </View>
+      </View> : appShell}
+    </BackgroundContext.Provider>
   </OutfitContext.Provider>
 }

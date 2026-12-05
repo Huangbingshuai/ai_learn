@@ -1,9 +1,9 @@
-import { Button, RootPortal, Text, View } from '@tarojs/components'
+import { Button, Text, View } from '@tarojs/components'
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api/client'
 import { messageForError } from '../api/request'
 import type { CoinLedgerItem } from '../api/types'
-import { Action, ErrorNote, LoadingPanel, Pagination, StatusPanel } from '../components/comic'
+import { Action, ErrorNote, LoadingPanel, Pagination, PlatformPortal, StatusPanel } from '../components/comic'
 import { formatDateDivider, formatTimeOnly } from './flow'
 
 type Category = 'all' | 'GAIN' | 'SPEND'
@@ -141,7 +141,7 @@ export function CoinLedgerScreen() {
       {category === 'all' ? <Text className='body-copy'>答对新题或兑换商城礼品后，记录会显示在这里。</Text>
         : <Action secondary onClick={() => setCategory('all')}>查看全部记录</Action>}
     </StatusPanel>}
-    {selected && <RootPortal>
+    {selected && <PlatformPortal>
       <View style={{ position: 'fixed', zIndex: 1000, top: 0, right: 0, bottom: 0, left: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         <View style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: '#24203b88' }} onClick={() => setSelected(undefined)} />
         <View aria-role='dialog' aria-label='变动详情' style={{ position: 'relative', zIndex: 1, boxSizing: 'border-box', width: 'calc(100vw - 32px)', maxWidth: '405px', padding: '16px', border: '1px solid #24203b', borderRadius: '3px 14px', backgroundColor: '#fff9ef', color: '#24203b', boxShadow: '4px 4px #24203b' }}>
@@ -163,6 +163,6 @@ export function CoinLedgerScreen() {
           <View style={{ display: 'flex', minHeight: '42px', alignItems: 'center', justifyContent: 'space-between', gap: '12px', fontSize: '12px' }}><Text style={{ flex: 'none', color: '#564a60' }}>变动后余额</Text><Text style={{ maxWidth: '72%', fontWeight: '800', textAlign: 'right' }}>{selected.balanceAfter} 金币</Text></View>
         </View>
       </View>
-    </RootPortal>}
+    </PlatformPortal>}
   </View>
 }

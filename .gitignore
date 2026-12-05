@@ -11,5 +11,6 @@ __pycache__/
 htmlcov/
 .ruff_cache/
 frontend/dist/
+frontend/dist-h5/
 frontend/project.private.config.json
 frontend/project.local.config.json

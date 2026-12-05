@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844" role="img" aria-labelledby="title desc">
+  <title id="title">轻知闯关 · Looseleaf 纸感练习页原型</title>
+  <desc id="desc">以米白纸张、铅笔墨线、薄荷色答题卡和黄色便签呈现的水循环练习页。</desc>
+  <defs>
+    <pattern id="rules" width="390" height="32" patternUnits="userSpaceOnUse"><path d="M0 31.5H390" stroke="#8c7b6610"/></pattern>
+    <filter id="shadow" x="-20%" y="-20%" width="150%" height="160%"><feDropShadow dx="1.5" dy="2.5" stdDeviation="0.6" flood-color="#302720" flood-opacity=".12"/></filter>
+  </defs>
+  <rect width="390" height="844" fill="#faf7ef"/>
+  <rect width="390" height="844" fill="url(#rules)"/>
+  <g fill="none" stroke="#302720" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M0 60.5H390"/>
+    <path d="M19 20 42 17 44 46 17 48Z" fill="#f8e48f"/>
+    <path d="m25 25 12-1M25 31l13-1M25 37l11-1" stroke="#8a713a" stroke-width=".8"/>
+    <circle cx="42" cy="17" r="2.7" fill="#d78169"/>
+  </g>
+  <text x="53" y="40" fill="#302720" font-family="PingFang SC, Noto Sans CJK SC, sans-serif" font-size="19" font-weight="900">轻知闯关</text>
+  <g filter="url(#shadow)">
+    <circle cx="319" cy="33" r="15" fill="#fffdf6" stroke="#75685a"/>
+    <circle cx="360" cy="33" r="15" fill="#fffdf6" stroke="#75685a"/>
+  </g>
+  <g fill="none" stroke="#302720" stroke-width="1.3" stroke-linecap="round">
+    <circle cx="319" cy="33" r="8.5"/><path d="M317 30a2.4 2.4 0 1 1 4 1.7c-.8.7-1.4 1-1.4 2.3M319.5 38h.01"/>
+    <path d="m360 25 2.5 5 5.5.8-4 3.9.9 5.4-4.9-2.6-4.9 2.6.9-5.4-4-3.9 5.5-.8Z"/>
+  </g>
+  <g filter="url(#shadow)">
+    <path d="m20 76 208-1 5 20-211 1Z" fill="#e5edf0" stroke="#7f7367" stroke-width=".9"/>
+    <circle cx="31" cy="86" r="3.5" fill="#87a991" stroke="#536e5c" stroke-width=".8"/>
+  </g>
+  <text x="41" y="90" fill="#40382f" font-family="PingFang SC, sans-serif" font-size="11" font-weight="800">自然科学 · 水循环</text>
+  <g filter="url(#shadow)"><path d="m300 77 69 1 1 27-70-1Z" fill="#fffdf6" stroke="#75685a"/><path d="m302 79 64 1" stroke="#fff"/></g>
+  <text x="309" y="96" fill="#496f83" font-family="PingFang SC, sans-serif" font-size="17" font-weight="900">06</text>
+  <text x="337" y="95" fill="#70665b" font-family="PingFang SC, sans-serif" font-size="12" font-weight="700">/ 08</text>
+  <path d="m359 87 4 4 4-4" fill="none" stroke="#496f83" stroke-width="1.4"/>
+  <g stroke-linecap="round">
+    <path d="M21 115h39m7 0h39m7 0h39m7 0h39" stroke="#88a58b" stroke-width="5"/>
+    <path d="M211 115h39" stroke="#d8d0c2" stroke-width="5"/>
+    <path d="M258 115h39" stroke="#d8d0c2" stroke-width="5"/>
+    <path d="M305 115h39" stroke="#d8d0c2" stroke-width="5"/>
+    <path d="M164 111h40" stroke="#b28c25" stroke-width="1"/><path d="M164 115h40" stroke="#f8e48f" stroke-width="4"/>
+  </g>
+  <g filter="url(#shadow)">
+    <path d="m20 128 350-1 1 82-349 1-2-6Z" fill="#fffdf6" stroke="#302720" stroke-width="1.2"/>
+    <path d="m25 134 338-1" stroke="#a3917c" stroke-width=".7" opacity=".55"/>
+  </g>
+  <path d="M31 144h21" stroke="#c67f69" stroke-width="2.4" stroke-linecap="round"/>
+  <text x="58" y="149" fill="#62584e" font-family="PingFang SC, sans-serif" font-size="11" font-weight="800">单选题 · 第 6 题</text>
+  <path d="m324 139 34 1-1 19-34-1Z" fill="#f8e48f" stroke="#8a702c" stroke-width=".8"/>
+  <text x="330" y="152" fill="#4b3d2b" font-family="PingFang SC, sans-serif" font-size="9.5" font-weight="800">本题 2 分</text>
+  <text x="31" y="177" fill="#302720" font-family="PingFang SC, sans-serif" font-size="16.5" font-weight="900">水循环中，水从地表进入大气的</text>
+  <path d="M31 181q72 3 153 0" stroke="#f2df8d" stroke-width="5" opacity=".7"/>
+  <text x="31" y="199" fill="#302720" font-family="PingFang SC, sans-serif" font-size="16.5" font-weight="900">方式是什么？</text>
+  <g filter="url(#shadow)">
+    <path d="m22 222 345 0 1 136-345 1Z" fill="#e8f0e9" stroke="#5f6759" stroke-width="1"/>
+    <path d="M23 337q30-3 57 0t57 0 57 0 57 0 57 0 59 0v20H23Z" fill="#cbded0" stroke="#6f9a86" stroke-width=".9"/>
+  </g>
+  <g fill="none" stroke="#45554a" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="57" cy="253" r="13" fill="#f7df83"/>
+    <path d="M57 233v-5m0 50v-5M37 253h-5m50 0h-5m-34-14-4-4m37 37-4-4m0-29 4-4m-33 33-4 4" stroke="#806b39"/>
+    <path d="M110 300c-2-10 3-18 11-21 0-11 8-19 20-17 8-12 28-8 31 5 12-2 21 7 20 19 9 2 14 8 12 17H121c-5 0-9-1-11-3Z" fill="#fffdf6"/>
+    <path d="M222 270c-1-8 4-14 11-16 1-9 8-14 17-13 8-10 23-7 26 4 10-2 17 5 17 14 7 2 11 7 9 13h-70c-5 0-8-1-10-2Z" fill="#fffdf6"/>
+    <path d="M139 305v22m16-27v27m16-22v22" stroke="#648d72" stroke-width="1.8"/>
+    <path d="m135 309 4-5 4 5m12-5 4-5 4 5m12 5 4-5 4 5" stroke="#648d72"/>
+    <path d="M246 289v19m14-24v24m14-19v19" stroke="#7594a0"/>
+    <path d="m242 304 4 5 4-5m10 0 4 5 4-5m10 0 4 5 4-5" stroke="#7594a0"/>
+    <path d="M74 276c9 5 14 12 16 21m111-12c10-6 19-9 29-9" stroke="#627c62" stroke-dasharray="3 4"/>
+    <path d="m86 294 5 4 1-7m132-16 7-1-3 6" stroke="#627c62"/>
+    <path d="M307 326c9-8 18-9 27-1l18 12h-67l22-11Z" fill="#c8b895"/>
+    <path d="M25 333c14-15 23-18 38-20m293 7c-8-8-13-10-20-11" stroke="#9b8a69"/>
+  </g>
+  <g fill="#6e8c72"><circle cx="127" cy="285" r="1.4"/><circle cx="146" cy="282" r="1.2"/><circle cx="171" cy="288" r="1.4"/><circle cx="234" cy="273" r="1.2"/><circle cx="284" cy="272" r="1.4"/></g>
+  <path d="m291 230 67 1-1 19-67-1Z" fill="#f8e48f" stroke="#7b6530" stroke-width=".8"/>
+  <text x="302" y="243" fill="#4b3d2b" font-family="PingFang SC, sans-serif" font-size="9.5" font-weight="800">水循环手记</text>
+  <text x="24" y="379" fill="#63584e" font-family="PingFang SC, sans-serif" font-size="11" font-weight="850">选择一个答案</text>
+  <path d="M253 377v-7m0 0-3 3m3-3 3 3" fill="none" stroke="#84786a" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="262" y="380" fill="#84786a" font-family="PingFang SC, sans-serif" font-size="9.5">先想想水汽从哪来</text>
+  <g filter="url(#shadow)">
+    <path d="m22 390 345-1 1 44-344 1Z" fill="#e0edda" stroke="#64846b"/>
+    <path d="m22 442 345 1-1 44-344-1Z" fill="#fffdf8" stroke="#8b7d6e"/>
+    <path d="m22 494 345-1 1 44-344 1Z" fill="#fffdf8" stroke="#8b7d6e"/>
+    <path d="m22 546 345 1-1 44-344-1Z" fill="#fffdf8" stroke="#8b7d6e"/>
+  </g>
+  <g font-family="PingFang SC, sans-serif" font-weight="900" text-anchor="middle">
+    <path d="M34 400 57 399 58 425 34 426Z" fill="#bcd2b4" stroke="#54745a"/><text x="46" y="418" fill="#302720" font-size="12">A</text>
+    <path d="M34 452 57 453 57 479 34 478Z" fill="#f4eddf" stroke="#72675d"/><text x="46" y="470" fill="#302720" font-size="12">B</text>
+    <path d="M34 504 57 503 57 529 34 530Z" fill="#f4eddf" stroke="#72675d"/><text x="46" y="522" fill="#302720" font-size="12">C</text>
+    <path d="M34 556 57 557 57 583 34 582Z" fill="#f4eddf" stroke="#72675d"/><text x="46" y="574" fill="#302720" font-size="12">D</text>
+  </g>
+  <g fill="#302720" font-family="PingFang SC, sans-serif" font-size="11.3" font-weight="700">
+    <text x="67" y="417">蒸发：液态水受热变成水蒸气。</text>
+    <text x="67" y="469">凝结：水蒸气遇冷变成小水滴。</text>
+    <text x="67" y="521">降水：云中的水滴落回地面。</text>
+    <text x="67" y="573">径流：地表水汇入河流和湖泊。</text>
+  </g>
+  <g fill="none" stroke="#73675b" stroke-width="1.1"><circle cx="347" cy="412" r="7.8"/><circle cx="347" cy="464" r="7.8"/><circle cx="347" cy="516" r="7.8"/><circle cx="347" cy="568" r="7.8"/></g>
+  <circle cx="347" cy="412" r="7.7" fill="#6f936f" stroke="#476b52" stroke-width="1.1"/>
+  <path d="m343 412 2.5 2.5 5-5" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <g filter="url(#shadow)">
+    <path d="m27 607 333 0 1 54-334 1-1-4Z" fill="#f3e9c9" stroke="#94815a"/>
+    <path d="m45 602 36 0 1 9-38 0Z" fill="#e9d994" stroke="#9b854d" stroke-width=".6"/>
+  </g>
+  <circle cx="46" cy="630" r="10" fill="#fff7df" stroke="#75643b"/>
+  <text x="43" y="635" fill="#755f2d" font-family="sans-serif" font-size="13" font-weight="900">?</text>
+  <text x="63" y="627" fill="#4b3d2b" font-family="PingFang SC, sans-serif" font-size="11" font-weight="900">纸条提示</text>
+  <text x="63" y="644" fill="#554a38" font-family="PingFang SC, sans-serif" font-size="10">太阳给水提供热量，水会变成看不见的水蒸气，慢慢升到空中。</text>
+  <rect y="675" width="390" height="169" fill="#f7f1e4"/>
+  <path d="M0 675.5q95-1 195 0t195 0" stroke="#302720" stroke-width="1.2"/>
+  <g filter="url(#shadow)"><path d="m18 687 354-1 1 42-354 1-1-3Z" fill="#f8e48f" stroke="#302720" stroke-width="1.2"/><path d="m22 691 346-1" stroke="#8d722d" stroke-width=".6"/></g>
+  <text x="162" y="713" fill="#302720" font-family="PingFang SC, sans-serif" font-size="14" font-weight="900">确认答案</text>
+  <path d="M236 706h15m-5-5 5 5-5 5" fill="none" stroke="#302720" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <g font-family="PingFang SC, sans-serif" font-size="10" text-anchor="middle" font-weight="750">
+    <text x="28" y="766" fill="#5f554a">学习</text>
+    <text x="83" y="766" fill="#5f554a">题库</text>
+    <text x="138" y="766" fill="#5f554a">知识库</text>
+    <text x="252" y="766" fill="#5f554a">错题本</text>
+    <text x="308" y="766" fill="#5f554a">收藏夹</text>
+    <text x="362" y="766" fill="#5f554a">我的</text>
+  </g>
+  <g>
+    <path d="m174 745 42 0 1 29-43 0Z" fill="#f2e4b5" stroke="#302720" stroke-width=".9"/>
+    <text x="195" y="764" fill="#332a20" font-family="PingFang SC, sans-serif" font-size="10" font-weight="900" text-anchor="middle">答题</text>
+  </g>
+  <path d="M0 784h390" stroke="#302720" stroke-width=".8" opacity=".45"/>
+</svg>
