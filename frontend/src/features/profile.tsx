@@ -2,6 +2,7 @@ import { Button, Image, Input, Text, View } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api/client'
+import { appStorageKey } from '../api/storage'
 import { messageForError } from '../api/request'
 import type { ProfileStats, RecordItem, UserProfile } from '../api/types'
 import { Action, ComicRow, ErrorNote, LoadingPanel, Sheet, StatusPanel } from '../components/comic'
@@ -9,7 +10,7 @@ import { CoinIcon } from '../components/coin'
 import { formatCompletionDate } from './flow'
 
 const profileStorageKey = (userId: string | undefined, field: 'signature' | 'avatar') =>
-  `qingzhi.profile.${userId ?? 'unresolved'}.${field}`
+  appStorageKey(`qingzhi.profile.${userId ?? 'unresolved'}.${field}`)
 
 export function ProfileScreen({ profile, onProfile, onHistory, onRecord, onShop, onBackpack, onCoinLedger }: {
   profile?: UserProfile

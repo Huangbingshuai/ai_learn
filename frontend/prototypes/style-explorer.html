@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>轻知闯关 · 全风格 UI 原型实验室</title>
+<style>
+:root{font-family:Inter,"PingFang SC","Microsoft YaHei",sans-serif;color:#252331;background:#e9e9e3;font-synthesis:none}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(circle at 10% 0%,#fff8e9 0,transparent 27%),linear-gradient(135deg,#e7ebe5,#eee8e0);color:#252331}
+button,input{font:inherit}
+button{cursor:pointer}
+.lab{max-width:1660px;margin:auto;padding:26px 28px 40px}
+.lab-head{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin:0 0 20px}
+.overline{margin:0 0 8px;color:#6f6878;font:700 11px/1.2 ui-monospace,monospace;letter-spacing:.17em;text-transform:uppercase}
+.lab-head h1{margin:0;font-size:clamp(25px,3vw,38px);line-height:1.08;letter-spacing:-.04em}
+.lab-head p{max-width:740px;margin:9px 0 0;color:#645f6b;font-size:14px;line-height:1.55}
+.head-count{display:flex;align-items:center;gap:12px;flex:none;padding:11px 16px;background:#fffdf7;border:1px solid #d4d0c6;border-radius:14px;box-shadow:0 4px 14px #28202b0d}
+.head-count strong{font:800 30px/1 ui-monospace,monospace;color:#4331ac}
+.head-count span{font-size:12px;color:#716b77}
+.workspace{display:grid;grid-template-columns:292px minmax(390px,1fr) 318px;gap:16px;align-items:stretch}
+.panel{min-width:0;background:#fcfbf7;border:1px solid #dbd8d0;border-radius:16px;box-shadow:0 10px 28px #211d290a}
+.selector{display:flex;flex-direction:column;max-height:850px;overflow:hidden}
+.panel-head{padding:17px 18px 13px;border-bottom:1px solid #ebe8e0}
+.panel-kicker{display:block;color:#8b8391;font:700 10px/1.2 ui-monospace,monospace;letter-spacing:.13em;text-transform:uppercase}
+.panel-head h2{margin:6px 0 0;font-size:16px;line-height:1.25}
+.panel-head p{margin:6px 0 0;color:#77717e;font-size:11px;line-height:1.45}
+#style-list{overflow:auto;padding:0 14px 14px;scrollbar-width:thin}
+.style-group{padding-top:13px}
+.group-title{display:flex;justify-content:space-between;gap:10px;margin:0 3px 7px;color:#7a7381;font-size:10px;font-weight:800;letter-spacing:.04em}
+.style-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.style-option{display:flex;min-width:0;align-items:center;gap:7px;padding:7px 7px;border:1px solid #e4e0d8;border-radius:9px;background:#fffefa;color:#36323b;text-align:left;transition:transform .14s,border-color .14s,background .14s}
+.style-option:hover{transform:translateY(-1px);border-color:#aaa3b7}
+.style-option[aria-pressed=true]{border-color:#4d3ac7;background:#f0edff;box-shadow:0 0 0 1px #4d3ac733}
+.style-no{flex:none;color:#aaa2b0;font:700 9px/1 ui-monospace,monospace}
+.style-swatch{width:20px;height:20px;flex:none;border-radius:6px;border:1px solid #27253222;background:var(--swatch);box-shadow:inset 0 0 0 1px #ffffff30}
+.style-option span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;font-weight:700}
+.stage{display:flex;flex-direction:column;align-items:center;padding:17px 18px 22px;min-height:850px}
+.stage-heading{display:flex;align-items:flex-start;justify-content:space-between;width:100%;gap:12px;margin:0 0 13px}
+.stage-heading h2{margin:4px 0 2px;font-size:18px;line-height:1.2}
+.stage-heading p{margin:0;color:#77717e;font-size:11px;line-height:1.4}
+.view-badge{padding:6px 8px;border:1px solid #d8d3ca;border-radius:7px;background:#fff;font:700 9px/1 ui-monospace,monospace;color:#77717e;white-space:nowrap}
+.phone{position:relative;isolation:isolate;display:flex;flex-direction:column;width:min(100%,370px);height:760px;flex:none;overflow:hidden;border:2px solid var(--line);border-radius:28px;background:var(--page);color:var(--ink);box-shadow:var(--phone-shadow);font-family:var(--font)}
+.phone::before{position:absolute;inset:0;z-index:-1;pointer-events:none;background-image:var(--page-pattern);content:""}
+.phone *{box-sizing:border-box}
+.status-bar{display:flex;height:25px;flex:none;align-items:center;justify-content:space-between;padding:0 16px;color:var(--muted);font:700 9px/1 ui-monospace,monospace}
+.status-icons{display:flex;align-items:center;gap:4px}
+.status-pill{width:70px;height:17px;border-radius:12px;background:var(--pill,#16151b)}
+.status-signal{width:16px;height:8px;border:1.5px solid currentColor;border-radius:2px;position:relative}
+.status-signal::after{position:absolute;right:-4px;top:2px;width:2px;height:3px;border-radius:0 2px 2px 0;background:currentColor;content:""}
+.appbar{display:flex;flex:none;align-items:center;justify-content:space-between;height:43px;padding:0 13px;border-bottom:var(--rule,1px solid var(--line));background:var(--bar-bg,var(--page))}
+.brand{display:flex;align-items:center;gap:5px;font-weight:950;letter-spacing:-.06em}
+.brand-main{font-size:20px;line-height:1;color:var(--brand-color,var(--ink))}
+.brand-tag{padding:3px 6px;border:var(--brand-border,1px solid var(--line));border-radius:var(--brand-radius,4px);background:var(--brand-bg,var(--accent));box-shadow:var(--brand-shadow,2px 2px 0 var(--line));font-size:11px;line-height:1;color:var(--brand-ink,var(--ink))}
+.mini-menu{display:flex;align-items:center;gap:9px;padding:5px 8px;border:1px solid var(--line);border-radius:99px;background:var(--surface);color:var(--ink);font-size:11px}
+.screen-scroll{flex:1;min-height:0;overflow:auto;padding:10px 12px 13px;scrollbar-width:thin;background-color:var(--page);background-image:var(--scroll-pattern,var(--page-pattern))}
+.greeting{display:flex;align-items:center;gap:8px;height:43px;margin-bottom:8px}
+.avatar{display:block;width:36px;height:36px;flex:none;overflow:hidden;border:1px solid var(--line);border-radius:50%;background:var(--avatar-bg,var(--accent));object-fit:cover}
+.speech{position:relative;flex:1;min-width:0;padding:8px 10px;border:var(--edge,1px solid var(--line));border-radius:var(--bubble-radius,11px);background:var(--surface);box-shadow:var(--small-shadow,1px 2px 0 #16151b15);font-size:11px;font-weight:800;line-height:1.35}
+.speech::after{position:absolute;left:-4px;top:13px;width:7px;height:7px;transform:rotate(45deg);border-left:var(--edge,1px solid var(--line));border-bottom:var(--edge,1px solid var(--line));background:var(--surface);content:""}
+.hero{position:relative;display:grid;grid-template-columns:1fr 1.04fr;align-items:center;min-height:145px;margin-bottom:10px;padding:13px 10px;border:var(--edge,1.5px solid var(--line));border-radius:var(--hero-radius,var(--card-radius,13px));background:var(--hero-bg);box-shadow:var(--hero-shadow,var(--shadow));overflow:hidden}
+.hero-copy{position:relative;z-index:1}
+.hero-kicker{display:block;margin-bottom:5px;color:var(--muted);font:700 8px/1.2 ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase}
+.hero h3{margin:0;font-size:22px;line-height:1.15;font-weight:950;letter-spacing:-.04em}
+.hero h3 em{font-style:normal;color:var(--hero-em,var(--accent-ink,var(--accent)))}
+.art-wrap{position:relative;display:grid;place-items:center;min-width:0;height:118px}
+.hero-svg{display:block;width:100%;height:100%;overflow:visible}
+.art-label{position:absolute;right:0;bottom:1px;padding:2px 5px;border:var(--edge,1px solid var(--line));border-radius:var(--label-radius,3px);background:var(--label-bg,var(--surface));color:var(--muted);font:700 7px/1.2 ui-monospace,monospace;letter-spacing:.07em}
+.art-star{position:absolute;top:7px;right:7px;color:var(--accent);font-size:17px;line-height:1}
+.topic-form{margin-bottom:9px;padding:8px;border:var(--edge,1.5px solid var(--line));border-radius:var(--card-radius,12px);background:var(--surface);box-shadow:var(--shadow)}
+.form-label{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;color:var(--muted);font-size:10px;font-weight:800}
+.form-row{display:flex;gap:6px}
+.topic-input{flex:1;min-width:0;height:36px;padding:0 9px;border:var(--input-edge,1px solid var(--line));border-radius:var(--input-radius,7px);outline:none;background:var(--input-bg,var(--page));color:var(--ink);font-size:12px}
+.topic-input:focus{border-color:var(--focus,var(--accent));box-shadow:0 0 0 2px var(--focus-ring,#7464d833)}
+.attach{width:36px;height:36px;flex:none;border:var(--input-edge,1px solid var(--line));border-radius:var(--input-radius,7px);background:var(--attach-bg,var(--surface));color:var(--accent-ink,var(--ink));font-size:20px;line-height:1}
+.attach.selected{background:var(--accent);color:var(--accent-ink,var(--ink))}
+.selected-doc{display:none;margin:0 0 5px;padding:4px 7px;border:1px dashed var(--line);border-radius:5px;color:var(--muted);font-size:8px}
+.selected-doc.visible{display:block}
+.generate{display:flex;width:100%;height:42px;align-items:center;justify-content:space-between;margin-bottom:11px;padding:0 12px;border:var(--cta-edge,2px solid var(--cta-line,var(--line)));border-radius:var(--cta-radius,var(--card-radius,10px));background:var(--cta-bg,var(--accent));box-shadow:var(--cta-shadow,var(--shadow));color:var(--cta-ink,var(--ink));font-size:14px;font-weight:950;letter-spacing:.02em}
+.generate span{font:900 16px/1 ui-monospace,monospace}
+.suggest{margin-bottom:9px;padding:8px;border:var(--edge,1px solid var(--line));border-radius:var(--card-radius,12px);background:var(--suggest-bg,var(--surface));box-shadow:var(--small-shadow,1px 2px 0 #16151b12)}
+.section-title{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:7px;font-size:11px;font-weight:900}
+.refresh{padding:3px 6px;border:1px solid var(--line);border-radius:var(--small-radius,5px);background:var(--surface);color:var(--accent-ink,var(--ink));font-size:9px;font-weight:800}
+.idea-list{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.idea{min-height:29px;padding:5px 6px;border:var(--chip-edge,1px solid var(--line));border-radius:var(--chip-radius,var(--small-radius,6px));background:var(--chip-bg,var(--chip,var(--surface)));color:var(--ink);text-align:left;font-size:9px;font-weight:750;line-height:1.25;box-shadow:var(--chip-shadow,none)}
+.idea b{float:right;color:var(--accent-ink,var(--accent))}
+.shortcut-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.shortcut{min-height:51px;padding:7px 8px;border:var(--edge,1px solid var(--line));border-radius:var(--card-radius,10px);background:var(--surface);box-shadow:var(--small-shadow,1px 2px 0 #16151b12);color:var(--ink);text-align:left}
+.shortcut-title{display:block;font-size:10px;font-weight:900;line-height:1.15}
+.shortcut-value{display:block;margin-top:4px;color:var(--accent-ink,var(--accent));font:800 12px/1.1 var(--number-font,var(--font))}
+.shortcut-value small{font:700 8px/1.1 var(--font);color:var(--muted)}
+.bottom-tabs{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));flex:none;gap:0;padding:4px 5px max(7px,env(safe-area-inset-bottom));border-top:var(--nav-edge,1px solid var(--line));background:var(--nav-bg,var(--surface))}
+.tab{min-width:0;height:41px;padding:0 1px;border:1px solid transparent;border-radius:var(--tab-radius,5px);background:transparent;color:var(--muted);font-size:9px;font-weight:800;letter-spacing:-.02em;white-space:nowrap}
+.tab[aria-current=page]{border:var(--active-edge,1px solid var(--line));background:var(--active-bg,var(--accent));box-shadow:var(--active-shadow,var(--small-shadow));color:var(--active-ink,var(--ink));font-weight:950}
+.toast{position:absolute;left:50%;bottom:69px;z-index:5;max-width:88%;transform:translate(-50%,7px);padding:8px 11px;border:1px solid var(--line);border-radius:8px;background:var(--surface);box-shadow:0 4px 18px #0002;color:var(--ink);font-size:10px;opacity:0;pointer-events:none;transition:opacity .15s,transform .15s}
+.toast.visible{transform:translate(-50%,0);opacity:1}
+.inspector{padding-bottom:16px;overflow:auto;max-height:850px}
+.inspect-body{padding:15px 17px}
+.inspect-style{margin:0 0 3px;color:#8b8391;font:700 10px/1.2 ui-monospace,monospace;letter-spacing:.13em;text-transform:uppercase}
+.inspect-title{margin:0 0 5px;font-size:18px}
+.inspect-desc{margin:0 0 13px;color:#6c6671;font-size:11px;line-height:1.5}
+.source-kind{display:inline-block;padding:5px 7px;border:1px solid #d7d1c5;border-radius:7px;background:#f6f3ec;color:#6d6573;font-size:9px;font-weight:800}
+.audit-section{margin-top:15px;padding-top:13px;border-top:1px solid #ece8df}
+.audit-section h3{margin:0 0 6px;color:#605a66;font-size:10px;font-weight:850}
+.audit-section p{margin:0;color:#393540;font-size:11px;line-height:1.55}
+.audit-tags{display:flex;flex-wrap:wrap;gap:5px}
+.audit-tags span{padding:4px 6px;border:1px solid #e0dbd2;border-radius:99px;background:#fff;color:#4e4854;font-size:9px}
+.prompt{padding:9px;border:1px solid #e1ddd5;border-radius:9px;background:#f7f5ef;color:#4b4651;font:10px/1.55 ui-monospace,"PingFang SC",monospace}
+.source-link{display:inline-flex;margin-top:7px;color:#4738ae;font-size:10px;font-weight:800;text-decoration:none}
+.source-link:hover{text-decoration:underline}
+.baseline{margin:0 15px 2px;padding:10px;border:1px solid #e8e3db;border-radius:10px;background:#fff}
+.baseline h3{margin:0 0 5px;font-size:10px}
+.baseline p{margin:0;color:#706a75;font-size:9px;line-height:1.45}
+.source-image{display:block;width:100%;margin-top:8px;border:1px solid #e2ded6;border-radius:7px}
+@media(max-width:1120px){.workspace{grid-template-columns:260px minmax(350px,1fr)}.inspector{grid-column:1/-1;max-height:none}.lab{max-width:1000px}.stage{min-height:820px}}
+@media(max-width:720px){.lab{padding:16px 12px 24px}.lab-head{align-items:flex-start}.head-count{padding:8px 10px}.head-count strong{font-size:23px}.head-count span{max-width:55px;font-size:10px}.workspace{grid-template-columns:1fr}.selector{max-height:none}.style-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.stage{min-height:auto;padding:14px 9px 18px}.phone{height:min(760px,calc(100vh - 240px));min-height:650px}.inspector{grid-column:auto;max-height:none}}
+@media(max-width:420px){.style-grid{grid-template-columns:1fr 1fr}.lab-head{display:block}.head-count{display:inline-flex;margin-top:12px}.hero h3{font-size:19px}.screen-scroll{padding:8px 9px 11px}.phone{border-radius:20px}.bottom-tabs{padding-left:3px;padding-right:3px}.tab{font-size:8.5px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition-duration:.01ms!important}}
+/* 01–07: cohesive open-source UI systems */
+#phone[data-style=looseleaf]{--page:#f9f3e8;--surface:#fffaf1;--ink:#393128;--muted:#776d60;--line:#6c5d4d;--accent:#e9d180;--accent-ink:#3c3225;--hero-bg:#e0ebe0;--chip:#e6eddf;--card-radius:8px 15px 9px 13px;--bubble-radius:13px 14px 14px 3px;--shadow:3px 4px 0 #493a2b17;--small-shadow:1px 2px 0 #493a2b16;--phone-shadow:8px 12px 0 #493a2b12;--page-pattern:repeating-linear-gradient(0deg,transparent 0 28px,#8177610a 29px 30px);--font:"Trebuchet MS","PingFang SC",sans-serif;--brand-shadow:2px 2px 0 #d18469}
+#phone[data-style=looseleaf] .hero::after{content:"✳";position:absolute;right:10px;top:6px;color:#bc795e;font-size:16px}
+#phone[data-style=looseleaf] .art-label{transform:rotate(-2deg)}
+#phone[data-style=papercss]{--page:#f7f4ec;--surface:#fffdf6;--ink:#353231;--muted:#77726d;--line:#5e5b56;--accent:#c3dfd1;--accent-ink:#203d34;--hero-bg:#e8eee5;--chip:#f3e6bd;--card-radius:4px 10px 3px 9px;--bubble-radius:8px 13px 6px 12px;--shadow:3px 3px 0 #3a39331c;--small-shadow:1px 2px 0 #3332;--phone-shadow:5px 8px 0 #3332;--page-pattern:radial-gradient(#786f6022 .65px,transparent .65px);--font:"Trebuchet MS","PingFang SC",sans-serif}
+#phone[data-style=papercss] .topic-form,#phone[data-style=papercss] .suggest{border-style:dashed}
+#phone[data-style=doodlecss]{--page:#fff8e8;--surface:#fffdf7;--ink:#312b28;--muted:#6d6258;--line:#524940;--accent:#edcf71;--accent-ink:#342b1e;--hero-bg:#dcefe4;--chip:#f6e1d5;--card-radius:10px 7px 13px 6px;--bubble-radius:12px 14px 12px 4px;--shadow:2px 3px 0 #49413720;--small-shadow:1px 2px 0 #49413722;--phone-shadow:5px 8px 0 #49413718;--font:"Comic Sans MS","Bradley Hand","PingFang SC",sans-serif;--page-pattern:repeating-linear-gradient(0deg,transparent 0 31px,#7c70590d 32px)}
+#phone[data-style=doodlecss] .hero{border-style:dashed}
+#phone[data-style=neobrutalism]{--page:#fff8ea;--surface:#fffdf8;--ink:#17151d;--muted:#5c5662;--line:#17151d;--accent:#fbe24d;--accent-ink:#17151d;--hero-bg:#ff7468;--chip:#87e0cd;--card-radius:3px;--bubble-radius:2px;--edge:3px solid #17151d;--shadow:4px 4px 0 #17151d;--small-shadow:2px 2px 0 #17151d;--phone-shadow:8px 9px 0 #17151d;--input-edge:2px solid #17151d;--cta-edge:3px solid #17151d;--cta-shadow:4px 4px 0 #17151d;--nav-edge:3px solid #17151d;--page-pattern:none;--font:Arial,"PingFang SC",sans-serif;--number-font:Arial,sans-serif}
+#phone[data-style=neobrutalism] .hero h3{font-size:24px}
+#phone[data-style=nes]{--page:#faf4d9;--surface:#fffbe8;--ink:#181d27;--muted:#4a505e;--line:#19212f;--accent:#e24d4b;--accent-ink:#fff8df;--hero-bg:#d8efd3;--chip:#f0d35c;--card-radius:2px;--bubble-radius:1px;--edge:3px solid #182131;--shadow:3px 0 0 #182131,0 3px 0 #182131,3px 3px 0 #182131;--small-shadow:2px 0 0 #182131,0 2px 0 #182131,2px 2px 0 #182131;--phone-shadow:5px 0 0 #182131,0 5px 0 #182131,5px 5px 0 #182131;--page-pattern:repeating-linear-gradient(0deg,transparent 0 5px,#2226 5px 6px);--font:ui-monospace,"PingFang SC",monospace;--number-font:ui-monospace,monospace;--hero-radius:3px}
+#phone[data-style=nes]{image-rendering:pixelated}
+#phone[data-style=win98]{--page:#c0c0c0;--surface:#d4d0c8;--ink:#171717;--muted:#454545;--line:#565656;--accent:#000080;--accent-ink:#fff;--hero-bg:#e3e1dc;--chip:#fff;--card-radius:0;--bubble-radius:0;--shadow:inset 1px 1px #fff,inset -2px -2px #777;--small-shadow:inset 1px 1px #fff,inset -1px -1px #777;--phone-shadow:inset 2px 2px #fff,inset -3px -3px #666;--page-pattern:none;--font:"Arial","PingFang SC",sans-serif;--rule:1px solid #777;--bar-bg:#c0c0c0;--brand-bg:#000080;--brand-ink:#fff;--brand-border:1px solid #808080;--brand-shadow:inset 1px 1px #fff,inset -1px -1px #666;--cta-bg:#c0c0c0;--cta-ink:#111;--cta-shadow:inset 1px 1px #fff,inset -2px -2px #777;--cta-edge:2px solid #777;--input-edge:2px inset #888;--nav-bg:#c0c0c0;--active-bg:#000080;--active-ink:#fff;--active-shadow:inset 1px 1px #fff,inset -1px -1px #777;--active-edge:1px solid #555;--tab-radius:0}
+#phone[data-style=win98] .appbar{background:linear-gradient(90deg,#000080,#1084d0);color:#fff}
+#phone[data-style=win98] .brand-main{color:#fff}
+#phone[data-style=win98] .mini-menu{border-radius:0;background:#d4d0c8}
+#phone[data-style=augmented]{--page:#07121d;--surface:#0c2232;--ink:#d5fbff;--muted:#83b8c7;--line:#28d7ee;--accent:#f2e95a;--accent-ink:#07121d;--hero-bg:#0b2a3d;--chip:#122f42;--card-radius:2px;--bubble-radius:2px;--edge:1px solid #28d7ee;--shadow:0 0 12px #17bddd33;--small-shadow:0 0 8px #17bddd22;--phone-shadow:0 0 20px #17bddd44;--page-pattern:linear-gradient(#28d7ee12 1px,transparent 1px),linear-gradient(90deg,#28d7ee12 1px,transparent 1px);--font:ui-monospace,"PingFang SC",monospace;--focus:#f2e95a;--focus-ring:#f2e95a55;--cta-bg:#f2e95a;--cta-line:#f2e95a;--cta-ink:#07121d}
+#phone[data-style=augmented] .hero,#phone[data-style=augmented] .topic-form,#phone[data-style=augmented] .suggest{clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,10px 100%,0 calc(100% - 10px))}
+#phone[data-style=frutiger]{--page:#e5f9f4;--surface:#f8fffdcc;--ink:#163b50;--muted:#477788;--line:#7bbbc4;--accent:#f8d75e;--accent-ink:#173c52;--hero-bg:linear-gradient(145deg,#9de6ee,#d1ffdf 70%,#f2fbcb);--chip:#d3f2df;--card-radius:19px;--bubble-radius:18px 18px 18px 4px;--shadow:0 6px 14px #367a8a20,inset 0 1px #ffffffcc;--small-shadow:0 4px 8px #367a8a1b,inset 0 1px #ffffffcc;--phone-shadow:0 12px 28px #367a8a26;--page-pattern:radial-gradient(circle at 15% 22%,#ffffffab 0 2px,transparent 3px),radial-gradient(circle at 83% 42%,#76d8cd30 0 28px,transparent 29px);--font:"Trebuchet MS","PingFang SC",sans-serif;--cta-bg:linear-gradient(110deg,#5ad4df,#60dda6);--cta-line:#2d9cb0;--cta-ink:#08374d}
+#phone[data-style=frutiger] .hero{backdrop-filter:blur(8px);border-color:#ffffffb8}
+#phone[data-style=softclay]{--page:#efecff;--surface:#fbfaff;--ink:#39355b;--muted:#79749a;--line:#d7d2f2;--accent:#ffce75;--accent-ink:#514132;--hero-bg:#dce9ff;--chip:#fff0d8;--card-radius:20px;--bubble-radius:20px;--shadow:7px 7px 15px #bcb8db70,-6px -6px 14px #ffffffcc;--small-shadow:4px 4px 9px #bcb8db65,-4px -4px 9px #fff;--phone-shadow:8px 10px 20px #a6a0c955;--page-pattern:none;--font:"Trebuchet MS","PingFang SC",sans-serif;--cta-bg:#b8d8ff;--cta-line:#a1c7f4;--cta-shadow:5px 5px 10px #a8b2ce55,-4px -4px 9px #fff}
+#phone[data-style=softclay] .topic-input,#phone[data-style=softclay] .attach{border-radius:12px;box-shadow:inset 2px 2px 5px #aeb3c833,inset -2px -2px 5px #fff}
+#phone[data-style=y2k]{--page:#e9e7f8;--surface:linear-gradient(145deg,#ffffff,#e8e7f6);--ink:#25234a;--muted:#666384;--line:#464279;--accent:#ff87cb;--accent-ink:#272345;--hero-bg:linear-gradient(130deg,#e3d0ff,#fbc8e5 48%,#c9f4ef);--chip:#d1d4ff;--card-radius:8px;--bubble-radius:10px;--shadow:3px 4px 0 #46427944;--small-shadow:1px 2px 0 #46427933;--phone-shadow:7px 8px 0 #46427933;--page-pattern:linear-gradient(120deg,#fff7 0 10%,transparent 10% 50%,#fff5 50% 60%,transparent 60%);--font:Arial,"PingFang SC",sans-serif;--brand-shadow:2px 2px 0 #68d7db}
+#phone[data-style=y2k] .brand-main,#phone[data-style=y2k] .hero-kicker{font-style:italic;text-transform:uppercase}
+#phone[data-style=editorial]{--page:#f8f6ef;--surface:#fffdf8;--ink:#272624;--muted:#726b63;--line:#79736b;--accent:#b33d32;--accent-ink:#fffaf4;--hero-bg:#eeece3;--chip:#e3e0d8;--card-radius:1px;--bubble-radius:1px;--shadow:none;--small-shadow:none;--phone-shadow:0 8px 24px #1d1b1818;--page-pattern:repeating-linear-gradient(0deg,transparent 0 25px,#6e695d13 26px);--font:Georgia,"Songti SC",serif;--number-font:Georgia,serif;--cta-bg:#b33d32;--cta-ink:#fffaf4;--cta-line:#b33d32;--cta-shadow:none}
+#phone[data-style=editorial] .hero{grid-template-columns:1fr 1fr;border-left:4px solid #b33d32}
+#phone[data-style=editorial] .hero h3{font-family:Georgia,"Songti SC",serif;font-size:24px}
+#phone[data-style=liquid-glass]{--page:#18223e;--surface:#ffffff24;--ink:#f4f6ff;--muted:#d1d5e5;--line:#ffffff78;--accent:#96dfff;--accent-ink:#18223e;--hero-bg:#ffffff24;--chip:#ffffff25;--card-radius:16px;--bubble-radius:16px;--shadow:0 8px 20px #050a1b55,inset 0 1px #ffffff88;--small-shadow:0 4px 12px #050a1b44,inset 0 1px #ffffff66;--phone-shadow:0 14px 34px #070e2850;--page-pattern:radial-gradient(circle at 80% 18%,#b47cff55,transparent 38%),radial-gradient(circle at 18% 78%,#39d5dd44,transparent 35%);--font:"Trebuchet MS","PingFang SC",sans-serif;--cta-bg:#bcefff;--cta-line:#ffffff;--cta-ink:#14203a;--focus-ring:#bcefff55}
+#phone[data-style=liquid-glass]{--hero-em:#96dfff;--input-bg:#29395d;--input-edge:1px solid #dce8ff}
+#phone[data-style=liquid-glass] .hero,#phone[data-style=liquid-glass] .topic-form,#phone[data-style=liquid-glass] .suggest,#phone[data-style=liquid-glass] .shortcut{backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+/* 13–19: seven distinct specimens from the retro gallery */
+#phone[data-style=crt]{--page:#101910;--surface:#1c281d;--ink:#c7f7ad;--muted:#80b66d;--line:#78946d;--accent:#ffc84a;--accent-ink:#1a2114;--hero-bg:#17251b;--chip:#263424;--card-radius:3px;--bubble-radius:2px;--shadow:0 0 8px #92df6044;--small-shadow:0 0 6px #92df6033;--phone-shadow:0 0 20px #74c95833;--page-pattern:repeating-linear-gradient(0deg,#0003 0 1px,transparent 1px 3px);--font:ui-monospace,monospace;--number-font:ui-monospace,monospace;--cta-ink:#1a2114}
+#phone[data-style=crt] .hero{box-shadow:inset 0 0 25px #83d45c13}
+#phone[data-style=dos]{--page:#080b0b;--surface:#101515;--ink:#e2dfbc;--muted:#a5aa8b;--line:#829275;--accent:#efc84a;--accent-ink:#15180f;--hero-bg:#0e1713;--chip:#131b18;--card-radius:0;--bubble-radius:0;--shadow:none;--small-shadow:none;--phone-shadow:0 0 0 1px #829275;--page-pattern:none;--font:ui-monospace,"PingFang SC",monospace;--number-font:ui-monospace,monospace;--cta-bg:#d7d1ad;--cta-ink:#111;--cta-shadow:none;--cta-radius:0}
+#phone[data-style=dos] .hero{border-style:dashed}
+#phone[data-style=vaporwave]{--page:#1c1235;--surface:#261846;--ink:#fff0fa;--muted:#d9a7eb;--line:#ef70d2;--accent:#66f2ee;--accent-ink:#1b1433;--hero-bg:linear-gradient(180deg,#3a2464,#1d1645);--chip:#33214f;--card-radius:5px;--bubble-radius:7px;--shadow:0 0 12px #ec48cf44;--small-shadow:0 0 8px #ec48cf33;--phone-shadow:0 0 24px #ec48cf33;--page-pattern:linear-gradient(180deg,transparent 60%,#fb61d50a 61%),linear-gradient(90deg,#e666db17 1px,transparent 1px),linear-gradient(#e666db17 1px,transparent 1px);--font:Arial,"PingFang SC",sans-serif;--cta-bg:#fd74ce;--cta-ink:#2b1637;--cta-line:#fd9ce0}
+#phone[data-style=vaporwave] .hero::after{position:absolute;right:18px;top:12px;width:42px;height:20px;border-radius:40px 40px 0 0;background:linear-gradient(#fa82d6,#f7bd88);content:""}
+#phone[data-style=arcade]{--page:#11152c;--surface:#202745;--ink:#fff7db;--muted:#bfc8ea;--line:#5de9ee;--accent:#f5e34d;--accent-ink:#202036;--hero-bg:#292149;--chip:#322349;--card-radius:4px;--bubble-radius:6px;--shadow:0 0 0 2px #f34271,0 0 12px #48e3f933;--small-shadow:0 0 0 1px #f34271;--phone-shadow:0 0 20px #30e9ef44;--page-pattern:radial-gradient(#fff3 1px,transparent 1.5px);--font:ui-monospace,"PingFang SC",monospace;--number-font:ui-monospace,monospace;--cta-bg:#f5e34d;--cta-ink:#202036;--cta-line:#f5e34d;--cta-shadow:0 3px 0 #f34271}
+#phone[data-style=arcade] .hero-kicker::before{content:"★ "}
+#phone[data-style=aqua]{--page:#dff4ff;--surface:linear-gradient(180deg,#fff,#dcefff);--ink:#173b65;--muted:#4c7396;--line:#5397c3;--accent:#4fb9ee;--accent-ink:#fff;--hero-bg:linear-gradient(145deg,#a3e2ff,#ecfbff);--chip:#ccecff;--card-radius:17px;--bubble-radius:19px;--shadow:0 4px 0 #73add0,0 7px 12px #3c779e33,inset 0 1px #fff;--small-shadow:0 3px 0 #73add0,inset 0 1px #fff;--phone-shadow:0 10px 22px #296d9b33;--page-pattern:radial-gradient(circle at 18% 10%,#fff 0 2px,transparent 3px);--font:"Trebuchet MS","PingFang SC",sans-serif;--cta-bg:linear-gradient(#79d5ff,#379de3);--cta-line:#2c76ae;--cta-ink:#fff}
+#phone[data-style=aqua] .attach,#phone[data-style=aqua] .generate,#phone[data-style=aqua] .tab[aria-current=page]{box-shadow:inset 0 2px 2px #fff9,0 3px 0 #387cad}
+#phone[data-style=risograph]{--page:#fff2dc;--surface:#fff8e9;--ink:#282944;--muted:#625d71;--line:#282944;--accent:#e95d4d;--accent-ink:#fff8e9;--hero-bg:#e1d9f5;--chip:#f2dc84;--card-radius:3px 9px 4px 7px;--shadow:3px 3px 0 #3153a766,-2px -2px 0 #ec664455;--small-shadow:2px 2px 0 #3153a755,-1px -1px 0 #ec664444;--phone-shadow:6px 7px 0 #3153a633;--page-pattern:radial-gradient(#db533a1b .7px,transparent .9px);--font:Georgia,"PingFang SC",serif;--cta-bg:#334b9b;--cta-ink:#fff7e7;--cta-line:#22284a}
+#phone[data-style=risograph] .idea:nth-child(odd){box-shadow:2px 1px 0 #e45b4d88}
+#phone[data-style=bauhaus]{--page:#f6f2e8;--surface:#fffdf6;--ink:#171717;--muted:#555;--line:#171717;--accent:#df4435;--accent-ink:#fff;--hero-bg:#f0cf4a;--chip:#d7e3ef;--card-radius:0;--bubble-radius:0;--shadow:none;--small-shadow:none;--phone-shadow:0 7px 22px #0002;--page-pattern:none;--font:Arial,"PingFang SC",sans-serif;--cta-bg:#254996;--cta-ink:#fff;--cta-line:#171717;--cta-shadow:none}
+#phone[data-style=bauhaus] .hero{border-left:7px solid #df4435}
+#phone[data-style=bauhaus] .art-star{display:none}
+#phone[data-style=memphis]{--page:#fff2dd;--surface:#fffaf0;--ink:#171724;--muted:#575367;--line:#211e2b;--accent:#f04e60;--accent-ink:#fff;--hero-bg:#f8d854;--chip:#79dac7;--card-radius:5px 12px 3px 9px;--bubble-radius:9px 14px 6px 12px;--shadow:3px 4px 0 #211e2b;--small-shadow:2px 2px 0 #211e2b;--phone-shadow:6px 8px 0 #211e2b;--page-pattern:radial-gradient(#e9405544 1.3px,transparent 1.8px);--font:Arial,"PingFang SC",sans-serif;--cta-bg:#4147bd;--cta-ink:#fff;--cta-line:#211e2b;--cta-shadow:3px 4px 0 #211e2b}
+#phone[data-style=memphis] .hero::before{position:absolute;right:12px;top:12px;width:19px;height:19px;border:3px solid #f04e60;border-radius:50%;content:""}
+#phone[data-style=memphis] .art-star{color:#4147bd}
+#phone[data-style=swiss]{--page:#fff;--surface:#fff;--ink:#171717;--muted:#575757;--line:#b4b4b4;--accent:#db342e;--accent-ink:#fff;--hero-bg:#fafafa;--chip:#f3f3f3;--card-radius:0;--bubble-radius:0;--shadow:none;--small-shadow:none;--phone-shadow:0 8px 22px #0002;--page-pattern:linear-gradient(90deg,transparent 0 31%,#d5d5d51f 31.2% 31.4%,transparent 31.6%);--font:Arial,"PingFang SC",sans-serif;--cta-bg:#d8342e;--cta-ink:#fff;--cta-line:#d8342e;--cta-shadow:none;--nav-bg:#fff;--nav-edge:1px solid #252525}
+#phone[data-style=swiss] .hero{grid-template-columns:1.1fr .9fr;border-top:3px solid #d8342e}
+#phone[data-style=swiss] .hero h3{font-size:23px;letter-spacing:-.06em}
+#phone[data-style=vintage]{--page:#f3e5c6;--surface:#f9edcf;--ink:#33271f;--muted:#72563c;--line:#68472e;--accent:#bb492e;--accent-ink:#fff5df;--hero-bg:#e9cb8c;--chip:#d7b968;--card-radius:2px;--bubble-radius:2px;--shadow:3px 4px 0 #68472e33;--small-shadow:2px 2px 0 #68472e24;--phone-shadow:6px 8px 0 #68472e2b;--page-pattern:radial-gradient(#85562b1c .7px,transparent .8px);--font:Georgia,"Songti SC",serif;--number-font:Georgia,serif;--cta-bg:#b7432b;--cta-ink:#fff4da;--cta-line:#68472e}
+#phone[data-style=vintage] .hero{border:4px double #68472e}
+#phone[data-style=brutalist]{--page:#f3f0e8;--surface:#fffdf7;--ink:#181818;--muted:#4e4e4e;--line:#181818;--accent:#df342d;--accent-ink:#fff;--hero-bg:#ebe7df;--chip:#f1d1c8;--card-radius:0;--bubble-radius:0;--edge:3px solid #181818;--shadow:4px 4px 0 #181818;--small-shadow:2px 2px 0 #181818;--phone-shadow:8px 8px 0 #181818;--font:Impact,"Arial Narrow",Arial,sans-serif;--number-font:ui-monospace,monospace;--cta-bg:#df342d;--cta-ink:#fff;--cta-line:#181818;--cta-shadow:4px 4px 0 #181818;--page-pattern:none}
+#phone[data-style=brutalist] .hero h3{font-size:25px;letter-spacing:-.08em}
+#phone[data-style=blueprint]{--page:#082c5c;--surface:#0d376d;--ink:#eef7ff;--muted:#9ac4eb;--line:#59c9f3;--accent:#f0d55e;--accent-ink:#082c5c;--hero-bg:#0b356b;--chip:#104576;--card-radius:2px;--bubble-radius:2px;--edge:1px solid #67d8fb;--shadow:0 0 0 1px #59c9f333;--small-shadow:none;--phone-shadow:0 0 22px #1389cc33;--page-pattern:linear-gradient(#7dcfff20 1px,transparent 1px),linear-gradient(90deg,#7dcfff20 1px,transparent 1px);--font:ui-monospace,"PingFang SC",monospace;--number-font:ui-monospace,monospace;--cta-bg:#f0d55e;--cta-line:#f0d55e;--cta-ink:#082c5c;--cta-shadow:none}
+#phone[data-style=blueprint] .hero{border-style:double}
+#phone[data-style=blueprint] .art-label{border-radius:0;background:#082c5c}
+/* Emphasis text uses its own contrast token; it must not inherit button text colors. */
+#phone[data-style=nes]{--hero-em:#182131}
+#phone[data-style=win98]{--hero-em:#000080}
+#phone[data-style=editorial]{--hero-em:#b33d32}
+#phone[data-style=crt]{--hero-em:#ffc84a}
+#phone[data-style=dos]{--hero-em:#efc84a}
+#phone[data-style=vaporwave]{--hero-em:#66f2ee}
+#phone[data-style=arcade]{--hero-em:#f5e34d}
+#phone[data-style=aqua]{--hero-em:#173b65}
+#phone[data-style=risograph]{--hero-em:#334b9b}
+#phone[data-style=bauhaus]{--hero-em:#171717}
+#phone[data-style=memphis]{--hero-em:#171724}
+#phone[data-style=swiss]{--hero-em:#d8342e}
+#phone[data-style=vintage]{--hero-em:#b7432b}
+#phone[data-style=brutalist]{--hero-em:#df342d}
+#phone[data-style=blueprint]{--hero-em:#f0d55e}
+</style>
+</head>
+<body>
+<div class="lab">
+  <header class="lab-head">
+    <div>
+      <p class="overline">VISUAL STYLE EXPLORER / QINGZHI</p>
+      <h1>同一张学习首页，24 种视觉语言</h1>
+      <p>每个版本都沿用轻知闯关的真实入口与内容，只换视觉规则。点左侧风格切换预览，右侧对照视觉锚点、参考来源和容易跑偏的地方。</p>
+    </div>
+    <div class="head-count"><strong id="style-total">24</strong><span>种风格<br>可逐一对照</span></div>
+  </header>
+  <main class="workspace">
+    <aside class="panel selector" aria-label="风格选择器">
+      <div class="panel-head"><span class="panel-kicker">STYLE INDEX</span><h2>选择视觉风格</h2><p>分组对应技能目录；视频例子单列为提示词风格。</p></div>
+      <div id="style-list"></div>
+      <div class="baseline">
+        <h3>当前产品基线</h3>
+        <p>米白底、漫画粗描边、高饱和蓝色主按钮、学习伙伴与七项底栏。下面的原图帮助检查：保留品牌与功能，同时让视觉语言真正变化。</p>
+        <img class="source-image" src="../../docs/images/readme-home.png" alt="轻知闯关当前首页截图">
+      </div>
+    </aside>
+    <section class="panel stage">
+      <div class="stage-heading">
+        <div><span class="panel-kicker">SAME SCREEN / NEW VISUAL LANGUAGE</span><h2 id="current-title">Looseleaf · 纸与墨</h2><p id="current-subtitle">温纸、手绘墨线、少量贴纸批注</p></div>
+        <span class="view-badge">HOME / 370 × 760</span>
+      </div>
+      <div class="phone" id="phone" data-style="looseleaf" aria-label="轻知闯关学习首页风格预览">
+        <div class="status-bar"><span>9:41</span><span class="status-pill" aria-hidden="true"></span><span class="status-icons">◔ <i class="status-signal"></i></span></div>
+        <header class="appbar">
+          <div class="brand"><span class="brand-main">轻知</span><span class="brand-tag">闯关</span></div>
+          <button class="mini-menu" type="button" aria-label="小程序菜单">••• <span>◉</span></button>
+        </header>
+        <div class="screen-scroll">
+          <div class="greeting">
+            <img class="avatar" src="../src/assets/student-happy.png" alt="学习伙伴">
+            <div class="speech">让我们把好奇心带上吧！</div>
+          </div>
+          <section class="hero" aria-label="今天想学什么">
+            <div class="hero-copy"><span class="hero-kicker">LEARNING NOTE · 01</span><h3>今天想弄懂<br><em>什么？</em></h3></div>
+            <div class="art-wrap">
+              <span class="art-star" aria-hidden="true">✦</span>
+              <svg class="hero-svg" viewBox="0 0 190 130" role="img" aria-label="地球在翻开的书上">
+                <path d="M20 101 Q48 91 89 101 L95 110 Q56 99 26 113Z" fill="var(--book-shadow,#6071c9)" stroke="var(--art-line,var(--ink))" stroke-width="2"/>
+                <path d="M25 101 Q55 89 94 99 L94 117 Q58 105 26 117Z" fill="var(--book,var(--surface))" stroke="var(--art-line,var(--ink))" stroke-width="2"/>
+                <path d="M94 99 Q130 88 164 99 L163 117 Q126 105 94 117Z" fill="var(--book,var(--surface))" stroke="var(--art-line,var(--ink))" stroke-width="2"/>
+                <path d="M31 105 Q62 97 90 105 M100 105 Q129 96 158 105" fill="none" stroke="var(--art-line,var(--ink))" stroke-width="1.3"/>
+                <circle cx="96" cy="58" r="34" fill="var(--planet,#4154cd)" stroke="var(--art-line,var(--ink))" stroke-width="2"/>
+                <path d="M78 37 Q88 33 94 40 L90 48 83 50 85 58 79 62 72 55 73 45Z M109 48 119 46 126 53 120 61 113 58 111 68 104 65Z M88 70 99 67 106 74 101 84 90 82Z" fill="var(--land,#73d7af)" stroke="var(--art-line,var(--ink))" stroke-width="1"/>
+                <ellipse cx="96" cy="58" rx="47" ry="12" transform="rotate(-18 96 58)" fill="none" stroke="var(--orbit,var(--accent))" stroke-width="3"/>
+                <circle cx="147" cy="41" r="3" fill="var(--accent)"/><circle cx="54" cy="69" r="2.2" fill="var(--accent)"/>
+              </svg>
+              <span class="art-label">OPEN A NEW QUESTION</span>
+            </div>
+          </section>
+          <section class="topic-form">
+            <div class="form-label"><span>学习主题</span><span id="source-status">可以引用知识库资料</span></div>
+            <div class="selected-doc" id="selected-doc">✓ 已关联：知识库资料</div>
+            <div class="form-row"><input class="topic-input" id="topic-input" placeholder="输入你想弄懂的问题" aria-label="学习主题"><button class="attach" id="attach" type="button" aria-label="选择知识库资料">＋</button></div>
+          </section>
+          <button class="generate" id="generate" type="button"><span>生成练习</span><span aria-hidden="true">→</span></button>
+          <section class="suggest">
+            <div class="section-title"><span>还没想好学什么？</span><button class="refresh" id="refresh" type="button">换一组 ↻</button></div>
+            <div class="idea-list" id="idea-list">
+              <button class="idea" type="button">为什么天空是蓝色的？ <b>＋</b></button>
+              <button class="idea" type="button">植物为什么向着太阳长？ <b>＋</b></button>
+              <button class="idea" type="button">月亮为什么会变化？ <b>＋</b></button>
+              <button class="idea" type="button">恐龙为什么会灭绝？ <b>＋</b></button>
+            </div>
+          </section>
+          <section class="shortcut-grid" aria-label="学习功能入口">
+            <button class="shortcut" type="button"><span class="shortcut-title">题库</span><span class="shortcut-value">20+ <small>组主题</small></span></button>
+            <button class="shortcut" type="button"><span class="shortcut-title">错题本</span><span class="shortcut-value">139 <small>道错题</small></span></button>
+            <button class="shortcut" type="button"><span class="shortcut-title">收藏夹</span><span class="shortcut-value">3 <small>道收藏</small></span></button>
+            <button class="shortcut" type="button"><span class="shortcut-title">答题</span><span class="shortcut-value">水循环 <small>6 / 8</small></span></button>
+          </section>
+        </div>
+        <nav class="bottom-tabs" aria-label="小程序主导航">
+          <button class="tab" aria-current="page" type="button">学习</button><button class="tab" type="button">题库</button><button class="tab" type="button">知识库</button><button class="tab" type="button">答题</button><button class="tab" type="button">错题本</button><button class="tab" type="button">收藏夹</button><button class="tab" type="button">我的</button>
+        </nav>
+        <div class="toast" id="toast" role="status" aria-live="polite"></div>
+      </div>
+    </section>
+    <aside class="panel inspector" aria-live="polite">
+      <div class="panel-head"><span class="panel-kicker">VISUAL AUDIT</span><h2>风格锚点与跑偏检查</h2><p>这是对当前原型的自检，不等于用户访谈或真机体验。</p></div>
+      <div class="inspect-body">
+        <p class="inspect-style" id="inspect-code">01 / UI SYSTEM</p>
+        <h2 class="inspect-title" id="inspect-title">Looseleaf</h2>
+        <p class="inspect-desc" id="inspect-desc"></p>
+        <span class="source-kind" id="source-kind"></span>
+        <div class="audit-section"><h3>这版命中的锚点</h3><div class="audit-tags" id="anchors"></div></div>
+        <div class="audit-section"><h3>当前最容易跑偏的地方</h3><p id="risk"></p></div>
+        <div class="audit-section"><h3>给生成器的风格配方</h3><p class="prompt" id="recipe"></p></div>
+        <div class="audit-section"><h3>证据边界</h3><p id="boundary"></p><a class="source-link" id="source-link" href="#" target="_blank" rel="noreferrer">打开参考原型 ↗</a></div>
+      </div>
+    </aside>
+  </main>
+</div>
+<script>
+const groups=[
+ {title:"开源 UI 系统",items:[
+  {id:"looseleaf",name:"Looseleaf",cn:"纸与墨",sub:"温纸、手绘墨线、少量贴纸批注",kind:"开源组件系统",source:"https://github.com/kevintngo/looseleaf",boundary:"完整 React 组件原型，可参考纸面、线条和手绘部件；本页只借视觉，不复用其代码或组件。",anchors:["暖纸面","手绘墨线","少量贴纸"],risk:"若每个区块都加胶带、涂鸦和歪斜，会从轻松笔记跑成杂乱拼贴。",recipe:"轻知闯关学习首页 + warm paper surfaces, hand-drawn ink outlines, restrained sage and mustard accents, one purposeful annotation; preserve clear form hierarchy.",swatch:"linear-gradient(135deg,#f8efdb 0 55%,#a4bea3 55% 72%,#e5cf77 72%)"},
+  {id:"papercss",name:"PaperCSS",cn:"轻纸感",sub:"随手绘线条、轻量纸面、简单色块",kind:"CSS 主题原型",source:"https://www.getpapercss.com/",boundary:"CSS 主题提供视觉线索，不等于完整移动应用设计系统。",anchors:["轻纸面","不规则描边","轻阴影"],risk:"如果把卡片轮廓做得太夸张，会和 Looseleaf 混成同一种装饰手帐风。",recipe:"A mobile learning home screen in PaperCSS spirit, casual imperfect outlines, warm paper, simple flat color blocks, low decoration and readable controls.",swatch:"linear-gradient(135deg,#fffdf2 0 58%,#c5e0d0 58% 77%,#f3df9e 77%)"},
+  {id:"doodlecss",name:"DoodleCSS",cn:"涂鸦线稿",sub:"手画边框、随手标记、普通控件的草绘感",kind:"CSS 主题原型",source:"https://chr15m.github.io/DoodleCSS/",boundary:"主要展示 HTML 控件的手绘皮肤，不能单独证明复杂页面布局或交互。",anchors:["草绘边框","手写感标题","少量手绘符号"],risk:"手绘笔触必须只做皮肤；若信息也画成涂鸦，学习题与操作状态会变难读。",recipe:"Learning app UI, DoodleCSS-like hand-drawn outlines and small sketch marks, warm white ground, maintain straight readable form layout and strong selected states.",swatch:"linear-gradient(135deg,#fff6df 0 50%,#d6efe1 50% 76%,#edcf76 76%)"},
+  {id:"neobrutalism",name:"Neobrutalism",cn:"新粗野主义",sub:"粗黑边、硬阴影、明亮纯色色块",kind:"开源组件原型",source:"https://neobrutalism.dev/",boundary:"组件页面直接展示可操作的 React 风格部件；本页重新构造主题，不复制组件源码。",anchors:["粗黑描边","硬偏移阴影","高饱和纯色"],risk:"阴影和粗边同时拉满会挤压内容；把高亮颜色限制在重点操作与少数入口。",recipe:"Mobile learning dashboard in neobrutalism UI style, thick black outlines, flat bright color fields, hard offset shadows, bold compact controls, keep text and spacing usable.",swatch:"linear-gradient(135deg,#ff7765 0 35%,#f8e14b 35% 65%,#69d9c5 65%)"},
+  {id:"nes",name:"NES.css",cn:"8-bit 像素",sub:"阶梯边框、像素符号、主机时代配色",kind:"开源 CSS 主题",source:"https://nostalgic-css.github.io/NES.css/",boundary:"CSS 组件展示像素边框与 8-bit 控件；适合借外观，不适合把长文正文也像素化。",anchors:["像素阶梯边","8-bit 配色","像素状态标记"],risk:"像素字体和密集装饰会伤害中文长题可读性，正文需要使用清晰字体。",recipe:"A mobile study app inspired by NES.css, pixel-step borders and retro game palette, pixel labels only for short badges, keep Chinese question text crisp.",swatch:"linear-gradient(135deg,#e44d4b 0 27%,#f0d65b 27% 52%,#91c987 52% 77%,#273448 77%)"},
+  {id:"win98",name:"98.css",cn:"Windows 98",sub:"灰色窗口、凸起按钮、系统标题栏",kind:"开源 CSS 系统主题",source:"https://jdan.github.io/98.css/",boundary:"展示的是 Windows 98 系统窗口控件，不代表移动应用原生导航规范。",anchors:["灰色系统面板","明暗凸起边","蓝色标题栏"],risk:"若把桌面窗口边框搬进所有手机卡片，会像缩小的电脑桌面，压低学习内容。",recipe:"Mobile learning page wearing Windows 98 UI chrome, silver-gray panels, beveled controls, classic blue title accents, adapt window framing to phone width.",swatch:"linear-gradient(135deg,#c0c0c0 0 56%,#000080 56% 74%,#f4f4f4 74%)"},
+  {id:"augmented",name:"Augmented UI",cn:"HUD 赛博",sub:"切角面板、机械线框、冷色发光",kind:"CSS 几何系统",source:"https://augmented-ui.com/",boundary:"可复用几何与面板皮肤，属于 CSS 视觉工具，不是完整产品设计系统。",anchors:["切角轮廓","HUD 细线","冷色光边"],risk:"扫描线、发光与角标要控制数量；过量会把学习应用伪装成驾驶舱。",recipe:"Learning app interface with Augmented UI-inspired cut-corner HUD panels, cyan edge lines and precise labels, preserve calm focus and contrast.",swatch:"linear-gradient(135deg,#071421 0 60%,#26d9ef 60% 76%,#f2e95a 76%)"}
+ ]},
+ {title:"原型与设计运动",items:[
+  {id:"frutiger",name:"Frutiger Aero",cn:"清透自然",sub:"天空蓝、玻璃高光、自然圆润",kind:"独立视觉原型",source:"https://github.com/AamirrH/FrutigerAero",boundary:"桌面视觉复刻原型能证明材质、色彩与装饰，不证明移动学习界面的交互。",anchors:["天空水色","亮面玻璃","自然气泡"],risk:"蓝绿渐变配白光容易变成泛滥的科技背景，主操作仍需有稳定色块和对比。",recipe:"Mobile learning home in Frutiger Aero spirit, sky and water blues, fresh green, glossy translucent surfaces, airy highlights and restrained nature cues.",swatch:"linear-gradient(135deg,#8bdff1,#dcffce 60%,#fff8c9)"},
+  {id:"softclay",name:"Soft clay",cn:"软陶立体",sub:"圆润膨胀形体、柔和阴影、触感按钮",kind:"独立视觉原型",source:"https://1st-pouf.worksonmy.dev/",boundary:"小型概念展示和画廊提供触感外观，不是成熟通用组件库。",anchors:["软圆形体","凹凸双阴影","粉彩"],risk:"阴影层叠会让按钮像不可点击的摆件；选中和禁用状态要保持明确。",recipe:"A study home UI in soft-clay style, inflated rounded shapes, gentle pastel colors, tactile soft shadows, distinct pressed and selected states.",swatch:"linear-gradient(135deg,#d9e7ff,#fff0d4 55%,#d8cdfa)"},
+  {id:"y2k",name:"Y2K UI",cn:"千禧未来",sub:"镀铬渐变、窗口小部件、粉彩霓虹",kind:"小型 UI 原型",source:"https://github.com/MuhamadZafarSyah/y2k-ui",boundary:"仓库是小型风格原型；借其桌面感面板与装饰，不当作成熟生产依赖。",anchors:["银色高光","粉紫青渐变","千禧窗口细节"],risk:"若只剩镀铬字和渐变，会变成泛化的 Y2K 海报而非易用的学习首页。",recipe:"Y2K-inspired learning app, chrome-like highlights, lilac pink and aqua gradients, compact window details, keep primary actions high-contrast.",swatch:"linear-gradient(135deg,#dddff4,#f3bce0 54%,#9ee5e2)"},
+  {id:"editorial",name:"Magazine / editorial",cn:"杂志编排",sub:"标题尺度、网格秩序、纸白与细规则",kind:"界面视觉标本",source:"https://github.com/eliodengdeng/editorial-ui-design-tokens",boundary:"独立 token 展示说明字级和网格处理，不等于成套交互设计系统。",anchors:["强标题层级","严格网格","细分隔线"],risk:"杂志式超大标题会把首屏空间占满，学习输入框必须保持首要入口。",recipe:"Editorial mobile learning screen, generous serif headline, strict column grid, quiet warm white, thin rules and one vermilion accent.",swatch:"linear-gradient(135deg,#fffdf4 0 66%,#b53c32 66% 74%,#333 74%)"},
+  {id:"liquid-glass",name:"Liquid Glass",cn:"液态玻璃",sub:"透明层、模糊背景、折射边缘",kind:"概念 UI 套件",source:"https://github.com/SkyTheLight/liquid-glass-ui-kit",boundary:"完整 demo 是概念材质展示，项目社区验证较少；只作视觉参照。",anchors:["半透明层","背景模糊","亮边折射"],risk:"玻璃叠在复杂背景上会降低文字对比；要先确保表单与导航清晰。",recipe:"Liquid-glass learning UI, translucent stacked panels, soft backdrop blur, bright edge highlights, controlled background colors and strong text contrast.",swatch:"linear-gradient(135deg,#18223e,#8e62db 54%,#46d6d6)"},
+  {id:"crt",name:"CRT",cn:"显像管",sub:"荧光绿、扫描线、屏幕辉光",kind:"Retro Design System 标本",source:"https://github.com/NovusGFX/retro-design-system",boundary:"复古风格画廊中的 CRT 独立标本；可借屏幕材质，非移动组件系统。",anchors:["扫描线","荧光显色","显示器辉光"],risk:"整屏扫描线会干扰中文阅读；降低纹理对比，只让局部有显像管质感。",recipe:"Mobile study screen inspired by CRT terminals, dark phosphor green and warm amber, subtle scanline texture, clean readable Chinese text.",swatch:"linear-gradient(135deg,#101910,#497d3e 60%,#ffc84a)"},
+  {id:"dos",name:"DOS",cn:"命令行复古",sub:"纯色终端、等宽字、文本命令框",kind:"Retro Design System 标本",source:"https://github.com/NovusGFX/retro-design-system",boundary:"画廊中的 DOS 命令窗口视觉标本，不证明现代触屏交互。",anchors:["等宽字符","黑底终端","命令提示符"],risk:"让所有操作都像命令会产生功能误导；只借终端语言，不把触屏入口藏起来。",recipe:"A touch-first learning app with DOS-era terminal visual language, dark monochrome canvas, clear boxed controls and monospace labels, no command-only navigation.",swatch:"linear-gradient(135deg,#080b0b 0 72%,#d4d0aa 72% 83%,#79966a 83%)"},
+  {id:"vaporwave",name:"Vaporwave",cn:"迷幻复古",sub:"霓虹粉紫、日落渐层、透视网格",kind:"Retro Design System 标本",source:"https://github.com/NovusGFX/retro-design-system",boundary:"复古风格画廊标本，视觉可借鉴，但不是完整产品 UI 套件。",anchors:["粉紫霓虹","日落渐层","透视网格"],risk:"棕榈树、日落、网格齐上会变成刻板海报；只选少数符号服务内容。",recipe:"Vaporwave learning home, neon magenta and cyan, one sunset gradient and a restrained perspective grid, readable interface controls.",swatch:"linear-gradient(135deg,#251440,#fa67d6 55%,#64ebe5)"},
+  {id:"arcade",name:"Arcade",cn:"街机游戏",sub:"得分徽章、霓虹边灯、游戏关卡感",kind:"Retro Design System 标本",source:"https://github.com/NovusGFX/retro-design-system",boundary:"画廊里的街机视觉示例，用来探索游戏化外观而非引用交互逻辑。",anchors:["关卡与分数","霓虹描边","像素徽章"],risk:"如果所有内容都显示为分数和关卡，可能让用户误判学习完成度与游戏奖励。",recipe:"Arcade-inspired study home with neon edge lights and level badges, use score language only for true progress, keep learning copy prominent.",swatch:"linear-gradient(135deg,#11152c,#f34271 53%,#5de9ee)"},
+  {id:"aqua",name:"Aqua",cn:"早期 macOS 光泽",sub:"蓝色凝胶按钮、玻璃高光、圆润控件",kind:"Retro Design System 标本",source:"https://github.com/NovusGFX/retro-design-system",boundary:"画廊里的早期 Mac OS X Aqua 风格样本，与 Frutiger Aero 和现代玻璃应区分。",anchors:["凝胶蓝按钮","高光边缘","圆润系统控件"],risk:"全屏都发亮会显得像旧操作系统截图；把凝胶质感主要留给按钮和选中态。",recipe:"Aqua-inspired touch interface, glossy gel-blue primary button, rounded controls, clear white highlights and restrained desktop-era nostalgia.",swatch:"linear-gradient(135deg,#e6f6ff,#73ccf6 60%,#fff)"},
+  {id:"risograph",name:"Risograph",cn:"孔版印刷",sub:"套色错位、网点纹理、限定油墨色",kind:"Retro Design System 标本",source:"https://github.com/NovusGFX/retro-design-system",boundary:"复古风格画廊的印刷视觉标本，不是交互系统。",anchors:["有限专色","轻微套印错位","纸面网点"],risk:"套色错位只用于装饰边缘；正文与关键图标必须保持锐利。",recipe:"Risograph-inspired learning interface, warm paper, limited red blue and yellow spot inks, subtle halftone and slight print misregistration on decoration only.",swatch:"linear-gradient(135deg,#f8ecd3 0 45%,#e4594b 45% 66%,#4056a5 66% 84%,#f2d45a 84%)"},
+  {id:"bauhaus",name:"Bauhaus",cn:"包豪斯",sub:"基础几何、原色点缀、功能网格",kind:"Retro Design System 标本",source:"https://github.com/NovusGFX/retro-design-system",boundary:"画廊示例用于观察几何形和原色；还需结合历史设计原型，不能把图标拼盘当作完整 Bauhaus。",anchors:["圆方三角","原色强调","功能网格"],risk:"若只是堆圆形、三角和红黄蓝，会像几何贴纸；构图必须由功能层级决定。",recipe:"Bauhaus-informed study app, geometric forms organized by a clear grid, restrained red blue yellow accents, functional asymmetry and strong typography.",swatch:"linear-gradient(135deg,#f6f2e8 0 50%,#df4435 50% 63%,#254996 63% 78%,#f0cf4a 78%)"},
+  {id:"memphis",name:"Memphis",cn:"孟菲斯后现代",sub:"撞色几何、波浪线、 terrazzo 图案",kind:"历史设计原型",source:"https://designmuseum.org/memphis",boundary:"博物馆资料与实物图可作历史视觉依据；这是界面转译，不是现成组件库。",anchors:["鲜艳撞色","装饰几何","波浪与碎石纹"],risk:"把所有区域都做成跳色图案会挤压练习信息；用一个主色块和少量图案即可。",recipe:"Mobile learning interface informed by 1980s Memphis design, bold geometric shapes, clashing spot colors and a few squiggles, structured around the study task.",swatch:"linear-gradient(135deg,#f7d84c 0 37%,#f04e60 37% 62%,#71d9c4 62% 80%,#4147bd 80%)"},
+  {id:"swiss",name:"Swiss Style",cn:"瑞士国际主义",sub:"严格网格、无衬线、理性对齐",kind:"历史设计原型",source:"https://www.aboutswitzerland.eda.admin.ch/en/swiss-style-forever-the-story-of-a-graphic-design-tradition",boundary:"历史海报与风格文献支撑网格和排版判断，不提供应用交互规范。",anchors:["严格网格","无衬线层级","红黑白控制色"],risk:"若只是套上网格却不处理内容优先级，会变成空洞的海报模仿。",recipe:"Swiss-style study home, rigorous grid, aligned sans-serif hierarchy, white field, black typography and a single red signal.",swatch:"linear-gradient(135deg,#fff 0 66%,#171717 66% 78%,#db342e 78%)"}
+ ]},
+ {title:"视频中的提示词风格",items:[
+  {id:"vintage",name:"Retro / Vintage",cn:"复古海报",sub:"老纸色调、复古字形、网点印刷",kind:"平面生成提示词",source:"https://v.douyin.com/6PDc37zMT_0/",boundary:"视频示例是 AI 平面海报提示词，只支持色彩和印刷质感判断；不证明 UI 结构。",anchors:["年代限定","暖土色","纸纹与半调"],risk:"混用 1970s 和 1980s 线索容易让画面年代不一致；在 UI 里也要避免整页变成海报。",recipe:"Mobile learning UI interpreted as a retro-vintage poster: name one era, warm earth tones, bold period typography, aged-paper texture; keep forms readable.",swatch:"linear-gradient(135deg,#f1dfba,#bd5736 64%,#60462d)"},
+  {id:"brutalist",name:"Brutalist graphic",cn:"粗野平面设计",sub:"混凝土感、巨大字级、黑红高反差",kind:"平面生成提示词",source:"https://v.douyin.com/6PDc37zMT_0/",boundary:"视频给的是 brutalist graphic design poster 的图像提示词，不是粗野主义界面组件系统。",anchors:["限定 graphic design","粗重字级","黑红强对比"],risk:"只写 brutalism 会偏向建筑；UI 转译须保留表单层级，不能让大字吞掉操作。",recipe:"Brutalist graphic-design learning UI, raw concrete texture, oversized bold typography, high contrast, monochrome with one red accent, explicit phone form hierarchy.",swatch:"linear-gradient(135deg,#f2efe8 0 55%,#181818 55% 72%,#df342d 72%)"},
+  {id:"blueprint",name:"Blueprint",cn:"蓝图工程图",sub:"深蓝底、白色技术线稿、网格标注",kind:"平面生成提示词",source:"https://v.douyin.com/6PDc37zMT_0/",boundary:"视频样例是蓝图风格平面图，不是工程软件 UI；只取工程线稿、网格和注释语言。",anchors:["深蓝底","白色技术线稿","工程网格与标注"],risk:"只写 blueprint 容易变成泛蓝图片；没有 technical line drawing 和 cyanotype 线索就会跑偏。",recipe:"Blueprint-style mobile study home, white technical line drawing on deep blue, cyanotype feel, fine grid lines and precise annotations; keep text contrast strong.",swatch:"linear-gradient(135deg,#082c5c 0 65%,#59c9f3 65% 80%,#f0d55e 80%)"}
+ ]}
+];
+const allStyles=groups.flatMap(function(group){return group.items.map(function(item){item.group=group.title;return item})});
+const styleList=document.getElementById("style-list");
+const phone=document.getElementById("phone");
+let activeStyle="looseleaf";
+styleList.innerHTML=groups.map(function(group){return '<section class="style-group"><h3 class="group-title"><span>'+group.title+'</span><span>'+String(group.items.length).padStart(2,"0")+'</span></h3><div class="style-grid">'+group.items.map(function(style){return '<button class="style-option" type="button" data-pick="'+style.id+'" aria-pressed="false" title="'+style.name+'：'+style.cn+'"><span class="style-no">'+String(allStyles.indexOf(style)+1).padStart(2,"0")+'</span><span class="style-swatch" style="--swatch:'+style.swatch+'"></span><span>'+style.name+'</span></button>'}).join("")+'</div></section>'}).join("");
+document.getElementById("style-total").textContent=String(allStyles.length);
+function setStyle(id){
+ const s=allStyles.find(function(item){return item.id===id})||allStyles[0];
+ activeStyle=s.id;
+ phone.dataset.style=s.id;
+ document.querySelectorAll(".style-option").forEach(function(button){button.setAttribute("aria-pressed",String(button.dataset.pick===s.id))});
+ document.getElementById("current-title").textContent=s.name+" · "+s.cn;
+ document.getElementById("current-subtitle").textContent=s.sub;
+ document.getElementById("inspect-code").textContent=String(allStyles.indexOf(s)+1).padStart(2,"0")+" / "+s.group.toUpperCase();
+ document.getElementById("inspect-title").textContent=s.name+" · "+s.cn;
+ document.getElementById("inspect-desc").textContent=s.sub;
+ document.getElementById("source-kind").textContent=s.kind;
+ document.getElementById("anchors").innerHTML=s.anchors.map(function(anchor){return "<span>"+anchor+"</span>"}).join("");
+ document.getElementById("risk").textContent=s.risk;
+ document.getElementById("recipe").textContent=s.recipe;
+ document.getElementById("boundary").textContent=s.boundary;
+ const link=document.getElementById("source-link");
+ link.href=s.source;
+ link.textContent=s.kind.indexOf("平面")>=0?"打开提示词参考 ↗":"打开参考原型 ↗";
+}
+styleList.addEventListener("click",function(event){const button=event.target.closest("[data-pick]");if(button)setStyle(button.dataset.pick)});
+setStyle(activeStyle);
+let toastTimer;
+function toast(message){const el=document.getElementById("toast");el.textContent=message;el.classList.add("visible");clearTimeout(toastTimer);toastTimer=setTimeout(function(){el.classList.remove("visible")},1900)}
+document.getElementById("attach").addEventListener("click",function(){const button=this;const selected=button.classList.toggle("selected");document.getElementById("selected-doc").classList.toggle("visible",selected);toast(selected?"已关联知识库资料（原型演示）":"已移除资料（原型演示）")});
+document.getElementById("generate").addEventListener("click",function(){const value=document.getElementById("topic-input").value.trim();toast(value?"原型演示：将为「"+value+"」生成练习":"先输入或选择一个学习主题")});
+document.getElementById("idea-list").addEventListener("click",function(event){const button=event.target.closest(".idea");if(button){document.getElementById("topic-input").value=button.textContent.replace("＋","").trim();toast("主题已填入输入框")}});
+document.getElementById("refresh").addEventListener("click",function(){const topics=[["为什么云会下雨？","声音为什么会回响？","月亮为什么会变化？","植物为什么向着太阳长？"],["彩虹为什么有七种颜色？","恐龙为什么会灭绝？","海水为什么是咸的？","冬天玻璃为什么会起雾？"]];const key=this.dataset.page==="1"?"0":"1";this.dataset.page=key;document.getElementById("idea-list").innerHTML=topics[Number(key)].map(function(topic){return '<button class="idea" type="button">'+topic+' <b>＋</b></button>'}).join("")});
+document.querySelector(".bottom-tabs").addEventListener("click",function(event){const button=event.target.closest(".tab");if(!button)return;document.querySelectorAll(".tab").forEach(function(tab){tab.removeAttribute("aria-current")});button.setAttribute("aria-current","page");toast("当前是视觉原型，页面路由未连接")});
+</script>
+</body>
+</html>

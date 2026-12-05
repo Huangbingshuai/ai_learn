@@ -1,8 +1,8 @@
 import { Image, View } from '@tarojs/components'
 import { createContext, useContext, useEffect, useState } from 'react'
-import lin from '../assets/coin-shop/lin.webp'
-import chen from '../assets/coin-shop/chen.webp'
-import yue from '../assets/coin-shop/yue.webp'
+import lin from '../assets/coin-shop/lin.png'
+import chen from '../assets/coin-shop/chen.png'
+import yue from '../assets/coin-shop/yue.png'
 
 export const OutfitContext = createContext<string | null>(null)
 export const BackgroundContext = createContext<string | null>(null)

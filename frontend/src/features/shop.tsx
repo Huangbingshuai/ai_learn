@@ -2,8 +2,9 @@ import { Button, Image, Text, View } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useEffect, useRef, useState } from 'react'
 import { api, type ShopBackgroundItem, type ShopItem, type ShopView } from '../api/client'
+import { appStorageKey } from '../api/storage'
 import { messageForError, RequestError } from '../api/request'
-import defaultPortrait from '../assets/student-happy.webp'
+import defaultPortrait from '../assets/student-happy.png'
 import { Action, ErrorNote, LoadingPanel, Sheet, StatusPanel } from '../components/comic'
 import { CoinIcon } from '../components/coin'
 import { makeKey } from './flow'
@@ -16,7 +17,7 @@ type Category = 'character' | 'background'
 type SelectedProduct = { kind: 'character'; item: ShopItem } | { kind: 'background'; item: ShopBackgroundItem }
 const previewPoses: OutfitPose[] = ['welcome', 'happy', 'surprised', 'thoughtful', 'discover', 'confident', 'celebrate']
 const pendingKey = (userId: string, kind: Category, itemId: string, price: number) =>
-  `qingzhi.redemption.${userId}.${kind}.${itemId}.${price}`
+  appStorageKey(`qingzhi.redemption.${userId}.${kind}.${itemId}.${price}`)
 
 function CoverPreview({ outfitId, backgroundId, className = '' }: {
   outfitId: string | null
@@ -29,7 +30,7 @@ function CoverPreview({ outfitId, backgroundId, className = '' }: {
       <View className='cover-companion-bubble'>{homeCharacterDialogue(outfitId)}</View>
     </View>
     <View className='cover-scene'>
-      <Image className='shop-cover-image' src={homeBackground(backgroundId)} mode='widthFix' aria-label='主页封面场景预览' />
+        <Image className='shop-cover-image' src={homeBackground(backgroundId)} mode='widthFix' aria-label='主页封面场景预览' />
       <View className='cover-earth-dialogue shop-cover-earth-dialogue'><Text>今天想弄懂</Text><Text className='cover-emphasis'>什么？</Text></View>
     </View>
   </View>
